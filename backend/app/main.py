@@ -3,7 +3,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
-from app.db.session import init_db
 from app.api.v1.auth import router as auth_router
 from app.api.v1.categories import router as categories_router
 from app.api.v1.items import router as items_router
@@ -23,8 +22,13 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Uygulama başlangıç ve kapanış olayları."""
-    await init_db()
+    """Uygulama baslangic ve kapanis olaylari.
+
+    NOT: Tablolar Alembic migration ile olusturuluyor (Docker CMD'de
+    `alembic upgrade head`). Burada create_all CALISTIRMIYORUZ cunku
+    Alembic ile yarismaya girip Neon'da DuplicateTable / status 1
+    hatasina sebep oluyordu.
+    """
     yield
 
 
