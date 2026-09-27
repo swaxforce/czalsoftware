@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect x="2" y="2" width="60" height="60" rx="14" fill="#273b31"/>
-  <path d="M22 44V20h4.6v9.8l8.6-9.8h5.8l-9.6 10.6 10.4 13.4h-5.9l-7.4-9.7-1.9 2.1V44H22z" fill="#d8ed3e"/>
-  <circle cx="46" cy="20" r="3.2" fill="#6de2e8"/>
+  <text x="32" y="42" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="23" letter-spacing="-1" fill="#d8ed3e">OX</text>
+  <circle cx="48" cy="16" r="3" fill="#6de2e8"/>
 </svg>

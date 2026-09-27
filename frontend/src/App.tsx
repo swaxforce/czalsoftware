@@ -31,6 +31,11 @@ export default function App() {
   const [regUsername, setRegUsername] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regPassword, setRegPassword] = useState('')
+  const [regFullName, setRegFullName] = useState('')
+  const [regPhone, setRegPhone] = useState('')
+  const [regGrade, setRegGrade] = useState('')
+  const [regTeamRole, setRegTeamRole] = useState('')
+  const [regProject, setRegProject] = useState('')
 
   const [items, setItems] = useState<Item[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -48,17 +53,26 @@ export default function App() {
   })
 
   async function request(path: string, options: RequestInit = {}) {
-    const response = await fetch(`${API}${path}`, {
-      ...options,
-      headers: { ...headers(Boolean(options.body)), ...(options.headers ?? {}) },
-    })
+    let response: Response
+    try {
+      response = await fetch(`${API}${path}`, {
+        ...options,
+        headers: { ...headers(Boolean(options.body)), ...(options.headers ?? {}) },
+      })
+    } catch {
+      throw new Error('Sunucuya ulaşılamadı. Backend uykuda olabilir (30-60 sn bekleyip tekrar deneyin) ya da internet bağlantınızı kontrol edin.')
+    }
     if (response.status === 401) {
       logout()
       throw new Error('Oturum süresi doldu.')
     }
     if (!response.ok) {
       const body = await response.json().catch(() => null)
-      throw new Error(body?.detail ?? 'İşlem tamamlanamadı.')
+      const detail = body?.detail
+      const msg = Array.isArray(detail)
+        ? detail.map((d: any) => typeof d === 'string' ? d : (d?.msg ?? JSON.stringify(d))).join(' | ')
+        : (typeof detail === 'string' ? detail : null)
+      throw new Error(msg ?? 'İşlem tamamlanamadı.')
     }
     return response.status === 204 ? null : response.json()
   }
@@ -98,7 +112,14 @@ export default function App() {
     try {
       const data = await request('/api/v1/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ username: regUsername, email: regEmail, password: regPassword }),
+        body: JSON.stringify({
+          username: regUsername,
+          email: regEmail,
+          password: regPassword,
+          grade: regGrade || `${regFullName} | ${regPhone}`.slice(0, 50) || null,
+          team_role: regTeamRole || null,
+          project_association: regProject || null,
+        }),
       })
       localStorage.setItem('access_token', data.access_token)
       setToken(data.access_token)
@@ -175,12 +196,19 @@ export default function App() {
     return (
       <main className="login-shell">
         <section className="login-panel">
-          <span className="brand-badge"><span className="brand-k">K</span><span className="brand-text">CZAL <em>Software</em></span></span>
+          <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
           <button className="back-link" onClick={() => setShowLogin(false)}>← Ana sayfaya dön</button>
           <h1>Envanterin<br /><em>tek görünümü.</em></h1>
           <form onSubmit={authMode === 'login' ? login : register}>
             {authMode === 'register' && (
-              <label>E-posta<input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required /></label>
+              <>
+                <label>Ad Soyad<input value={regFullName} onChange={(e) => setRegFullName(e.target.value)} required placeholder="örn. Kerem Berk" /></label>
+                <label>E-posta<input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required /></label>
+                <label>Telefon<input type="tel" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} required placeholder="05__ ___ __ __" /></label>
+                <label>Sınıf / Bölüm<input value={regGrade} onChange={(e) => setRegGrade(e.target.value)} required placeholder="örn. 11-A / Bilgisayar" /></label>
+                <label>Kulüpteki görevi<input value={regTeamRole} onChange={(e) => setRegTeamRole(e.target.value)} placeholder="örn. Yazılım ekibi" /></label>
+                <label>İlgilendiği proje<input value={regProject} onChange={(e) => setRegProject(e.target.value)} placeholder="örn. Robot kol" /></label>
+              </>
             )}
             <label>Kullanıcı adı<input value={authMode === 'login' ? username : regUsername} onChange={(e) => authMode === 'login' ? setUsername(e.target.value) : setRegUsername(e.target.value)} required /></label>
             <label>Şifre{authMode === 'register' ? ' (en az 8 karakter)' : ''}<input type="password" value={authMode === 'login' ? password : regPassword} onChange={(e) => authMode === 'login' ? setPassword(e.target.value) : setRegPassword(e.target.value)} required minLength={authMode === 'register' ? 8 : undefined} /></label>
@@ -203,7 +231,7 @@ export default function App() {
   return (
     <main className="app-shell">
       <nav className="sidebar">
-        <span className="brand-badge small"><span className="brand-k">K</span></span>
+        <span className="brand-badge small"><span className="brand-mark">OX</span></span>
         <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => setView('overview')}>◈ Genel görünüm</button>
         <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => setView('inventory')}>□ Envanter</button>
         <button className={view === 'admin' ? 'active nav-item' : 'nav-item'} onClick={() => setView('admin')}>⚙ Yönetim</button>
@@ -213,7 +241,7 @@ export default function App() {
       <section className="content">
         <header className="topbar">
           <div>
-            <p className="eyebrow">CZAL SOFTWARE OPERASYONLARI</p>
+            <p className="eyebrow">ORDEXA STUDIOS OPERASYONLARI</p>
             <h2>{view === 'admin' ? 'Yönetim' : view === 'inventory' ? 'Envanter' : 'Genel görünüm'}</h2>
           </div>
         </header>
@@ -306,17 +334,17 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
   return (
     <main className="public-home">
       <nav className="public-nav">
-        <span className="brand-badge"><span className="brand-k">K</span><span className="brand-text">CZAL <em>Software</em></span></span>
+        <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
         <button className="outline-button" onClick={onLogin}>Panele giriş</button>
       </nav>
       <section className="hero-section">
         <div className="hero-copy">
-          <p className="eyebrow">CZAL SOFTWARE</p>
+          <p className="eyebrow">ORDEXA STUDIOS</p>
           <h1>Kulübün<br /><em>üretim alanı.</em></h1>
           <p>Ekipman, stok ve ekip yönetimini sade bir çalışma alanında birleştirin.</p>
           <button className="primary-button" onClick={onLogin}>Sisteme giriş yap →</button>
         </div>
-        <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><span className="hero-k">K</span></div>
+        <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><span className="hero-mark">OX</span></div>
       </section>
       <section className="content-preview">
         <h2>Duyurular <em>& başarılar</em></h2>
@@ -329,6 +357,13 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
           {code.map((x) => <article key={x.id}><h3>{x.title}</h3><p>{x.description}</p><a href={x.repository_url} target="_blank" rel="noreferrer">Depoyu görüntüle →</a></article>)}
         </div>
       </section>
+      <footer className="contact-section">
+        <p className="eyebrow">İLETİŞİM</p>
+        <h2>Ordexa Studios <em>ile iletişime geç</em></h2>
+        <p>Kulüp üyeliği, ekipman talepleri ve iş birliği için bize yazın. En kısa sürede dönüş yapıyoruz.</p>
+        <a className="primary-button contact-button" href="mailto:info@ordexastudios.com">info@ordexastudios.com</a>
+        <p className="muted" style={{ marginTop: 18 }}>Ordexa Studios © 2026 — Kulüp envanter ve ekip yönetim platformu</p>
+      </footer>
     </main>
   )
 }
