@@ -1,7 +1,18 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 
 from app.main import app
+from app.db.session import engine
+
+
+async def _login(client: AsyncClient, username: str) -> dict:
+    response = await client.post(
+        "/api/v1/auth/login",
+        data={"username": username, "password": "StrongPass123"},
+    )
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
 @pytest.mark.asyncio
@@ -29,11 +40,16 @@ async def test_public_content_and_privileged_code_management():
                 "username": "contentadmin",
                 "email": "contentadmin@example.com",
                 "password": "StrongPass123",
-                "role": "admin",
             },
         )
         assert registration.status_code == 201
-        headers = {"Authorization": f"Bearer {registration.json()['access_token']}"}
+        user_id = registration.json()["id"]
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("UPDATE users SET role = 'ADMIN', active = true WHERE id = :uid"),
+                {"uid": user_id},
+            )
+        headers = await _login(client, "contentadmin")
 
         response = await client.post(
             "/api/v1/code-archive",

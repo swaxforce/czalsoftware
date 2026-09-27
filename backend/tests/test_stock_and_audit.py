@@ -1,20 +1,40 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 
 from app.main import app
+from app.db.session import engine
+
+
+
+async def _login(client: AsyncClient, username: str) -> dict:
+    response = await client.post(
+        "/api/v1/auth/login",
+        data={"username": username, "password": "StrongPass123"},
+    )
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
 async def register(client: AsyncClient, username: str, role: str) -> dict:
+    """Test kullanicisi olustur: register (pasif) -> DB'den rol+aktif ata -> login."""
     response = await client.post(
         "/api/v1/auth/register",
         json={
             "username": username,
             "email": f"{username}@example.com",
             "password": "StrongPass123",
-            "role": role,
         },
     )
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+    assert response.status_code == 201, response.text
+    user_id = response.json()["id"]
+    enum_role = {"admin": "ADMIN", "yetkili": "YETKILI"}.get(role, "COMEZ")
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET role = :r, active = true WHERE id = :uid"),
+            {"r": enum_role, "uid": user_id},
+        )
+    return await _login(client, username)
 
 
 @pytest.mark.asyncio

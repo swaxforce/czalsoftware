@@ -13,9 +13,9 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    assert len(revisions) == 8
-    assert revisions[0].revision == "b8c9d0e1f234"
-    assert revisions[0].doc == "add quantity-aware equipment assignments"
+    assert len(revisions) == 9
+    assert revisions[0].revision == "a1b2c3d4e5f6"
+    assert revisions[0].doc == "add full_name, phone, pending approval fields"
 
 
 def test_migration_sql_generates():

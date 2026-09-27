@@ -1,9 +1,19 @@
 from pathlib import Path
 
 import pytest_asyncio
+from sqlalchemy import text
 
 from app.core.config import get_settings
-from app.db.session import init_db
+from app.db.session import init_db, engine
+from app.models.user import UserRole
+
+
+async def _promote_first_admin():
+    """Testlerde register artik onayli token donmedigi icin ilk admini dogrudan DB'den yukselt."""
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET role = 'ADMIN', active = true WHERE id = (SELECT MIN(id) FROM users)"),
+        )
 
 
 @pytest_asyncio.fixture(autouse=True)

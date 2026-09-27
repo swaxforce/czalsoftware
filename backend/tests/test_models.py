@@ -19,6 +19,7 @@ def test_user_table_columns():
     expected = {
         "id", "username", "email", "password_hash", "role", "created_at",
         "category", "active", "grade", "team_role", "project_association",
+        "full_name", "phone",
     }
     assert columns == expected
 

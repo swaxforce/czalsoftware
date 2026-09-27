@@ -1,4 +1,46 @@
-:root { --ink: #202824; --muted: #748078; --line: #e1e5de; --paper: #fff; --lime: #d8ed3e; --sage: #e8eee4; --red: #d95947; --cyan: #6de2e8; }
+:root { --ink: #202824; --muted: #748078; --line: #e1e5de; --paper: #fff; --lime: #d8ed3e; --sage: #e8eee4; --red: #d95947; --cyan: #6de2e8; --bg: #f4f5f0; --card: #fff; --nav: #273b31; }
+:root[data-theme='dark'] { --ink: #eaf1e5; --muted: #9db3a1; --line: #33463b; --paper: #1d2d25; --bg: #141f1a; --card: #1d2d25; --sage: #22352b; --nav: #101915; }
+body { background: var(--bg); color: var(--ink); }
+.login-shell { background: var(--bg); }
+.login-panel select, .login-panel input, .modal-form select, .toolbar input, .settings-card input { width: 100%; border: 1px solid var(--line); padding: 12px 14px; background: var(--card); color: var(--ink); border-radius: 8px; }
+.login-panel form { display: grid; gap: 12px; max-width: 460px; }
+.login-panel label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.error { padding: 10px 14px; background: #ffe8e0; color: #b34d39; border-radius: 8px; font-size: 13px; }
+.primary-button { background: var(--lime); color: #243227; border: 0; padding: 12px 20px; font-weight: 700; border-radius: 10px; cursor: pointer; }
+.primary-button:hover { filter: brightness(1.05); }
+.app-shell { display: flex; min-height: 100vh; background: var(--bg); color: var(--ink); }
+.sidebar { display: flex; flex-direction: column; gap: 8px; width: 240px; flex-basis: 240px; padding: 24px 16px; background: var(--nav); color: #eaf1e5; }
+.nav-item { text-align: left; border: 1px solid transparent; background: transparent; color: #b9cdbb; padding: 10px 12px; border-radius: 10px; }
+.nav-item:hover { color: #fff; background: #ffffff14; }
+.nav-item.active { color: #243227; background: var(--lime); font-weight: 700; }
+.theme-toggle { border: 1px solid #63806c; }
+.theme-toggle.top { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 12px; border-radius: 10px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; }
+.content { flex: 1; padding: 32px clamp(20px, 4vw, 56px); }
+.user-chip { margin-top: auto; padding-top: 16px; color: #eaf1e5; font-size: 13px; display: grid; gap: 2px; }
+.user-chip small { color: #9db3a1; }
+.welcome-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 24px 0; }
+.stat-card { padding: 22px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); }
+.stat-card span { color: var(--muted); font-size: 11px; letter-spacing: 1px; }
+.stat-card strong { display: block; font-size: 34px; margin-top: 8px; }
+.table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: left; font-size: 14px; }
+th { color: var(--muted); font-size: 11px; letter-spacing: 1px; }
+.toolbar input { max-width: 320px; }
+.approval-card { border-left: 4px solid var(--lime); }
+.approval-actions { display: flex; gap: 8px; align-items: center; }
+.approval-actions select, .approval-actions button { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.settings-page h1 { margin-bottom: 6px; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 20px; }
+.settings-card { display: grid; gap: 12px; align-content: start; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.settings-card h2 { margin: 0; font-size: 18px; }
+.settings-card label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.settings-card input:disabled { opacity: .6; }
+.theme-row { display: flex; gap: 8px; }
+.theme-row button { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--ink); }
+.theme-row button.selected { background: var(--lime); color: #243227; font-weight: 700; }
 .content-preview, .feature-row article, .announcement-slide { animation: reveal-up .7s ease both; }
 .announcement-slide { cursor: pointer; transition: transform .25s, opacity .25s; }
 .announcement-slide:hover { transform: translateY(-5px); }

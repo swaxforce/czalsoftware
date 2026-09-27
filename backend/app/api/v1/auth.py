@@ -25,14 +25,14 @@ settings = get_settings()
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-@router.post("/register", response_model=UserReadWithTokens, status_code=status.HTTP_201_CREATED)
+@router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
     """
-    Yeni kullanıcı kaydı.
+    Yeni üyelik başvurusu. Herkes çömez + pasif (onay bekliyor) olarak açılır.
+    Admin onaylayınca (active=true) giriş yapabilir. Token DÖNMEZ.
     - **username**: Benzersiz kullanıcı adı (3-50 karakter)
     - **email**: Geçerli e-posta adresi
     - **password**: Şifre (en az 8 karakter)
-    - **role**: Kullanıcı rolü (varsayılan: çömez)
     """
     result = await db.execute(select(User).where(User.username == user_data.username))
     if result.scalar_one_or_none():
@@ -54,12 +54,16 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
         username=user_data.username,
         email=user_data.email,
         password_hash=password_hash,
-        role=user_data.role,
+        # Guvenlik: rol ve aktiflik her zaman sunucu tarafinda sabitlenir.
+        # Istek icinde role=admin gonderilse bile yok sayilir.
+        role=UserRole.COMEZ,
         category=user_data.category,
-        active=user_data.active,
+        active=False,
         grade=user_data.grade,
         team_role=user_data.team_role,
         project_association=user_data.project_association,
+        full_name=user_data.full_name,
+        phone=user_data.phone,
     )
 
     db.add(user)
@@ -73,19 +77,7 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
             detail="Kullanıcı oluşturulurken hata oluştu"
         )
 
-    access_token = create_access_token(
-        data={"sub": user.username, "user_id": user.id, "username": user.username, "role": user.role.value}
-    )
-    refresh_token = create_refresh_token(
-        data={"sub": user.username, "user_id": user.id, "username": user.username, "role": user.role.value}
-    )
-
-    return UserReadWithTokens(
-        **UserRead.model_validate(user).model_dump(),
-        access_token=access_token,
-        refresh_token=refresh_token,
-        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
-    )
+    return UserRead.model_validate(user)
 
 
 @router.post("/login", response_model=Token)
@@ -114,6 +106,12 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSessi
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Geçersiz kullanıcı adı veya şifre",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not user.active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Hesabın henüz admin onayında. Onay sonrası giriş yapabilirsin.",
         )
 
     access_token = create_access_token(
@@ -199,14 +197,59 @@ async def update_me(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Kullanıcı kendi profilindeki üyelik alanlarını güncelleyebilir; rol değişmez."""
+    """Kullanıcı kendi profilindeki üyelik alanlarını güncelleyebilir; rol/active değişmez."""
+    from app.core.security import get_password_hash as _hash
     data = payload.model_dump(exclude_unset=True)
     data.pop("role", None)
+    data.pop("active", None)
+    new_password = data.pop("password", None)
     for key, value in data.items():
         setattr(current_user, key, value)
+    if new_password:
+        current_user.password_hash = _hash(new_password)
     await db.commit()
     await db.refresh(current_user)
     return current_user
+
+
+@router.get("/users/pending", response_model=list[UserRead])
+async def list_pending_users(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin_or_yetkili),
+):
+    """Onay bekleyen üyelik başvuruları (active=false)."""
+    result = await db.execute(select(User).where(User.active == False).order_by(User.created_at))  # noqa: E712
+    return result.scalars().all()
+
+
+@router.post("/users/{user_id}/approve", response_model=UserRead)
+async def approve_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin_or_yetkili),
+):
+    """Üyelik başvurusunu onayla (active=true yap)."""
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    user.active = True
+    await db.commit()
+    await db.refresh(user)
+    return user
+
+
+@router.post("/users/{user_id}/reject", status_code=status.HTTP_204_NO_CONTENT)
+async def reject_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin_or_yetkili),
+):
+    """Üyelik başvurusunu reddet (kaydı sil)."""
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    await db.delete(user)
+    await db.commit()
 
 
 @router.get("/users", response_model=list[UserRead])

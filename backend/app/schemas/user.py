@@ -14,6 +14,8 @@ class UserBase(BaseModel):
     grade: Optional[str] = Field(None, max_length=50)
     team_role: Optional[str] = Field(None, max_length=100)
     project_association: Optional[str] = Field(None, max_length=200)
+    full_name: Optional[str] = Field(None, max_length=100)
+    phone: Optional[str] = Field(None, max_length=30)
 
 
 class UserCreate(UserBase):
@@ -31,6 +33,9 @@ class UserUpdate(BaseModel):
     grade: Optional[str] = Field(None, max_length=50)
     team_role: Optional[str] = Field(None, max_length=100)
     project_association: Optional[str] = Field(None, max_length=200)
+    full_name: Optional[str] = Field(None, max_length=100)
+    phone: Optional[str] = Field(None, max_length=30)
+    password: Optional[str] = Field(None, min_length=8, max_length=100)
 
 
 class UserRead(UserBase):

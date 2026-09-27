@@ -44,3 +44,5 @@ class User(Base):
     grade: Mapped[str | None] = mapped_column(String(50), nullable=True)
     team_role: Mapped[str | None] = mapped_column(String(100), nullable=True)
     project_association: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    full_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(30), nullable=True)

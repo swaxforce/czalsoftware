@@ -9,7 +9,7 @@ type Assignment = { id: number; item_id: number; user_id: number; quantity: numb
 type Publication = { id: number; title: string; summary: string; content: string | null; date: string; status?: 'draft' | 'published' | 'archived' }
 type CodeEntry = { id: number; title: string; description: string; repository_url: string; language: string; version: string | null; published: boolean }
 
-type AdminTab = 'announcements' | 'achievements' | 'code' | 'members' | 'users' | 'categories'
+type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'code' | 'members' | 'users' | 'categories'
 
 const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 const statusLabels: Record<ItemStatus, string> = {
@@ -26,16 +26,23 @@ export default function App() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [view, setView] = useState<'overview' | 'inventory' | 'admin'>('overview')
+  const [view, setView] = useState<'overview' | 'inventory' | 'admin' | 'settings'>('overview')
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('theme') as 'light' | 'dark') || 'light')
+  const [me, setMe] = useState<any | null>(null)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('theme', theme)
+  }, [theme])
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
   const [regUsername, setRegUsername] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regPassword, setRegPassword] = useState('')
   const [regFullName, setRegFullName] = useState('')
   const [regPhone, setRegPhone] = useState('')
+  const [regCategory, setRegCategory] = useState<'student' | 'alumni' | 'teacher' | 'other'>('student')
   const [regGrade, setRegGrade] = useState('')
   const [regTeamRole, setRegTeamRole] = useState('')
-  const [regProject, setRegProject] = useState('')
 
   const [items, setItems] = useState<Item[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -80,14 +87,16 @@ export default function App() {
   async function loadPrivateData() {
     if (!token) return
     try {
-      const [i, c, a] = await Promise.all([
+      const [i, c, a, m] = await Promise.all([
         request('/api/v1/items'),
         request('/api/v1/categories'),
         request('/api/v1/assignments'),
+        request('/api/v1/auth/me'),
       ])
       setItems(i)
       setCategories(c)
       setAssignments(a)
+      setMe(m)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Veriler yüklenemedi.')
     }
@@ -101,6 +110,8 @@ export default function App() {
     setItems([])
     setCategories([])
     setAssignments([])
+    setMe(null)
+    setView('overview')
     setError('')
     setNotice('')
   }
@@ -110,21 +121,24 @@ export default function App() {
     setError('')
     setNotice('')
     try {
-      const data = await request('/api/v1/auth/register', {
+      const user = await request('/api/v1/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           username: regUsername,
           email: regEmail,
           password: regPassword,
-          grade: regGrade || `${regFullName} | ${regPhone}`.slice(0, 50) || null,
+          category: regCategory,
+          grade: regGrade || null,
           team_role: regTeamRole || null,
-          project_association: regProject || null,
+          project_association: null,
+          full_name: regFullName,
+          phone: regPhone,
         }),
       })
-      localStorage.setItem('access_token', data.access_token)
-      setToken(data.access_token)
-      setShowLogin(false)
-      setNotice(`Hoş geldin ${data.username}! Kaydın oluşturuldu.`)
+      setAuthMode('login')
+      setUsername(regUsername)
+      setPassword('')
+      setNotice(`Başvurun alındı ${user.username}! Admin onayından sonra giriş yapabilirsin.`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Kayıt oluşturulamadı.')
     }
@@ -133,19 +147,31 @@ export default function App() {
   async function login(event: FormEvent) {
     event.preventDefault()
     setError('')
+    setNotice('')
     try {
       const response = await fetch(`${API}/api/v1/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ username, password }),
       })
-      if (!response.ok) throw new Error('Kullanıcı adı veya şifre hatalı.')
-      const data = await response.json()
-      localStorage.setItem('access_token', data.access_token)
-      setToken(data.access_token)
+      const body = await response.json().catch(() => null)
+      if (!response.ok) {
+        const detail = (body as any)?.detail
+        const msg = Array.isArray(detail)
+          ? detail.map((d: any) => d?.msg ?? JSON.stringify(d)).join(' | ')
+          : (typeof detail === 'string' ? detail : 'Kullanıcı adı veya şifre hatalı.')
+        // Onay bekleyen hesaba ozel yonlendirme mesaji
+        throw new Error(response.status === 403 ? msg : msg)
+      }
+      localStorage.setItem('access_token', body.access_token)
+      setToken(body.access_token)
       setShowLogin(false)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Giriş yapılamadı.')
+      if (e instanceof TypeError) {
+        setError('Sunucuya ulaşılamadı. Backend uykuda olabilir (30-60 sn bekleyip tekrar deneyin).')
+      } else {
+        setError(e instanceof Error ? e.message : 'Giriş yapılamadı.')
+      }
     }
   }
 
@@ -205,9 +231,18 @@ export default function App() {
                 <label>Ad Soyad<input value={regFullName} onChange={(e) => setRegFullName(e.target.value)} required placeholder="örn. Kerem Berk" /></label>
                 <label>E-posta<input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required /></label>
                 <label>Telefon<input type="tel" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} required placeholder="05__ ___ __ __" /></label>
-                <label>Sınıf / Bölüm<input value={regGrade} onChange={(e) => setRegGrade(e.target.value)} required placeholder="örn. 11-A / Bilgisayar" /></label>
-                <label>Kulüpteki görevi<input value={regTeamRole} onChange={(e) => setRegTeamRole(e.target.value)} placeholder="örn. Yazılım ekibi" /></label>
-                <label>İlgilendiği proje<input value={regProject} onChange={(e) => setRegProject(e.target.value)} placeholder="örn. Robot kol" /></label>
+                <label>Üyelik tipi
+                  <select value={regCategory} onChange={(e) => setRegCategory(e.target.value as typeof regCategory)}>
+                    <option value="student">Öğrenci</option>
+                    <option value="alumni">Mezun</option>
+                    <option value="teacher">Öğretmen</option>
+                    <option value="other">Diğer</option>
+                  </select>
+                </label>
+                {regCategory === 'student' && (
+                  <label>Sınıf / Bölüm<input value={regGrade} onChange={(e) => setRegGrade(e.target.value)} required placeholder="örn. 11-A / Bilgisayar" /></label>
+                )}
+                <label>Kulüpteki görevi<input value={regTeamRole} onChange={(e) => setRegTeamRole(e.target.value)} placeholder="örn. Yazılım ekibi (opsiyonel)" /></label>
               </>
             )}
             <label>Kullanıcı adı<input value={authMode === 'login' ? username : regUsername} onChange={(e) => authMode === 'login' ? setUsername(e.target.value) : setRegUsername(e.target.value)} required /></label>
@@ -234,22 +269,30 @@ export default function App() {
         <span className="brand-badge small"><span className="brand-mark">OX</span></span>
         <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => setView('overview')}>◈ Genel görünüm</button>
         <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => setView('inventory')}>□ Envanter</button>
-        <button className={view === 'admin' ? 'active nav-item' : 'nav-item'} onClick={() => setView('admin')}>⚙ Yönetim</button>
+        {(me?.role === 'admin' || me?.role === 'yetkili') && (
+          <button className={view === 'admin' ? 'active nav-item' : 'nav-item'} onClick={() => setView('admin')}>⚙ Yönetim</button>
+        )}
+        <button className={view === 'settings' ? 'active nav-item' : 'nav-item'} onClick={() => setView('settings')}>👤 Ayarlar</button>
+        <button className="nav-item theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙 Koyu' : '☀️ Açık'}</button>
         <button className="nav-item" onClick={logout}>↪ Çıkış yap</button>
+        {me && <p className="user-chip">{me.full_name || me.username}<small>{me.role}</small></p>}
       </nav>
 
       <section className="content">
         <header className="topbar">
           <div>
             <p className="eyebrow">ORDEXA STUDIOS OPERASYONLARI</p>
-            <h2>{view === 'admin' ? 'Yönetim' : view === 'inventory' ? 'Envanter' : 'Genel görünüm'}</h2>
+            <h2>{view === 'admin' ? 'Yönetim' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : 'Genel görünüm'}</h2>
           </div>
+          <button className="theme-toggle top" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙' : '☀️'}</button>
         </header>
 
-        {notice && <div className="notice">{notice}</div>}
+        {notice && <div className="notice">{notice}<button onClick={() => setNotice('')}>×</button></div>}
         {error && <p className="error">{error}</p>}
 
-        {view === 'admin' ? (
+        {view === 'settings' ? (
+          <SettingsPanel me={me} request={request} setNotice={setNotice} setError={setError} theme={theme} setTheme={setTheme} onUpdated={setMe} />
+        ) : view === 'admin' ? (
           <AdminPanel request={request} categories={categories} onExport={downloadCsv} />
         ) : (
           <>
@@ -368,9 +411,78 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
   )
 }
 
+type SettingsProps = {
+  me: any | null
+  request: (path: string, options?: RequestInit) => Promise<any>
+  setNotice: (s: string) => void
+  setError: (s: string) => void
+  theme: 'light' | 'dark'
+  setTheme: (t: 'light' | 'dark') => void
+  onUpdated: (me: any) => void
+}
+function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, onUpdated }: SettingsProps) {
+  const [form, setForm] = useState({ full_name: '', email: '', phone: '', grade: '', team_role: '' })
+  const [pw, setPw] = useState('')
+  useEffect(() => {
+    if (me) setForm({
+      full_name: me.full_name ?? '', email: me.email ?? '', phone: me.phone ?? '',
+      grade: me.grade ?? '', team_role: me.team_role ?? '',
+    })
+  }, [me])
+  async function saveProfile(e: FormEvent) {
+    e.preventDefault()
+    try {
+      const updated = await request('/api/v1/auth/me', { method: 'PUT', body: JSON.stringify(form) })
+      onUpdated(updated)
+      setNotice('Profilin güncellendi.')
+    } catch (err) { setError(err instanceof Error ? err.message : 'Güncellenemedi.') }
+  }
+  async function changePassword(e: FormEvent) {
+    e.preventDefault()
+    try {
+      const updated = await request('/api/v1/auth/me', { method: 'PUT', body: JSON.stringify({ password: pw }) })
+      onUpdated(updated)
+      setPw('')
+      setNotice('Şifren değiştirildi.')
+    } catch (err) { setError(err instanceof Error ? err.message : 'Şifre değiştirilemedi.') }
+  }
+  return (
+    <section className="settings-page">
+      <h1>Ayarlar</h1>
+      <div className="settings-grid">
+        <form className="settings-card" onSubmit={saveProfile}>
+          <h2>👤 Profil bilgileri</h2>
+          <p className="muted">Kullanıcı adın ve rolün değişmez. Diğer alanları güncelleyebilirsin.</p>
+          <label>Kullanıcı adı<input value={me?.username ?? ''} disabled /></label>
+          <label>Rol<input value={me?.role ?? ''} disabled /></label>
+          <label>Ad Soyad<input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></label>
+          <label>E-posta<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+          <label>Telefon<input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+          <label>Sınıf / Bölüm<input value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} /></label>
+          <label>Kulüpteki görevi<input value={form.team_role} onChange={(e) => setForm({ ...form, team_role: e.target.value })} /></label>
+          <button className="primary-button">Kaydet</button>
+        </form>
+        <form className="settings-card" onSubmit={changePassword}>
+          <h2>🔑 Şifre değiştir</h2>
+          <label>Yeni şifre (en az 8 karakter)<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} /></label>
+          <button className="primary-button">Şifreyi güncelle</button>
+        </form>
+        <div className="settings-card">
+          <h2>🎨 Görünüm</h2>
+          <p className="muted">Arayüz temasını seç. Tercihin tarayıcıda saklanır.</p>
+          <div className="theme-row">
+            <button className={theme === 'light' ? 'selected' : ''} onClick={() => setTheme('light')}>☀️ Açık</button>
+            <button className={theme === 'dark' ? 'selected' : ''} onClick={() => setTheme('dark')}>🌙 Koyu</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 type AdminProps = { request: (path: string, options?: RequestInit) => Promise<any>; categories: Category[]; onExport: (kind: 'members' | 'categories') => void }
 function AdminPanel({ request, categories, onExport }: AdminProps) {
-  const [tab, setTab] = useState<AdminTab>('announcements')
+  const [tab, setTab] = useState<AdminTab>('approvals')
   const [rows, setRows] = useState<any[]>([])
   const [editing, setEditing] = useState<any | null>(null)
   const [form, setForm] = useState<Record<string, any>>({})
@@ -392,9 +504,21 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
 
   useEffect(() => { setForm(defaults()) }, [tab])
   useEffect(() => {
+    if (tab === 'approvals') { void request('/api/v1/auth/users/pending').then(setRows).catch(() => setRows([])); return }
     const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].path
     void request(path).then(setRows).catch(() => setRows([]))
   }, [tab])
+
+  async function approve(id: number, role?: string) {
+    if (role) await request(`/api/v1/auth/users/${id}`, { method: 'PUT', body: JSON.stringify({ role }) })
+    await request(`/api/v1/auth/users/${id}/approve`, { method: 'POST' })
+    setRows(await request('/api/v1/auth/users/pending'))
+  }
+
+  async function reject(id: number) {
+    await request(`/api/v1/auth/users/${id}/reject`, { method: 'POST' })
+    setRows(await request('/api/v1/auth/users/pending'))
+  }
 
   const fields =
     tab === 'categories' ? ['name', 'description'] :
@@ -403,8 +527,11 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
     tab === 'members' ? ['name', 'role', 'grade', 'category', 'team_role', 'project_association', 'active'] :
     ['username', 'email', 'role', 'category', 'grade', 'team_role', 'project_association', 'active']
 
+  const tabPath = (t: AdminTab) => t === 'categories' ? '/api/v1/categories' : t === 'approvals' ? '/api/v1/auth/users/pending' : cfg[t].path
+
   async function save(event: FormEvent) {
     event.preventDefault()
+    if (tab === 'approvals') return
     if (tab === 'users' && !editing) {
       await request('/api/v1/auth/register', { method: 'POST', body: JSON.stringify({ ...form, password: form.password || 'Degistir123!' }) })
     } else {
@@ -414,24 +541,49 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
     }
     setEditing(null)
     setForm(defaults())
-    const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].path
-    setRows(await request(path))
+    setRows(await request(tabPath(tab)))
   }
 
   async function remove(id: number) {
+    if (tab === 'approvals') return
     const base = tab === 'categories' ? '/api/v1/categories' : (tab === 'users' ? '/api/v1/auth/users' : cfg[tab].path)
     await request(`${base}/${id}`, { method: 'DELETE' })
-    const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].path
-    setRows(await request(path))
+    setRows(await request(tabPath(tab)))
   }
 
   return (
     <section className="admin-page">
       <h1>Yönetim paneli</h1>
       <div className="admin-tabs">
-        {Object.entries({ announcements: 'Duyurular', achievements: 'Başarılar', code: 'Kod arşivi', members: 'Üyeler', users: 'Kullanıcılar', categories: 'Kategoriler' })
+        {Object.entries({ approvals: '✅ Onaylar', announcements: 'Duyurular', achievements: 'Başarılar', code: 'Kod arşivi', members: 'Üyeler', users: 'Kullanıcılar', categories: 'Kategoriler' })
           .map(([key, label]) => <button className={tab === key ? 'selected' : ''} key={key} onClick={() => { setTab(key as AdminTab); setEditing(null) }}>{label}</button>)}
       </div>
+      {tab === 'approvals' ? (
+        <div className="admin-list">
+          {rows.length === 0 && <p className="empty">Onay bekleyen başvuru yok. 🎉</p>}
+          {rows.map((row: any) => (
+            <article key={row.id} className="approval-card">
+              <div>
+                <strong>{row.full_name || row.username}</strong>
+                <small>@{row.username} · {row.email} · {row.phone || 'tel yok'} · {row.category} · {row.grade || ''} · {row.team_role || ''}</small>
+              </div>
+              <div className="approval-actions">
+                <select id={`role-${row.id}`} defaultValue="çömez">
+                  <option value="çömez">çömez</option>
+                  <option value="yetkili">yetkili</option>
+                  <option value="admin">admin</option>
+                </select>
+                <button onClick={() => {
+                  const el = document.getElementById(`role-${row.id}`) as HTMLSelectElement | null
+                  void approve(row.id, el?.value)
+                }}>Onayla</button>
+                <button className="danger-button" onClick={() => void reject(row.id)}>Reddet</button>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+      <>
       <div className="export-buttons">
         <button onClick={() => onExport('members')}>Üyeleri CSV indir</button>
         <button onClick={() => onExport('categories')}>Kategorileri CSV indir</button>
@@ -467,6 +619,8 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
           </article>
         ))}
       </div>
+      </>
+      )}
     </section>
   )
 }

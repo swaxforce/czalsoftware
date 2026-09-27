@@ -1,25 +1,45 @@
 import pytest
 from httpx import AsyncClient, ASGITransport
+from sqlalchemy import text
 
 from app.main import app
+from app.db.session import engine
+
+
+async def _login(client: AsyncClient, username: str) -> dict:
+    """Onayli kullaniciya login olup auth header don."""
+    response = await client.post(
+        "/api/v1/auth/login",
+        data={"username": username, "password": "StrongPass123"},
+    )
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+async def _register_and_approve(client: AsyncClient, username: str) -> None:
+    register_payload = {
+        "username": username,
+        "email": f"{username}@example.com",
+        "password": "StrongPass123",
+    }
+
+    register_response = await client.post("/api/v1/auth/register", json=register_payload)
+    assert register_response.status_code == 201, register_response.text
+    user_id = register_response.json()["id"]
+
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET role = 'ADMIN', active = true WHERE id = :uid"),
+            {"uid": user_id},
+        )
 
 
 @pytest.mark.asyncio
 async def test_category_crud_flow():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        register_payload = {
-            "username": "admincat",
-            "email": "admincat@example.com",
-            "password": "StrongPass123",
-            "role": "admin",
-        }
-
-        register_response = await client.post("/api/v1/auth/register", json=register_payload)
-        assert register_response.status_code == 201, register_response.text
-
-        token = register_response.json()["access_token"]
-        headers = {"Authorization": f"Bearer {token}"}
+        await _register_and_approve(client, "admincat")
+        headers = await _login(client, "admincat")
 
         create_response = await client.post(
             "/api/v1/categories",
