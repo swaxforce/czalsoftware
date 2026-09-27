@@ -27,6 +27,10 @@ export default function App() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [view, setView] = useState<'overview' | 'inventory' | 'admin'>('overview')
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
+  const [regUsername, setRegUsername] = useState('')
+  const [regEmail, setRegEmail] = useState('')
+  const [regPassword, setRegPassword] = useState('')
 
   const [items, setItems] = useState<Item[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -85,6 +89,24 @@ export default function App() {
     setAssignments([])
     setError('')
     setNotice('')
+  }
+
+  async function register(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+    try {
+      const data = await request('/api/v1/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ username: regUsername, email: regEmail, password: regPassword }),
+      })
+      localStorage.setItem('access_token', data.access_token)
+      setToken(data.access_token)
+      setShowLogin(false)
+      setNotice(`Hoş geldin ${data.username}! Kaydın oluşturuldu.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Kayıt oluşturulamadı.')
+    }
   }
 
   async function login(event: FormEvent) {
@@ -153,15 +175,25 @@ export default function App() {
     return (
       <main className="login-shell">
         <section className="login-panel">
-          <img className="brand-logo" src="/assets/cs-logo.png" alt="Czal Software" />
+          <span className="brand-badge"><span className="brand-k">K</span><span className="brand-text">CZAL <em>Software</em></span></span>
           <button className="back-link" onClick={() => setShowLogin(false)}>← Ana sayfaya dön</button>
           <h1>Envanterin<br /><em>tek görünümü.</em></h1>
-          <form onSubmit={login}>
-            <label>Kullanıcı adı<input value={username} onChange={(e) => setUsername(e.target.value)} required /></label>
-            <label>Şifre<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+          <form onSubmit={authMode === 'login' ? login : register}>
+            {authMode === 'register' && (
+              <label>E-posta<input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required /></label>
+            )}
+            <label>Kullanıcı adı<input value={authMode === 'login' ? username : regUsername} onChange={(e) => authMode === 'login' ? setUsername(e.target.value) : setRegUsername(e.target.value)} required /></label>
+            <label>Şifre{authMode === 'register' ? ' (en az 8 karakter)' : ''}<input type="password" value={authMode === 'login' ? password : regPassword} onChange={(e) => authMode === 'login' ? setPassword(e.target.value) : setRegPassword(e.target.value)} required minLength={authMode === 'register' ? 8 : undefined} /></label>
             {error && <p className="error">{error}</p>}
-            <button className="primary-button">Panele gir →</button>
+            <button className="primary-button">{authMode === 'login' ? 'Panele gir →' : 'Kayıt ol →'}</button>
           </form>
+          <p className="muted">
+            {authMode === 'login' ? (
+              <>Hesabın yok mu? <button type="button" className="back-link" onClick={() => { setAuthMode('register'); setError('') }}>Kayıt ol</button></>
+            ) : (
+              <>Zaten hesabın var mı? <button type="button" className="back-link" onClick={() => { setAuthMode('login'); setError('') }}>Giriş yap</button></>
+            )}
+          </p>
         </section>
         <aside className="login-aside"><strong>Fikirden ürüne,<br />birlikte üretiriz.</strong></aside>
       </main>
@@ -171,7 +203,7 @@ export default function App() {
   return (
     <main className="app-shell">
       <nav className="sidebar">
-        <img className="brand-logo small" src="/assets/cs-logo.png" alt="Czal Software" />
+        <span className="brand-badge small"><span className="brand-k">K</span></span>
         <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => setView('overview')}>◈ Genel görünüm</button>
         <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => setView('inventory')}>□ Envanter</button>
         <button className={view === 'admin' ? 'active nav-item' : 'nav-item'} onClick={() => setView('admin')}>⚙ Yönetim</button>
@@ -274,7 +306,7 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
   return (
     <main className="public-home">
       <nav className="public-nav">
-        <img className="brand-logo" src="/assets/cs-logo.png" alt="Czal Software" />
+        <span className="brand-badge"><span className="brand-k">K</span><span className="brand-text">CZAL <em>Software</em></span></span>
         <button className="outline-button" onClick={onLogin}>Panele giriş</button>
       </nav>
       <section className="hero-section">
@@ -284,7 +316,7 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
           <p>Ekipman, stok ve ekip yönetimini sade bir çalışma alanında birleştirin.</p>
           <button className="primary-button" onClick={onLogin}>Sisteme giriş yap →</button>
         </div>
-        <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><img className="hero-logo" src="/assets/cs-logo.png" alt="Czal Software" /></div>
+        <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><span className="hero-k">K</span></div>
       </section>
       <section className="content-preview">
         <h2>Duyurular <em>& başarılar</em></h2>

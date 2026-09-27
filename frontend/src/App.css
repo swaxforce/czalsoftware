@@ -24,6 +24,15 @@
 .admin-editor input[type="checkbox"] { justify-self: start; width: auto; }
 .hero-logo { position: relative; z-index: 1; width: 190px; height: 190px; object-fit: contain; filter: drop-shadow(0 0 35px rgba(216,237,62,.3)); }
 .export-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.brand-badge { display: inline-flex; align-items: center; gap: 10px; }
+.brand-k { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: #273b31; color: #d8ed3e; font-weight: 800; font-size: 22px; }
+.brand-text { font-weight: 800; letter-spacing: 1px; color: #eaf1e5; font-size: 15px; }
+.brand-text em { font-style: normal; font-weight: 400; color: #b9cdbb; }
+.login-panel .brand-text { color: #273b31; }
+.login-panel .brand-text em { color: #748078; }
+.brand-badge.small .brand-k { width: 32px; height: 32px; font-size: 18px; }
+.hero-k { position: relative; z-index: 1; display: grid; place-items: center; width: 150px; height: 150px; border-radius: 34px; background: #273b31; color: #d8ed3e; font-size: 84px; font-weight: 800; filter: drop-shadow(0 0 35px rgba(216,237,62,.3)); }
+.login-panel .muted { margin-top: 12px; font-size: 13px; }
 .export-buttons button { border: 1px solid var(--line); padding: 10px 12px; background: var(--paper); color: var(--ink); cursor: pointer; }
 .section-title { margin: 35px 0 12px; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: #15231dcc; }
