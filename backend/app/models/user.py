@@ -7,9 +7,16 @@ from app.db.base import Base
 
 
 class UserRole(str, enum.Enum):
+    """Panel rolleri.
+
+    admin  : Tum sistem yonetimi
+    senior : Uye/ekipman/icerik islemleri (eski adi "yetkili")
+    junior : Goruntuleme, arama, filtreleme (eski adi "comez")
+    """
+
     ADMIN = "admin"
-    YETKILI = "yetkili"
-    COMEZ = "çömez"
+    SENIOR = "senior"
+    JUNIOR = "junior"
 
 
 class MemberCategory(str, enum.Enum):
@@ -26,7 +33,22 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
     email: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    role: Mapped[UserRole] = mapped_column(Enum(UserRole), default=UserRole.COMEZ, nullable=False)
+    role: Mapped[UserRole] = mapped_column(
+        # values_callable: veritabaninda enum ISIMLERI (ADMIN/JUNIOR) degil,
+        # kucuk harfli DEGERLER (admin/junior) saklanir. Eski migration
+        # userrole tipini 'admin'/'yetkili'/'comez' etiketleriyle olusturmustu;
+        # ayni sebepten native enum yerine varchar kullaniyoruz.
+        Enum(
+            UserRole,
+            name="userrole",
+            native_enum=False,
+            length=20,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        default=UserRole.JUNIOR,
+        server_default=UserRole.JUNIOR.value,
+        nullable=False,
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     # Relationships

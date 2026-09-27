@@ -11,12 +11,45 @@ type CodeEntry = { id: number; title: string; description: string; repository_ur
 
 type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'code' | 'members' | 'users' | 'categories'
 
+type Role = 'admin' | 'senior' | 'junior'
+
 const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 const statusLabels: Record<ItemStatus, string> = {
   available: 'Kullanıma hazır',
   in_use: 'Zimmetli',
   maintenance: 'Bakımda',
   retired: 'Kullanım dışı',
+}
+const roleLabels: Record<Role, string> = {
+  admin: 'Admin',
+  senior: 'Senior',
+  junior: 'Junior',
+}
+const roleHints: Record<Role, string> = {
+  admin: 'Tam yetki',
+  senior: 'Ekleme / düzenleme',
+  junior: 'Görüntüleme',
+}
+const roleName = (role?: string | null) => roleLabels[(role ?? 'junior') as Role] ?? role ?? 'Junior'
+const isStaff = (role?: string | null) => role === 'admin' || role === 'senior'
+
+const fieldLabels: Record<string, string> = {
+  username: 'Kullanıcı adı', email: 'E-posta', role: 'Rol', category: 'Üyelik tipi',
+  team_role: 'Kulüpteki görevi', project_association: 'Proje / ekip', active: 'Aktif',
+  name: 'Ad', description: 'Açıklama', grade: 'Sınıf / Bölüm', title: 'Başlık',
+  summary: 'Özet', content: 'İçerik', date: 'Tarih', status: 'Durum',
+  repository_url: 'Depo adresi', language: 'Dil', version: 'Sürüm', published: 'Yayında',
+}
+
+const selectOptions: Record<string, Record<string, string>> = {
+  category: { student: 'Öğrenci', alumni: 'Mezun', teacher: 'Öğretmen', other: 'Diğer' },
+  status: { draft: 'Taslak', published: 'Yayında', archived: 'Arşiv' },
+}
+
+function initials(value?: string | null) {
+  const parts = (value ?? '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'OX'
+  return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('')
 }
 
 export default function App() {
@@ -34,6 +67,11 @@ export default function App() {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('theme', theme)
   }, [theme])
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 5000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
   const [regUsername, setRegUsername] = useState('')
   const [regEmail, setRegEmail] = useState('')
@@ -41,7 +79,6 @@ export default function App() {
   const [regFullName, setRegFullName] = useState('')
   const [regPhone, setRegPhone] = useState('')
   const [regCategory, setRegCategory] = useState<'student' | 'alumni' | 'teacher' | 'other'>('student')
-  const [regGrade, setRegGrade] = useState('')
   const [regTeamRole, setRegTeamRole] = useState('')
 
   const [items, setItems] = useState<Item[]>([])
@@ -67,7 +104,7 @@ export default function App() {
         headers: { ...headers(Boolean(options.body)), ...(options.headers ?? {}) },
       })
     } catch {
-      throw new Error('Sunucuya ulaşılamadı. Backend uykuda olabilir (30-60 sn bekleyip tekrar deneyin) ya da internet bağlantınızı kontrol edin.')
+      throw new Error('Sunucuya ulaşılamadı. Backend yeni uyanıyor olabilir (30-60 sn bekleyip tekrar deneyin); internet bağlantınızı ve API adresini kontrol edin.')
     }
     if (response.status === 401) {
       logout()
@@ -128,7 +165,6 @@ export default function App() {
           email: regEmail,
           password: regPassword,
           category: regCategory,
-          grade: regGrade || null,
           team_role: regTeamRole || null,
           project_association: null,
           full_name: regFullName,
@@ -152,7 +188,7 @@ export default function App() {
       const response = await fetch(`${API}/api/v1/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ username, password }),
+        body: new URLSearchParams({ username: username.trim(), password }),
       })
       const body = await response.json().catch(() => null)
       if (!response.ok) {
@@ -168,7 +204,7 @@ export default function App() {
       setShowLogin(false)
     } catch (e) {
       if (e instanceof TypeError) {
-        setError('Sunucuya ulaşılamadı. Backend uykuda olabilir (30-60 sn bekleyip tekrar deneyin).')
+        setError('Sunucuya ulaşılamadı. Backend yeni uyanıyor olabilir (30-60 sn bekleyip tekrar deneyin).')
       } else {
         setError(e instanceof Error ? e.message : 'Giriş yapılamadı.')
       }
@@ -215,6 +251,7 @@ export default function App() {
     [items, search],
   )
   const activeAssignments = assignments.filter((a) => !a.returned_at)
+  const lowStockItems = items.filter((i) => i.quantity <= i.min_quantity)
 
   if (!token && !showLogin) return <PublicHome onLogin={() => setShowLogin(true)} />
 
@@ -222,14 +259,24 @@ export default function App() {
     return (
       <main className="login-shell">
         <section className="login-panel">
-          <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
-          <button className="back-link" onClick={() => setShowLogin(false)}>← Ana sayfaya dön</button>
-          <h1>Envanterin<br /><em>tek görünümü.</em></h1>
+          <div className="login-header">
+            <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
+            <button className="back-link" onClick={() => setShowLogin(false)}>← Ana sayfa</button>
+          </div>
+          <div className="login-copy">
+            <p className="eyebrow">KULÜP İŞLETİM SİSTEMİ</p>
+            <h1>Envanterin<br /><em>tek görünümü.</em></h1>
+            <p>Ekipman, stok, zimmet ve kulüp içeriğini tek panelden yönet.</p>
+          </div>
+          <div className="auth-switch">
+            <button type="button" className={authMode === 'login' ? 'selected' : ''} onClick={() => { setAuthMode('login'); setError('') }}>Giriş yap</button>
+            <button type="button" className={authMode === 'register' ? 'selected' : ''} onClick={() => { setAuthMode('register'); setError('') }}>Kayıt ol</button>
+          </div>
           <form onSubmit={authMode === 'login' ? login : register}>
             {authMode === 'register' && (
               <>
                 <label>Ad Soyad<input value={regFullName} onChange={(e) => setRegFullName(e.target.value)} required placeholder="örn. Kerem Berk" /></label>
-                <label>E-posta<input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required /></label>
+                <label>E-posta<input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required placeholder="ad@ornek.com" /></label>
                 <label>Telefon<input type="tel" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} required placeholder="05__ ___ __ __" /></label>
                 <label>Üyelik tipi
                   <select value={regCategory} onChange={(e) => setRegCategory(e.target.value as typeof regCategory)}>
@@ -239,16 +286,13 @@ export default function App() {
                     <option value="other">Diğer</option>
                   </select>
                 </label>
-                {regCategory === 'student' && (
-                  <label>Sınıf / Bölüm<input value={regGrade} onChange={(e) => setRegGrade(e.target.value)} required placeholder="örn. 11-A / Bilgisayar" /></label>
-                )}
                 <label>Kulüpteki görevi<input value={regTeamRole} onChange={(e) => setRegTeamRole(e.target.value)} placeholder="örn. Yazılım ekibi (opsiyonel)" /></label>
               </>
             )}
-            <label>Kullanıcı adı<input value={authMode === 'login' ? username : regUsername} onChange={(e) => authMode === 'login' ? setUsername(e.target.value) : setRegUsername(e.target.value)} required /></label>
+            <label>Kullanıcı adı<input value={authMode === 'login' ? username : regUsername} onChange={(e) => authMode === 'login' ? setUsername(e.target.value) : setRegUsername(e.target.value)} required placeholder={authMode === 'login' ? 'kullanıcı adı' : 'benzersiz bir ad seç'} /></label>
             <label>Şifre{authMode === 'register' ? ' (en az 8 karakter)' : ''}<input type="password" value={authMode === 'login' ? password : regPassword} onChange={(e) => authMode === 'login' ? setPassword(e.target.value) : setRegPassword(e.target.value)} required minLength={authMode === 'register' ? 8 : undefined} /></label>
             {error && <p className="error">{error}</p>}
-            <button className="primary-button">{authMode === 'login' ? 'Panele gir →' : 'Kayıt ol →'}</button>
+            <button className="primary-button">{authMode === 'login' ? 'Panele gir →' : 'Başvuru gönder →'}</button>
           </form>
           <p className="muted">
             {authMode === 'login' ? (
@@ -258,7 +302,15 @@ export default function App() {
             )}
           </p>
         </section>
-        <aside className="login-aside"><strong>Fikirden ürüne,<br />birlikte üretiriz.</strong></aside>
+        <aside className="login-aside">
+          <span className="aside-glow" />
+          <strong>Fikirden ürüne,<br />birlikte üretiriz.</strong>
+          <ul className="aside-list">
+            <li><b>Onaylı üyelik</b> Başvurun admin onayından sonra aktifleşir.</li>
+            <li><b>Rol tabanlı yetki</b> junior, senior ve admin seviyeleri.</li>
+            <li><b>Canlı stok</b> zimmet ve stok hareketleri anında kayıtta.</li>
+          </ul>
+        </aside>
       </main>
     )
   }
@@ -267,28 +319,52 @@ export default function App() {
     <main className="app-shell">
       <nav className="sidebar">
         <span className="brand-badge small"><span className="brand-mark">OX</span></span>
-        <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => setView('overview')}>◈ Genel görünüm</button>
-        <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => setView('inventory')}>□ Envanter</button>
-        {(me?.role === 'admin' || me?.role === 'yetkili') && (
-          <button className={view === 'admin' ? 'active nav-item' : 'nav-item'} onClick={() => setView('admin')}>⚙ Yönetim</button>
+        <div className="nav-group">
+          <p className="nav-label">Çalışma alanı</p>
+          <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => setView('overview')}>◈ Genel görünüm</button>
+          <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => setView('inventory')}>□ Envanter</button>
+        </div>
+        {isStaff(me?.role) && (
+          <div className="nav-group">
+            <p className="nav-label">Yönetim</p>
+            <button className={view === 'admin' ? 'active nav-item' : 'nav-item'} onClick={() => setView('admin')}>⚙ Yönetim paneli</button>
+          </div>
         )}
-        <button className={view === 'settings' ? 'active nav-item' : 'nav-item'} onClick={() => setView('settings')}>👤 Ayarlar</button>
-        <button className="nav-item theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙 Koyu' : '☀️ Açık'}</button>
-        <button className="nav-item" onClick={logout}>↪ Çıkış yap</button>
-        {me && <p className="user-chip">{me.full_name || me.username}<small>{me.role}</small></p>}
+        <div className="nav-group bottom">
+          <p className="nav-label">Hesap</p>
+          <button className={view === 'settings' ? 'active nav-item' : 'nav-item'} onClick={() => setView('settings')}>👤 Ayarlar</button>
+          <button className="nav-item theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙 Koyu tema' : '☀️ Açık tema'}</button>
+          <button className="nav-item" onClick={logout}>↪ Çıkış yap</button>
+        </div>
+        {me && (
+          <div className="user-chip">
+            <span className="avatar">{initials(me.full_name || me.username)}</span>
+            <span className="user-chip-text">
+              <strong>{me.full_name || me.username}</strong>
+              <small className={`role-badge ${me.role}`}>{roleName(me.role)}</small>
+            </span>
+          </div>
+        )}
       </nav>
 
       <section className="content">
         <header className="topbar">
           <div>
-            <p className="eyebrow">ORDEXA STUDIOS OPERASYONLARI</p>
-            <h2>{view === 'admin' ? 'Yönetim' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : 'Genel görünüm'}</h2>
+            <p className="eyebrow">ORDEXA STUDIOS · KULÜP İŞLETİM SİSTEMİ</p>
+            <h2>{view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : 'Genel görünüm'}</h2>
           </div>
-          <button className="theme-toggle top" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙' : '☀️'}</button>
+          <div className="topbar-actions">
+            <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
+            <button className="theme-toggle top" aria-label="Tema değiştir" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙' : '☀️'}</button>
+          </div>
         </header>
 
-        {notice && <div className="notice">{notice}<button onClick={() => setNotice('')}>×</button></div>}
-        {error && <p className="error">{error}</p>}
+        {(notice || error) && (
+          <div className="toast-stack">
+            {notice && <div className="toast success">{notice}<button onClick={() => setNotice('')}>×</button></div>}
+            {error && <div className="toast danger">{error}<button onClick={() => setError('')}>×</button></div>}
+          </div>
+        )}
 
         {view === 'settings' ? (
           <SettingsPanel me={me} request={request} setNotice={setNotice} setError={setError} theme={theme} setTheme={setTheme} onUpdated={setMe} />
@@ -298,36 +374,45 @@ export default function App() {
           <>
             <div className="welcome-row">
               <div>
-                <h1>{view === 'inventory' ? 'Tüm envanter.' : 'Günaydın, ekip.'}</h1>
+                <h1>{view === 'inventory' ? 'Tüm envanter.' : `Günaydın, ${(me?.full_name || me?.username || 'ekip').split(' ')[0]}.`}</h1>
                 <p>Ekipmanları, stokları ve zimmetleri güvenle yönetin.</p>
               </div>
               <div className="export-buttons">
-                <button onClick={() => downloadCsv('inventory')}>CSV Envanter</button>
-                <button onClick={() => downloadCsv('movements')}>CSV Hareketler</button>
+                <button onClick={() => downloadCsv('inventory')}>⤓ Envanter CSV</button>
+                <button onClick={() => downloadCsv('movements')}>⤓ Hareketler CSV</button>
               </div>
             </div>
 
             <section className="stats-grid">
-              <article className="stat-card accent"><span>TOPLAM VARLIK</span><strong>{items.length}</strong></article>
-              <article className="stat-card"><span>ZİMMETLİ</span><strong>{activeAssignments.length}</strong></article>
-              <article className="stat-card warning"><span>DÜŞÜK STOK</span><strong>{items.filter((i) => i.quantity <= i.min_quantity).length}</strong></article>
+              <article className="stat-card accent"><span>TOPLAM VARLIK</span><strong>{items.length}</strong><small>{categories.length} kategori</small></article>
+              <article className="stat-card"><span>AKTİF ZİMMET</span><strong>{activeAssignments.length}</strong><small>iade bekleyen kayıt</small></article>
+              <article className="stat-card warning"><span>DÜŞÜK STOK</span><strong>{lowStockItems.length}</strong><small>minimumun altında</small></article>
             </section>
 
-            <div className="toolbar"><input placeholder="Ürün ara..." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th>ÜRÜN</th><th>DURUM</th><th>STOK</th><th>İŞLEMLER</th></tr></thead>
-                <tbody>
-                  {visibleItems.map((i) => (
-                    <tr key={i.id}>
-                      <td><strong>{i.name}</strong><small>{i.serial_number ?? 'Seri numarası yok'}</small></td>
-                      <td><span className={`status ${i.status}`}>{statusLabels[i.status]}</span></td>
-                      <td>{i.quantity} / min. {i.min_quantity}</td>
-                      <td className="actions"><button onClick={() => { setSelectedItem(i); setShowAssignModal(true) }}>Zimmetle</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Envanter</h2>
+                  <p className="muted">Ürün ara, durumunu gör, tek tıkla zimmetle.</p>
+                </div>
+                <div className="toolbar"><input placeholder="Ürün ara…" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>ÜRÜN</th><th>DURUM</th><th>STOK</th><th>İŞLEMLER</th></tr></thead>
+                  <tbody>
+                    {visibleItems.map((i) => (
+                      <tr key={i.id}>
+                        <td><strong>{i.name}</strong><small>{i.serial_number ?? 'Seri numarası yok'}</small></td>
+                        <td><span className={`status ${i.status}`}>{statusLabels[i.status]}</span></td>
+                        <td className={i.quantity <= i.min_quantity ? 'stock-cell low' : 'stock-cell'}>{i.quantity} <small>/ min. {i.min_quantity}</small></td>
+                        <td className="actions"><button onClick={() => { setSelectedItem(i); setShowAssignModal(true) }}>Zimmetle</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {visibleItems.length === 0 && <p className="empty">Kayıt bulunamadı. Arama terimini değiştir ya da yönetim panelinden ürün ekle.</p>}
+              </div>
             </div>
 
             <h2 className="section-title">Aktif zimmetler</h2>
@@ -338,6 +423,7 @@ export default function App() {
                   <button onClick={() => void returnAssignment(a)}>İade al</button>
                 </article>
               ))}
+              {activeAssignments.length === 0 && <p className="empty">Şu anda aktif zimmet yok.</p>}
             </div>
           </>
         )}
@@ -378,29 +464,65 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
     <main className="public-home">
       <nav className="public-nav">
         <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
-        <button className="outline-button" onClick={onLogin}>Panele giriş</button>
+        <div className="public-links">
+          <a href="#duyurular">Duyurular</a>
+          <a href="#projeler">Projeler</a>
+          <a href="#iletisim">İletişim</a>
+        </div>
+        <button className="primary-button small" onClick={onLogin}>Panele giriş</button>
       </nav>
+
       <section className="hero-section">
         <div className="hero-copy">
-          <p className="eyebrow">ORDEXA STUDIOS</p>
+          <span className="pill">● Kulüp işletim sistemi</span>
           <h1>Kulübün<br /><em>üretim alanı.</em></h1>
-          <p>Ekipman, stok ve ekip yönetimini sade bir çalışma alanında birleştirin.</p>
-          <button className="primary-button" onClick={onLogin}>Sisteme giriş yap →</button>
+          <p>Ekipman, stok, zimmet ve kulüp içeriğini sade bir çalışma alanında bir araya getir.</p>
+          <div className="hero-actions">
+            <button className="primary-button" onClick={onLogin}>Sisteme giriş yap →</button>
+            <a className="ghost-button" href="#projeler">Projeleri gör</a>
+          </div>
+          <dl className="hero-stats">
+            <div><dt>{announcements.length}</dt><dd>duyuru</dd></div>
+            <div><dt>{achievements.length}</dt><dd>başarı</dd></div>
+            <div><dt>{code.length}</dt><dd>proje deposu</dd></div>
+          </dl>
         </div>
-        <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><span className="hero-mark">OX</span></div>
+        <div className="hero-art">
+          <span className="glow glow-one" />
+          <span className="glow glow-two" />
+          <span className="orbit orbit-one" />
+          <span className="orbit orbit-two" />
+          <span className="hero-mark">OX</span>
+        </div>
       </section>
-      <section className="content-preview">
+
+      <section className="feature-grid">
+        <article className="feature-card"><span className="feature-icon">◈</span><h3>Envanter & stok</h3><p>Ürün, konum ve minimum stok takibini tek ekrandan yönet.</p></article>
+        <article className="feature-card"><span className="feature-icon">⇄</span><h3>Zimmet akışı</h3><p>Kime ne verildi, ne zaman iade edildi; hepsi kayıt altında.</p></article>
+        <article className="feature-card"><span className="feature-icon">✓</span><h3>Onaylı üyelik</h3><p>Başvurular admin onayıyla aktifleşir, roller tek yerden atanır.</p></article>
+        <article className="feature-card"><span className="feature-icon">⌘</span><h3>Kulüp vitrini</h3><p>Duyurular, başarılar ve kod arşivi herkese açık.</p></article>
+      </section>
+
+      <section className="content-preview" id="duyurular">
         <h2>Duyurular <em>& başarılar</em></h2>
         <div className="public-card-grid">
           {announcements.map((x) => <article className="public-card" key={x.id}><small>{x.date}</small><h3>{x.title}</h3><p>{x.summary}</p></article>)}
           {achievements.map((x) => <article className="public-card" key={`a${x.id}`}><small>Başarı · {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p></article>)}
+          {announcements.length === 0 && achievements.length === 0 && (
+            <article className="public-card"><small>YAKINDA</small><h3>İlk duyuru yolda</h3><p>Duyurular yayınlandığında burada görünecek.</p></article>
+          )}
         </div>
+      </section>
+
+      <section className="content-preview" id="projeler">
         <div className="public-announcements">
           <h2>Kod arşivi</h2>
           {code.map((x) => <article key={x.id}><h3>{x.title}</h3><p>{x.description}</p><a href={x.repository_url} target="_blank" rel="noreferrer">Depoyu görüntüle →</a></article>)}
+          {code.length === 0 && <p className="muted">Henüz yayınlanmış proje yok.</p>}
         </div>
       </section>
-      <footer className="contact-section">
+
+      <footer className="contact-section" id="iletisim">
         <p className="eyebrow">İLETİŞİM</p>
         <h2>Ordexa Studios <em>ile iletişime geç</em></h2>
         <p>Kulüp üyeliği, ekipman talepleri ve iş birliği için bize yazın. En kısa sürede dönüş yapıyoruz.</p>
@@ -421,12 +543,12 @@ type SettingsProps = {
   onUpdated: (me: any) => void
 }
 function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, onUpdated }: SettingsProps) {
-  const [form, setForm] = useState({ full_name: '', email: '', phone: '', grade: '', team_role: '' })
+  const [form, setForm] = useState({ full_name: '', email: '', phone: '', team_role: '' })
   const [pw, setPw] = useState('')
   useEffect(() => {
     if (me) setForm({
       full_name: me.full_name ?? '', email: me.email ?? '', phone: me.phone ?? '',
-      grade: me.grade ?? '', team_role: me.team_role ?? '',
+      team_role: me.team_role ?? '',
     })
   }, [me])
   async function saveProfile(e: FormEvent) {
@@ -448,17 +570,23 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, onUp
   }
   return (
     <section className="settings-page">
-      <h1>Ayarlar</h1>
+      <div className="identity-card">
+        <span className="avatar large">{initials(me?.full_name || me?.username)}</span>
+        <div>
+          <h1>{me?.full_name || me?.username || 'Profil'}</h1>
+          <p className="muted">@{me?.username} · {roleHints[me?.role as Role] ?? 'Üye'}</p>
+        </div>
+        <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
+      </div>
       <div className="settings-grid">
         <form className="settings-card" onSubmit={saveProfile}>
           <h2>👤 Profil bilgileri</h2>
           <p className="muted">Kullanıcı adın ve rolün değişmez. Diğer alanları güncelleyebilirsin.</p>
           <label>Kullanıcı adı<input value={me?.username ?? ''} disabled /></label>
-          <label>Rol<input value={me?.role ?? ''} disabled /></label>
+          <label>Rol<input value={roleName(me?.role)} disabled /></label>
           <label>Ad Soyad<input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></label>
           <label>E-posta<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
           <label>Telefon<input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
-          <label>Sınıf / Bölüm<input value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} /></label>
           <label>Kulüpteki görevi<input value={form.team_role} onChange={(e) => setForm({ ...form, team_role: e.target.value })} /></label>
           <button className="primary-button">Kaydet</button>
         </form>
@@ -500,7 +628,7 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
     (tab === 'announcements' || tab === 'achievements') ? { title: '', summary: '', content: '', date: new Date().toISOString().slice(0, 10), status: 'draft' } :
     tab === 'code' ? { title: '', description: '', repository_url: 'https://github.com/', language: '', version: '', published: false } :
     tab === 'members' ? { name: '', role: '', grade: '', category: 'student', team_role: '', project_association: '', active: true } :
-    { username: '', email: '', role: 'çömez', category: 'student', grade: '', team_role: '', project_association: '', active: true, password: '' }
+    { username: '', email: '', role: 'junior', category: 'student', team_role: '', project_association: '', active: true, password: '' }
 
   useEffect(() => { setForm(defaults()) }, [tab])
   useEffect(() => {
@@ -525,7 +653,7 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
     (tab === 'announcements' || tab === 'achievements') ? ['title', 'summary', 'content', 'date', 'status'] :
     tab === 'code' ? ['title', 'description', 'repository_url', 'language', 'version', 'published'] :
     tab === 'members' ? ['name', 'role', 'grade', 'category', 'team_role', 'project_association', 'active'] :
-    ['username', 'email', 'role', 'category', 'grade', 'team_role', 'project_association', 'active']
+    ['username', 'email', 'role', 'category', 'team_role', 'project_association', 'active']
 
   const tabPath = (t: AdminTab) => t === 'categories' ? '/api/v1/categories' : t === 'approvals' ? '/api/v1/auth/users/pending' : cfg[t].path
 
@@ -533,7 +661,11 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
     event.preventDefault()
     if (tab === 'approvals') return
     if (tab === 'users' && !editing) {
-      await request('/api/v1/auth/register', { method: 'POST', body: JSON.stringify({ ...form, password: form.password || 'Degistir123!' }) })
+      // Panelden kullanici olusturma: rol secilebilir, hesap aninda aktif olur.
+      await request('/api/v1/auth/users', {
+        method: 'POST',
+        body: JSON.stringify({ ...form, password: form.password || 'Degistir123!' }),
+      })
     } else {
       const base = tab === 'categories' ? '/api/v1/categories' : (tab === 'users' ? '/api/v1/auth/users' : cfg[tab].path)
       const path = editing ? `${base}/${editing.id}` : base
@@ -553,7 +685,17 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
 
   return (
     <section className="admin-page">
-      <h1>Yönetim paneli</h1>
+      <div className="panel-head">
+        <div>
+          <h1>Yönetim paneli</h1>
+          <p className="muted">Başvuruları onayla, kulüp içeriğini ve kullanıcı rollerini yönet.</p>
+        </div>
+        <div className="role-legend">
+          {(Object.keys(roleLabels) as Role[]).map((role) => (
+            <span key={role} className={`role-badge ${role}`}>{roleLabels[role]}<em>{roleHints[role]}</em></span>
+          ))}
+        </div>
+      </div>
       <div className="admin-tabs">
         {Object.entries({ approvals: '✅ Onaylar', announcements: 'Duyurular', achievements: 'Başarılar', code: 'Kod arşivi', members: 'Üyeler', users: 'Kullanıcılar', categories: 'Kategoriler' })
           .map(([key, label]) => <button className={tab === key ? 'selected' : ''} key={key} onClick={() => { setTab(key as AdminTab); setEditing(null) }}>{label}</button>)}
@@ -563,15 +705,17 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
           {rows.length === 0 && <p className="empty">Onay bekleyen başvuru yok. 🎉</p>}
           {rows.map((row: any) => (
             <article key={row.id} className="approval-card">
-              <div>
+              <span className="avatar">{initials(row.full_name || row.username)}</span>
+              <div className="approval-info">
                 <strong>{row.full_name || row.username}</strong>
-                <small>@{row.username} · {row.email} · {row.phone || 'tel yok'} · {row.category} · {row.grade || ''} · {row.team_role || ''}</small>
+                <small>@{row.username} · {row.email} · {row.phone || 'tel yok'}</small>
+                <small>{row.category}{row.team_role ? ` · ${row.team_role}` : ''}</small>
               </div>
               <div className="approval-actions">
-                <select id={`role-${row.id}`} defaultValue="çömez">
-                  <option value="çömez">çömez</option>
-                  <option value="yetkili">yetkili</option>
-                  <option value="admin">admin</option>
+                <select id={`role-${row.id}`} defaultValue="junior">
+                  {(Object.keys(roleLabels) as Role[]).map((role) => (
+                    <option key={role} value={role}>{roleLabels[role]} — {roleHints[role]}</option>
+                  ))}
                 </select>
                 <button onClick={() => {
                   const el = document.getElementById(`role-${row.id}`) as HTMLSelectElement | null
@@ -590,18 +734,32 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
       </div>
       <form className="admin-editor" onSubmit={save}>
         <h2>{editing ? 'Kaydı düzenle' : 'Yeni kayıt'}</h2>
-        {fields.map((f) => (
-          <label key={f}>{f}
-            <input
-              type={f === 'date' ? 'date' : (f === 'active' || f === 'published' ? 'checkbox' : 'text')}
-              checked={f === 'active' || f === 'published' ? Boolean(form[f]) : undefined}
-              value={f === 'active' || f === 'published' ? '' : (form[f] ?? '')}
-              onChange={(e) => setForm({ ...form, [f]: f === 'active' || f === 'published' ? e.currentTarget.checked : e.currentTarget.value })}
-            />
-          </label>
-        ))}
+        {fields.map((f) => {
+          const options = f === 'role' ? (tab === 'users' ? roleLabels : undefined) : selectOptions[f]
+          const label = fieldLabels[f] ?? f
+          if (options) {
+            return (
+              <label key={f}>{label}
+                <select value={form[f] ?? ''} onChange={(e) => setForm({ ...form, [f]: e.target.value })}>
+                  <option value="">Seçiniz…</option>
+                  {Object.entries(options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+                </select>
+              </label>
+            )
+          }
+          return (
+            <label key={f}>{label}
+              <input
+                type={f === 'date' ? 'date' : (f === 'active' || f === 'published' ? 'checkbox' : 'text')}
+                checked={f === 'active' || f === 'published' ? Boolean(form[f]) : undefined}
+                value={f === 'active' || f === 'published' ? '' : (form[f] ?? '')}
+                onChange={(e) => setForm({ ...form, [f]: f === 'active' || f === 'published' ? e.currentTarget.checked : e.currentTarget.value })}
+              />
+            </label>
+          )
+        })}
         {tab === 'users' && !editing && (
-          <label>password<input type="password" value={form.password ?? ''} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
+          <label>Şifre<input type="password" value={form.password ?? ''} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Boş bırakılırsa: Degistir123!" /></label>
         )}
         <button className="primary-button">{editing ? 'Güncelle' : 'Ekle'}</button>
       </form>
@@ -612,7 +770,8 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
               <strong>{row.title || row.name || row.username}</strong>
               <small>{row.summary || row.email || row.description || row.role || ''}</small>
             </div>
-            <div>
+            <div className="row-actions">
+              {tab === 'users' && <span className={`role-badge ${row.role}`}>{roleName(row.role)}</span>}
               <button onClick={() => { setEditing(row); setForm({ ...defaults(), ...row }) }}>Düzenle</button>
               <button className="danger-button" onClick={() => void remove(row.id)}>Sil</button>
             </div>

@@ -54,7 +54,38 @@ class Settings(BaseSettings):
     # Any tipinde tutuyoruz: pydantic-settings 2.5.2'de List[str] alanlar
     # env var'i JSON olarak decode etmeye calisip virgullu degerde patliyor.
     # Validator her formati List[str]'e ceviriyor.
-    CORS_ORIGINS: Any = ["http://localhost:3000", "http://localhost:5173", "http://localhost:8080", "http://127.0.0.1:3000", "http://127.0.0.1:5173", "http://127.0.0.1:8080"]
+    CORS_ORIGINS: Any = [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://localhost:8080",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:8080",
+        # Canli (Render) ortami icin bilinen frontend adresleri
+        "https://klup-frontend.keremberkboy2.workers.dev",
+    ]
+    # CORS_ORIGINS listesini elle guncellemek zorunda kalmamak icin ek regex.
+    # Cloudflare Workers/Pages, Vercel, Netlify, Render ve localhost'un
+    # herhangi bir portundan gelen istekleri kabul eder.
+    CORS_ORIGIN_REGEX: str = (
+        r"https://([a-z0-9-]+\.)*(workers\.dev|pages\.dev|vercel\.app|netlify\.app|onrender\.com|github\.io)"
+        r"|http://(localhost|127\.0\.0\.1)(:\d+)?"
+    )
+
+    # Kalici (bootstrap) admin hesabi.
+    # Uygulama her acilista bu hesabin var oldugundan emin olur; varsa
+    # rolunu admin + active=true yapar, yoksa olusturur. Boylece Neon
+    # sifirlansa bile panele giris yapabilecegin bir hesap kalir.
+    # Sifreyi degistirmek istersen Render'da BOOTSTRAP_ADMIN_PASSWORD
+    # env var'ini guncelle (veya panelden Ayarlar > Sifre degistir).
+    BOOTSTRAP_ADMIN_USERNAME: str = "Berk Boy"
+    BOOTSTRAP_ADMIN_EMAIL: str = "keremberk@ordexastudios.com"
+    BOOTSTRAP_ADMIN_PASSWORD: str = "berkboy.08"
+    BOOTSTRAP_ADMIN_FULL_NAME: str = "Kerem Berk Boy"
+    BOOTSTRAP_ADMIN_TEAM_ROLE: str = "Kurucu / Admin"
+    # True yaparsan uygulama her acilista admin sifresini
+    # BOOTSTRAP_ADMIN_PASSWORD degeri ile sifirlar (sifreyi unuttuysan kullan).
+    BOOTSTRAP_ADMIN_FORCE_PASSWORD: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",

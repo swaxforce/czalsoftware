@@ -59,11 +59,15 @@ def require_admin(current_user: User = Depends(get_current_active_user)) -> User
     return current_user
 
 
-def require_admin_or_yetkili(current_user: User = Depends(get_current_active_user)) -> User:
-    """Admin veya yetkili kullanıcılara izin ver."""
-    if current_user.role not in [UserRole.ADMIN, UserRole.YETKILI]:
+def require_staff(current_user: User = Depends(get_current_active_user)) -> User:
+    """Admin veya senior (eski adi: yetkili) kullanicilarina izin ver."""
+    if current_user.role not in [UserRole.ADMIN, UserRole.SENIOR]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Bu işlem için yetkili veya admin yetkisi gerekli"
+            detail="Bu işlem için senior veya admin yetkisi gerekli"
         )
     return current_user
+
+
+# Eski isim: mevcut importlar bozulmasin diye alias olarak birakildi.
+require_admin_or_yetkili = require_staff

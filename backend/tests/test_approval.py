@@ -18,14 +18,15 @@ async def test_register_creates_pending_user_and_approval_flow():
                 "password": "StrongPass123",
                 "full_name": "Onay Bekleyen",
                 "phone": "05000000000",
-                "role": "admin",  # guvenlik: yok sayilmali, comez olmali
+                "role": "admin",  # guvenlik: yok sayilmali, junior olmali
             },
         )
         assert reg.status_code == 201, reg.text
         body = reg.json()
-        assert body["role"] == "çömez"
+        assert body["role"] == "junior"
         assert body["active"] is False
         assert "access_token" not in body
+        assert body["grade"] is None
         user_id = body["id"]
 
         # Onaysiz giris 403 vermeli
@@ -38,7 +39,7 @@ async def test_register_creates_pending_user_and_approval_flow():
         # Bootstrap admin: bu kullaniciyi DB'den admin+aktif yap, giris yap
         async with engine.begin() as conn:
             await conn.execute(
-                text("UPDATE users SET role = 'ADMIN', active = true WHERE id = :uid"),
+                text("UPDATE users SET role = 'admin', active = true WHERE id = :uid"),
                 {"uid": user_id},
             )
         login = await client.post(

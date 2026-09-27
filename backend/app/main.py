@@ -1,7 +1,10 @@
+import logging
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.core.bootstrap import ensure_bootstrap_admin
 from app.core.config import get_settings
 from app.api.v1.auth import router as auth_router
 from app.api.v1.categories import router as categories_router
@@ -18,6 +21,7 @@ from app.api.v1.exports import router as exports_router
 
 
 settings = get_settings()
+logger = logging.getLogger("klup.api")
 
 
 @asynccontextmanager
@@ -28,7 +32,14 @@ async def lifespan(app: FastAPI):
     `alembic upgrade head`). Burada create_all CALISTIRMIYORUZ cunku
     Alembic ile yarismaya girip Neon'da DuplicateTable / status 1
     hatasina sebep oluyordu.
+
+    Acilista ayrica kalici admin hesabinin var oldugundan emin oluyoruz
+    (bkz. app.core.bootstrap.ensure_bootstrap_admin).
     """
+    try:
+        await ensure_bootstrap_admin()
+    except Exception:  # pragma: no cover - DB uygun degilse uygulama yine de acilmali
+        logger.warning("Bootstrap admin olusturulamadi", exc_info=True)
     yield
 
 
@@ -40,9 +51,13 @@ app = FastAPI(
 )
 
 # CORS Middleware
+# allow_origin_regex sayesinde Render uzerindeki CORS_ORIGINS env var'i eksik
+# kalsa bile Cloudflare Workers/Pages gibi yaygin platformlardan gelen
+# istekler (klup-frontend.<hesap>.workers.dev gibi) kabul edilir.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
+    allow_origin_regex=settings.CORS_ORIGIN_REGEX or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

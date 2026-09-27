@@ -28,7 +28,7 @@ async def register(client: AsyncClient, username: str, role: str) -> dict:
     )
     assert response.status_code == 201, response.text
     user_id = response.json()["id"]
-    enum_role = {"admin": "ADMIN", "yetkili": "YETKILI"}.get(role, "COMEZ")
+    enum_role = {"admin": "admin", "senior": "senior", "junior": "junior"}.get(role, "junior")
     async with engine.begin() as conn:
         await conn.execute(
             text("UPDATE users SET role = :r, active = true WHERE id = :uid"),
@@ -41,8 +41,8 @@ async def register(client: AsyncClient, username: str, role: str) -> dict:
 async def test_stock_movements_update_quantity_and_audit_log():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        writer = await register(client, "stockwriter", "yetkili")
-        reader = await register(client, "stockreader", "çömez")
+        writer = await register(client, "stockwriter", "senior")
+        reader = await register(client, "stockreader", "junior")
         created = await client.post(
             "/api/v1/items", json={"name": "Kablo", "quantity": 2}, headers=writer
         )
@@ -96,10 +96,10 @@ async def test_stock_movements_update_quantity_and_audit_log():
 
 
 @pytest.mark.asyncio
-async def test_stock_write_requires_admin_or_yetkili():
+async def test_stock_write_requires_senior_or_admin():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        reader = await register(client, "stockreader2", "çömez")
+        reader = await register(client, "stockreader2", "junior")
         response = await client.post(
             "/api/v1/stock-movements",
             json={
@@ -111,3 +111,21 @@ async def test_stock_write_requires_admin_or_yetkili():
             headers=reader,
         )
         assert response.status_code == 403
+
+        # senior rolu yazma yetkisine sahip olmali
+        senior = await register(client, "stockwriter2", "senior")
+        created = await client.post(
+            "/api/v1/items", json={"name": "Multimetre", "quantity": 1}, headers=senior
+        )
+        assert created.status_code == 201, created.text
+        allowed = await client.post(
+            "/api/v1/stock-movements",
+            json={
+                "item_id": created.json()["id"],
+                "movement_type": "stock_in",
+                "quantity": 2,
+                "reason": "Senior testi",
+            },
+            headers=senior,
+        )
+        assert allowed.status_code == 201, allowed.text

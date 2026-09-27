@@ -12,7 +12,7 @@ async def _promote_first_admin():
     """Testlerde register artik onayli token donmedigi icin ilk admini dogrudan DB'den yukselt."""
     async with engine.begin() as conn:
         await conn.execute(
-            text("UPDATE users SET role = 'ADMIN', active = true WHERE id = (SELECT MIN(id) FROM users)"),
+            text("UPDATE users SET role = 'admin', active = true WHERE id = (SELECT MIN(id) FROM users)"),
         )
 
 

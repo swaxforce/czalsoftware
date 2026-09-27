@@ -16,6 +16,47 @@
 
 Render Free servisleri uzun süre istek gelmezse uykuya geçebilir. İlk istekte soğuk başlangıç gecikmesi normaldir. Dosya sistemi kalıcı değildir; kullanıcı yüklemeleri için ayrıca object storage kullanılmalıdır.
 
+### CORS ayarı (en sık görülen hata)
+
+Tarayıcıda `No 'Access-Control-Allow-Origin' header is present` hatası görüyorsan
+backend, frontend adresini tanımıyor demektir. Çözüm:
+
+- `CORS_ORIGINS` env var'ına frontend adresini ekleyin (virgülle birden fazla adres yazılabilir):
+
+```text
+CORS_ORIGINS=https://klup-frontend.keremberkboy2.workers.dev,http://localhost:5173
+```
+
+- Ek olarak backend, `CORS_ORIGIN_REGEX` sayesinde Cloudflare Workers/Pages
+  (`*.workers.dev`, `*.pages.dev`), Vercel, Netlify, Render ve localhost
+  adreslerini **otomatik** kabul eder; yani env var girilmese bile bu adresler çalışır.
+- CORS değişikliğinden sonra Render'da servisi **Manual Deploy > Deploy latest commit**
+  ile yeniden başlatın (env var değişikliği tek başına eski süreci güncellemez).
+
+### Kalıcı admin hesabı (bootstrap)
+
+Backend her açılışta, aşağıdaki env değerlerine göre bir admin hesabının var
+olduğundan emin olur (yoksa oluşturur, varsa rolünü `admin` + `active=true` yapar):
+
+```text
+BOOTSTRAP_ADMIN_USERNAME=Berk Boy
+BOOTSTRAP_ADMIN_EMAIL=keremberk@ordexastudios.com
+BOOTSTRAP_ADMIN_PASSWORD=berkboy.08
+BOOTSTRAP_ADMIN_FULL_NAME=Kerem Berk Boy
+```
+
+- Şifreyi unuttuysanız `BOOTSTRAP_ADMIN_FORCE_PASSWORD=true` yapıp servisi yeniden
+  başlatın; şifre yukarıdaki değere sıfırlanır, sonra bu değişkeni `false` yapın.
+- Güvenlik için panelde **Ayarlar > Şifre değiştir** ile kendi şifrenizi belirleyin.
+
+### Roller
+
+| Rol | Yetki |
+| --- | --- |
+| `admin` | Tüm sistem yönetimi, kullanıcı/rol atama |
+| `senior` | Envanter, zimmet, içerik ekleme-düzenleme (eski adı `yetkili`) |
+| `junior` | Görüntüleme, arama, filtreleme (eski adı `çömez`) |
+
 ## Cloudflare Pages ile frontend
 
 1. Cloudflare Pages > **Create a project** ile GitHub repository'yi bağlayın.

@@ -46,7 +46,7 @@ async def test_public_content_and_privileged_code_management():
         user_id = registration.json()["id"]
         async with engine.begin() as conn:
             await conn.execute(
-                text("UPDATE users SET role = 'ADMIN', active = true WHERE id = :uid"),
+                text("UPDATE users SET role = 'admin', active = true WHERE id = :uid"),
                 {"uid": user_id},
             )
         headers = await _login(client, "contentadmin")

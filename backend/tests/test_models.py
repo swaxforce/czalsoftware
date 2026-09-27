@@ -10,8 +10,18 @@ def test_user_model_imports():
 
 def test_user_role_enum():
     assert UserRole.ADMIN == "admin"
-    assert UserRole.YETKILI == "yetkili"
-    assert UserRole.COMEZ == "çömez"
+    assert UserRole.SENIOR == "senior"
+    assert UserRole.JUNIOR == "junior"
+    # Eski rol adlari kaldirildi
+    assert not hasattr(UserRole, "COMEZ")
+    assert not hasattr(UserRole, "YETKILI")
+
+
+def test_role_column_stores_lowercase_values():
+    """DB'de enum isimleri (ADMIN) degil, kucuk harfli degerler saklanmali."""
+    role_column = User.__table__.c.role
+    assert role_column.type.native_enum is False
+    assert set(role_column.type.enums) == {"admin", "senior", "junior"}
 
 
 def test_user_table_columns():

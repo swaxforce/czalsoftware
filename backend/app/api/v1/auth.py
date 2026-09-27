@@ -2,7 +2,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 
 from app.core.security import (
@@ -28,20 +28,24 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
     """
-    Yeni üyelik başvurusu. Herkes çömez + pasif (onay bekliyor) olarak açılır.
+    Yeni üyelik başvurusu. Herkes junior + pasif (onay bekliyor) olarak açılır.
     Admin onaylayınca (active=true) giriş yapabilir. Token DÖNMEZ.
     - **username**: Benzersiz kullanıcı adı (3-50 karakter)
     - **email**: Geçerli e-posta adresi
     - **password**: Şifre (en az 8 karakter)
     """
-    result = await db.execute(select(User).where(User.username == user_data.username))
+    result = await db.execute(
+        select(User).where(func.lower(User.username) == user_data.username.strip().lower())
+    )
     if result.scalar_one_or_none():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Bu kullanıcı adı zaten kullanılıyor"
         )
 
-    result = await db.execute(select(User).where(User.email == user_data.email))
+    result = await db.execute(
+        select(User).where(func.lower(User.email) == user_data.email.strip().lower())
+    )
     if result.scalar_one_or_none():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -51,15 +55,15 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
     password_hash = get_password_hash(user_data.password)
 
     user = User(
-        username=user_data.username,
-        email=user_data.email,
+        username=user_data.username.strip(),
+        email=user_data.email.strip().lower(),
         password_hash=password_hash,
         # Guvenlik: rol ve aktiflik her zaman sunucu tarafinda sabitlenir.
         # Istek icinde role=admin gonderilse bile yok sayilir.
-        role=UserRole.COMEZ,
+        role=UserRole.JUNIOR,
         category=user_data.category,
         active=False,
-        grade=user_data.grade,
+        grade=None,  # Sinif/bolum alani kaldirildi
         team_role=user_data.team_role,
         project_association=user_data.project_association,
         full_name=user_data.full_name,
@@ -84,12 +88,13 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
 async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)):
     """
     Kullanıcı girişi (OAuth2 compatible).
-    - **username**: Kullanıcı adı veya e-posta
+    - **username**: Kullanıcı adı veya e-posta (büyük/küçük harf duyarsız)
     - **password**: Şifre
     """
+    identifier = (form_data.username or "").strip().lower()
     result = await db.execute(
         select(User).where(
-            (User.username == form_data.username) | (User.email == form_data.username)
+            (func.lower(User.username) == identifier) | (func.lower(User.email) == identifier)
         )
     )
     user = result.scalar_one_or_none()
@@ -202,6 +207,7 @@ async def update_me(
     data = payload.model_dump(exclude_unset=True)
     data.pop("role", None)
     data.pop("active", None)
+    data.pop("grade", None)  # Sinif/bolum alani kaldirildi
     new_password = data.pop("password", None)
     for key, value in data.items():
         setattr(current_user, key, value)
@@ -259,6 +265,63 @@ async def list_users(
 ):
     result = await db.execute(select(User).order_by(User.username))
     return result.scalars().all()
+
+
+@router.post("/users", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+async def create_user_by_staff(
+    user_data: UserCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin_or_yetkili),
+):
+    """
+    Panelden (onay akisini beklemeden) aktif kullanıcı oluşturur.
+
+    - Rol seçilebilir: junior / senior / admin
+    - `admin` rolünü sadece admin hesabı atayabilir.
+    """
+    if user_data.role == UserRole.ADMIN and current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin rolünü sadece admin hesabı atayabilir",
+        )
+
+    username = user_data.username.strip()
+    email = user_data.email.strip().lower()
+
+    existing = await db.execute(
+        select(User).where(
+            (func.lower(User.username) == username.lower()) | (func.lower(User.email) == email)
+        )
+    )
+    if existing.scalars().first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Bu kullanıcı adı veya e-posta zaten kayıtlı",
+        )
+
+    user = User(
+        username=username,
+        email=email,
+        password_hash=get_password_hash(user_data.password),
+        role=user_data.role,
+        category=user_data.category,
+        active=user_data.active,
+        team_role=user_data.team_role,
+        project_association=user_data.project_association,
+        full_name=user_data.full_name,
+        phone=user_data.phone,
+    )
+    db.add(user)
+    try:
+        await db.commit()
+        await db.refresh(user)
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Kullanıcı oluşturulurken hata oluştu",
+        )
+    return user
 
 
 @router.put("/users/{user_id}", response_model=UserRead)

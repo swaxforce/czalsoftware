@@ -29,7 +29,7 @@ async def _register_and_approve(client: AsyncClient, username: str) -> None:
 
     async with engine.begin() as conn:
         await conn.execute(
-            text("UPDATE users SET role = 'ADMIN', active = true WHERE id = :uid"),
+            text("UPDATE users SET role = 'admin', active = true WHERE id = :uid"),
             {"uid": user_id},
         )
 

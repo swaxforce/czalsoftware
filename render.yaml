@@ -13,7 +13,15 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: '["https://YOUR-FRONTEND-DOMAIN.pages.dev"]'
+        value: '["https://klup-frontend.keremberkboy2.workers.dev","http://localhost:5173"]'
+      # Kalici admin hesabi (sifre env var girilmezse koddaki varsayilan kullanilir;
+      # Render dashboard > Environment uzerinden BOOTSTRAP_ADMIN_PASSWORD tanimlayabilirsiniz)
+      - key: BOOTSTRAP_ADMIN_USERNAME
+        value: 'Berk Boy'
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        value: 'keremberk@ordexastudios.com'
+      - key: BOOTSTRAP_ADMIN_FULL_NAME
+        value: 'Kerem Berk Boy'
 
 databases:
   - name: klup-envanter-db
