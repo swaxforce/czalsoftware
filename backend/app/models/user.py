@@ -1,0 +1,46 @@
+import enum
+from datetime import datetime
+from typing import List
+from sqlalchemy import Boolean, String, DateTime, Enum, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from app.db.base import Base
+
+
+class UserRole(str, enum.Enum):
+    ADMIN = "admin"
+    YETKILI = "yetkili"
+    COMEZ = "çömez"
+
+
+class MemberCategory(str, enum.Enum):
+    STUDENT = "student"
+    ALUMNI = "alumni"
+    TEACHER = "teacher"
+    OTHER = "other"
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    username: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
+    email: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[UserRole] = mapped_column(Enum(UserRole), default=UserRole.COMEZ, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    # Relationships
+    items: Mapped[List["Item"]] = relationship("Item", back_populates="holder")
+    transactions: Mapped[List["Transaction"]] = relationship("Transaction", back_populates="user")
+    stock_movements: Mapped[List["StockMovement"]] = relationship(
+        "StockMovement", back_populates="user"
+    )
+    audit_logs: Mapped[List["AuditLog"]] = relationship("AuditLog", back_populates="user")
+
+    category: Mapped[MemberCategory] = mapped_column(
+        Enum(MemberCategory), default=MemberCategory.STUDENT, nullable=False
+    )
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    grade: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    team_role: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    project_association: Mapped[str | None] = mapped_column(String(200), nullable=True)

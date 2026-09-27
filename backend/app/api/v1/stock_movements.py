@@ -1,0 +1,116 @@
+from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_active_user, require_admin_or_yetkili
+from app.db.session import get_db
+from app.models.audit_log import AuditLog
+from app.models.item import Item
+from app.models.stock_movement import StockMovement, StockMovementType
+from app.models.user import User
+from app.schemas.stock_movement import StockMovementCreate, StockMovementRead
+
+router = APIRouter(prefix="/stock-movements", tags=["Stock Movements"])
+item_router = APIRouter(prefix="/items", tags=["Stock Movements"])
+
+
+@router.post("", response_model=StockMovementRead, status_code=status.HTTP_201_CREATED)
+async def create_stock_movement(
+    payload: StockMovementCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin_or_yetkili),
+):
+    if payload.item_id is None:
+        raise HTTPException(status_code=422, detail="item_id gereklidir")
+    return await _create_movement(payload.item_id, payload, db, current_user)
+
+
+@router.post(
+    "/items/{item_id}", response_model=StockMovementRead, status_code=status.HTTP_201_CREATED
+)
+async def create_item_stock_movement(
+    item_id: int,
+    payload: StockMovementCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin_or_yetkili),
+):
+    return await _create_movement(item_id, payload, db, current_user)
+
+
+@item_router.post(
+    "/{item_id}/stock-movements",
+    response_model=StockMovementRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_item_stock_movement_alias(
+    item_id: int,
+    payload: StockMovementCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin_or_yetkili),
+):
+    return await _create_movement(item_id, payload, db, current_user)
+
+
+async def _create_movement(
+    item_id: int, payload: StockMovementCreate, db: AsyncSession, current_user: User
+):
+    result = await db.execute(select(Item).where(Item.id == item_id).with_for_update())
+    item = result.scalar_one_or_none()
+    if item is None:
+        raise HTTPException(status_code=404, detail="Ürün bulunamadı")
+
+    previous_quantity = item.quantity
+    if payload.movement_type is StockMovementType.STOCK_IN:
+        new_quantity = previous_quantity + payload.quantity
+    elif payload.movement_type is StockMovementType.STOCK_OUT:
+        if payload.quantity > previous_quantity:
+            raise HTTPException(status_code=400, detail="Stok miktarı yetersiz")
+        new_quantity = previous_quantity - payload.quantity
+    else:
+        # An adjustment quantity is the new absolute stock level.
+        new_quantity = payload.quantity
+
+    item.quantity = new_quantity
+    movement = StockMovement(
+        item_id=item.id,
+        user_id=current_user.id,
+        movement_type=payload.movement_type,
+        quantity=payload.quantity,
+        previous_quantity=previous_quantity,
+        new_quantity=new_quantity,
+        reason=payload.reason,
+    )
+    db.add(movement)
+    db.add(
+        AuditLog(
+            user_id=current_user.id,
+            action="stock_movement.created",
+            entity_type="stock_movement",
+            reason=payload.reason,
+            details={
+                "item_id": item.id,
+                "movement_type": payload.movement_type.value,
+                "quantity": payload.quantity,
+                "previous_quantity": previous_quantity,
+                "new_quantity": new_quantity,
+            },
+        )
+    )
+    await db.commit()
+    await db.refresh(movement)
+    return movement
+
+
+@router.get("", response_model=List[StockMovementRead])
+async def list_stock_movements(
+    item_id: int | None = Query(None, ge=1),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_active_user),
+):
+    query = select(StockMovement).order_by(StockMovement.timestamp.desc(), StockMovement.id.desc())
+    if item_id is not None:
+        query = query.where(StockMovement.item_id == item_id)
+    result = await db.execute(query)
+    return result.scalars().all()

@@ -1,0 +1,405 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
+import './App.css'
+
+type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
+type Item = { id: number; name: string; serial_number: string | null; status: ItemStatus; quantity: number; min_quantity: number }
+type Category = { id: number; name: string; description: string | null }
+type Assignment = { id: number; item_id: number; user_id: number; quantity: number; returned_quantity: number; returned_at: string | null }
+type Publication = { id: number; title: string; summary: string; content: string | null; date: string; status?: 'draft' | 'published' | 'archived' }
+type CodeEntry = { id: number; title: string; description: string; repository_url: string; language: string; version: string | null; published: boolean }
+
+type AdminTab = 'announcements' | 'achievements' | 'code' | 'members' | 'users' | 'categories'
+
+const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
+const statusLabels: Record<ItemStatus, string> = {
+  available: 'Kullanıma hazır',
+  in_use: 'Zimmetli',
+  maintenance: 'Bakımda',
+  retired: 'Kullanım dışı',
+}
+
+export default function App() {
+  const [token, setToken] = useState(localStorage.getItem('access_token'))
+  const [showLogin, setShowLogin] = useState(false)
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [view, setView] = useState<'overview' | 'inventory' | 'admin'>('overview')
+
+  const [items, setItems] = useState<Item[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [assignments, setAssignments] = useState<Assignment[]>([])
+  const [search, setSearch] = useState('')
+
+  const [selectedItem, setSelectedItem] = useState<Item | null>(null)
+  const [assignUserId, setAssignUserId] = useState('')
+  const [assignQty, setAssignQty] = useState('1')
+  const [showAssignModal, setShowAssignModal] = useState(false)
+
+  const headers = (json = false) => ({
+    Authorization: `Bearer ${token ?? ''}`,
+    ...(json ? { 'Content-Type': 'application/json' } : {}),
+  })
+
+  async function request(path: string, options: RequestInit = {}) {
+    const response = await fetch(`${API}${path}`, {
+      ...options,
+      headers: { ...headers(Boolean(options.body)), ...(options.headers ?? {}) },
+    })
+    if (response.status === 401) {
+      logout()
+      throw new Error('Oturum süresi doldu.')
+    }
+    if (!response.ok) {
+      const body = await response.json().catch(() => null)
+      throw new Error(body?.detail ?? 'İşlem tamamlanamadı.')
+    }
+    return response.status === 204 ? null : response.json()
+  }
+
+  async function loadPrivateData() {
+    if (!token) return
+    try {
+      const [i, c, a] = await Promise.all([
+        request('/api/v1/items'),
+        request('/api/v1/categories'),
+        request('/api/v1/assignments'),
+      ])
+      setItems(i)
+      setCategories(c)
+      setAssignments(a)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Veriler yüklenemedi.')
+    }
+  }
+
+  useEffect(() => { void loadPrivateData() }, [token])
+
+  function logout() {
+    localStorage.removeItem('access_token')
+    setToken(null)
+    setItems([])
+    setCategories([])
+    setAssignments([])
+    setError('')
+    setNotice('')
+  }
+
+  async function login(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    try {
+      const response = await fetch(`${API}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ username, password }),
+      })
+      if (!response.ok) throw new Error('Kullanıcı adı veya şifre hatalı.')
+      const data = await response.json()
+      localStorage.setItem('access_token', data.access_token)
+      setToken(data.access_token)
+      setShowLogin(false)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Giriş yapılamadı.')
+    }
+  }
+
+  async function createAssignment(event: FormEvent) {
+    event.preventDefault()
+    if (!selectedItem) return
+    try {
+      await request(`/api/v1/assignments/items/${selectedItem.id}`, {
+        method: 'POST',
+        body: JSON.stringify({ user_id: Number(assignUserId), quantity: Number(assignQty) }),
+      })
+      setNotice('Zimmet kaydı oluşturuldu.')
+      setShowAssignModal(false)
+      setAssignUserId('')
+      setAssignQty('1')
+      await loadPrivateData()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Zimmet işlemi başarısız.')
+    }
+  }
+
+  async function returnAssignment(a: Assignment) {
+    try {
+      await request(`/api/v1/assignments/${a.id}/return`, { method: 'POST', body: JSON.stringify({}) })
+      setNotice('Ekipman iade alındı.')
+      await loadPrivateData()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'İade işlemi başarısız.')
+    }
+  }
+
+  function downloadCsv(kind: 'inventory' | 'movements' | 'members' | 'categories') {
+    const link = document.createElement('a')
+    link.href = `${API}/api/v1/exports/${kind}.csv`
+    link.download = `${kind}.csv`
+    link.click()
+  }
+
+  const visibleItems = useMemo(
+    () => items.filter((i) => i.name.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR'))),
+    [items, search],
+  )
+  const activeAssignments = assignments.filter((a) => !a.returned_at)
+
+  if (!token && !showLogin) return <PublicHome onLogin={() => setShowLogin(true)} />
+
+  if (!token) {
+    return (
+      <main className="login-shell">
+        <section className="login-panel">
+          <img className="brand-logo" src="/assets/cs-logo.png" alt="Czal Software" />
+          <button className="back-link" onClick={() => setShowLogin(false)}>← Ana sayfaya dön</button>
+          <h1>Envanterin<br /><em>tek görünümü.</em></h1>
+          <form onSubmit={login}>
+            <label>Kullanıcı adı<input value={username} onChange={(e) => setUsername(e.target.value)} required /></label>
+            <label>Şifre<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+            {error && <p className="error">{error}</p>}
+            <button className="primary-button">Panele gir →</button>
+          </form>
+        </section>
+        <aside className="login-aside"><strong>Fikirden ürüne,<br />birlikte üretiriz.</strong></aside>
+      </main>
+    )
+  }
+
+  return (
+    <main className="app-shell">
+      <nav className="sidebar">
+        <img className="brand-logo small" src="/assets/cs-logo.png" alt="Czal Software" />
+        <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => setView('overview')}>◈ Genel görünüm</button>
+        <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => setView('inventory')}>□ Envanter</button>
+        <button className={view === 'admin' ? 'active nav-item' : 'nav-item'} onClick={() => setView('admin')}>⚙ Yönetim</button>
+        <button className="nav-item" onClick={logout}>↪ Çıkış yap</button>
+      </nav>
+
+      <section className="content">
+        <header className="topbar">
+          <div>
+            <p className="eyebrow">CZAL SOFTWARE OPERASYONLARI</p>
+            <h2>{view === 'admin' ? 'Yönetim' : view === 'inventory' ? 'Envanter' : 'Genel görünüm'}</h2>
+          </div>
+        </header>
+
+        {notice && <div className="notice">{notice}</div>}
+        {error && <p className="error">{error}</p>}
+
+        {view === 'admin' ? (
+          <AdminPanel request={request} categories={categories} onExport={downloadCsv} />
+        ) : (
+          <>
+            <div className="welcome-row">
+              <div>
+                <h1>{view === 'inventory' ? 'Tüm envanter.' : 'Günaydın, ekip.'}</h1>
+                <p>Ekipmanları, stokları ve zimmetleri güvenle yönetin.</p>
+              </div>
+              <div className="export-buttons">
+                <button onClick={() => downloadCsv('inventory')}>CSV Envanter</button>
+                <button onClick={() => downloadCsv('movements')}>CSV Hareketler</button>
+              </div>
+            </div>
+
+            <section className="stats-grid">
+              <article className="stat-card accent"><span>TOPLAM VARLIK</span><strong>{items.length}</strong></article>
+              <article className="stat-card"><span>ZİMMETLİ</span><strong>{activeAssignments.length}</strong></article>
+              <article className="stat-card warning"><span>DÜŞÜK STOK</span><strong>{items.filter((i) => i.quantity <= i.min_quantity).length}</strong></article>
+            </section>
+
+            <div className="toolbar"><input placeholder="Ürün ara..." value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>ÜRÜN</th><th>DURUM</th><th>STOK</th><th>İŞLEMLER</th></tr></thead>
+                <tbody>
+                  {visibleItems.map((i) => (
+                    <tr key={i.id}>
+                      <td><strong>{i.name}</strong><small>{i.serial_number ?? 'Seri numarası yok'}</small></td>
+                      <td><span className={`status ${i.status}`}>{statusLabels[i.status]}</span></td>
+                      <td>{i.quantity} / min. {i.min_quantity}</td>
+                      <td className="actions"><button onClick={() => { setSelectedItem(i); setShowAssignModal(true) }}>Zimmetle</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <h2 className="section-title">Aktif zimmetler</h2>
+            <div className="admin-list">
+              {activeAssignments.map((a) => (
+                <article key={a.id}>
+                  <span>Ürün #{a.item_id} · Üye #{a.user_id} · {a.quantity} adet</span>
+                  <button onClick={() => void returnAssignment(a)}>İade al</button>
+                </article>
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+
+      {showAssignModal && selectedItem && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <button className="modal-close" onClick={() => setShowAssignModal(false)}>×</button>
+            <h2>Zimmet oluştur</h2>
+            <form onSubmit={createAssignment}>
+              <label>Üye ID<input type="number" min="1" value={assignUserId} onChange={(e) => setAssignUserId(e.target.value)} required /></label>
+              <label>Miktar<input type="number" min="1" max={selectedItem.quantity} value={assignQty} onChange={(e) => setAssignQty(e.target.value)} required /></label>
+              <button className="primary-button">Kaydet</button>
+            </form>
+          </div>
+        </div>
+      )}
+    </main>
+  )
+}
+
+function PublicHome({ onLogin }: { onLogin: () => void }) {
+  const [announcements, setAnnouncements] = useState<Publication[]>([])
+  const [achievements, setAchievements] = useState<Publication[]>([])
+  const [code, setCode] = useState<CodeEntry[]>([])
+
+  useEffect(() => {
+    const get = async (path: string) => {
+      const response = await fetch(`${API}${path}`)
+      return response.ok ? response.json() : []
+    }
+    void Promise.all([get('/api/v1/announcements'), get('/api/v1/achievements'), get('/api/v1/code-archive')])
+      .then(([a, b, c]) => { setAnnouncements(a); setAchievements(b); setCode(c) })
+  }, [])
+
+  return (
+    <main className="public-home">
+      <nav className="public-nav">
+        <img className="brand-logo" src="/assets/cs-logo.png" alt="Czal Software" />
+        <button className="outline-button" onClick={onLogin}>Panele giriş</button>
+      </nav>
+      <section className="hero-section">
+        <div className="hero-copy">
+          <p className="eyebrow">CZAL SOFTWARE</p>
+          <h1>Kulübün<br /><em>üretim alanı.</em></h1>
+          <p>Ekipman, stok ve ekip yönetimini sade bir çalışma alanında birleştirin.</p>
+          <button className="primary-button" onClick={onLogin}>Sisteme giriş yap →</button>
+        </div>
+        <div className="hero-art"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><img className="hero-logo" src="/assets/cs-logo.png" alt="Czal Software" /></div>
+      </section>
+      <section className="content-preview">
+        <h2>Duyurular <em>& başarılar</em></h2>
+        <div className="public-card-grid">
+          {announcements.map((x) => <article className="public-card" key={x.id}><small>{x.date}</small><h3>{x.title}</h3><p>{x.summary}</p></article>)}
+          {achievements.map((x) => <article className="public-card" key={`a${x.id}`}><small>Başarı · {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p></article>)}
+        </div>
+        <div className="public-announcements">
+          <h2>Kod arşivi</h2>
+          {code.map((x) => <article key={x.id}><h3>{x.title}</h3><p>{x.description}</p><a href={x.repository_url} target="_blank" rel="noreferrer">Depoyu görüntüle →</a></article>)}
+        </div>
+      </section>
+    </main>
+  )
+}
+
+type AdminProps = { request: (path: string, options?: RequestInit) => Promise<any>; categories: Category[]; onExport: (kind: 'members' | 'categories') => void }
+function AdminPanel({ request, categories, onExport }: AdminProps) {
+  const [tab, setTab] = useState<AdminTab>('announcements')
+  const [rows, setRows] = useState<any[]>([])
+  const [editing, setEditing] = useState<any | null>(null)
+  const [form, setForm] = useState<Record<string, any>>({})
+
+  const cfg = {
+    announcements: { path: '/api/v1/announcements/manage', title: 'Duyurular' },
+    achievements: { path: '/api/v1/achievements/manage', title: 'Başarılar' },
+    code: { path: '/api/v1/code-archive/manage', title: 'Kod arşivi' },
+    members: { path: '/api/v1/members', title: 'Üyeler' },
+    users: { path: '/api/v1/auth/users', title: 'Kullanıcılar' },
+  } as const
+
+  const defaults = () =>
+    tab === 'categories' ? { name: '', description: '' } :
+    (tab === 'announcements' || tab === 'achievements') ? { title: '', summary: '', content: '', date: new Date().toISOString().slice(0, 10), status: 'draft' } :
+    tab === 'code' ? { title: '', description: '', repository_url: 'https://github.com/', language: '', version: '', published: false } :
+    tab === 'members' ? { name: '', role: '', grade: '', category: 'student', team_role: '', project_association: '', active: true } :
+    { username: '', email: '', role: 'çömez', category: 'student', grade: '', team_role: '', project_association: '', active: true, password: '' }
+
+  useEffect(() => { setForm(defaults()) }, [tab])
+  useEffect(() => {
+    const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].path
+    void request(path).then(setRows).catch(() => setRows([]))
+  }, [tab])
+
+  const fields =
+    tab === 'categories' ? ['name', 'description'] :
+    (tab === 'announcements' || tab === 'achievements') ? ['title', 'summary', 'content', 'date', 'status'] :
+    tab === 'code' ? ['title', 'description', 'repository_url', 'language', 'version', 'published'] :
+    tab === 'members' ? ['name', 'role', 'grade', 'category', 'team_role', 'project_association', 'active'] :
+    ['username', 'email', 'role', 'category', 'grade', 'team_role', 'project_association', 'active']
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (tab === 'users' && !editing) {
+      await request('/api/v1/auth/register', { method: 'POST', body: JSON.stringify({ ...form, password: form.password || 'Degistir123!' }) })
+    } else {
+      const base = tab === 'categories' ? '/api/v1/categories' : (tab === 'users' ? '/api/v1/auth/users' : cfg[tab].path)
+      const path = editing ? `${base}/${editing.id}` : base
+      await request(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(form) })
+    }
+    setEditing(null)
+    setForm(defaults())
+    const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].path
+    setRows(await request(path))
+  }
+
+  async function remove(id: number) {
+    const base = tab === 'categories' ? '/api/v1/categories' : (tab === 'users' ? '/api/v1/auth/users' : cfg[tab].path)
+    await request(`${base}/${id}`, { method: 'DELETE' })
+    const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].path
+    setRows(await request(path))
+  }
+
+  return (
+    <section className="admin-page">
+      <h1>Yönetim paneli</h1>
+      <div className="admin-tabs">
+        {Object.entries({ announcements: 'Duyurular', achievements: 'Başarılar', code: 'Kod arşivi', members: 'Üyeler', users: 'Kullanıcılar', categories: 'Kategoriler' })
+          .map(([key, label]) => <button className={tab === key ? 'selected' : ''} key={key} onClick={() => { setTab(key as AdminTab); setEditing(null) }}>{label}</button>)}
+      </div>
+      <div className="export-buttons">
+        <button onClick={() => onExport('members')}>Üyeleri CSV indir</button>
+        <button onClick={() => onExport('categories')}>Kategorileri CSV indir</button>
+      </div>
+      <form className="admin-editor" onSubmit={save}>
+        <h2>{editing ? 'Kaydı düzenle' : 'Yeni kayıt'}</h2>
+        {fields.map((f) => (
+          <label key={f}>{f}
+            <input
+              type={f === 'date' ? 'date' : (f === 'active' || f === 'published' ? 'checkbox' : 'text')}
+              checked={f === 'active' || f === 'published' ? Boolean(form[f]) : undefined}
+              value={f === 'active' || f === 'published' ? '' : (form[f] ?? '')}
+              onChange={(e) => setForm({ ...form, [f]: f === 'active' || f === 'published' ? e.currentTarget.checked : e.currentTarget.value })}
+            />
+          </label>
+        ))}
+        {tab === 'users' && !editing && (
+          <label>password<input type="password" value={form.password ?? ''} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
+        )}
+        <button className="primary-button">{editing ? 'Güncelle' : 'Ekle'}</button>
+      </form>
+      <div className="admin-list">
+        {(tab === 'categories' ? categories : rows).map((row: any) => (
+          <article key={row.id}>
+            <div>
+              <strong>{row.title || row.name || row.username}</strong>
+              <small>{row.summary || row.email || row.description || row.role || ''}</small>
+            </div>
+            <div>
+              <button onClick={() => { setEditing(row); setForm({ ...defaults(), ...row }) }}>Düzenle</button>
+              <button className="danger-button" onClick={() => void remove(row.id)}>Sil</button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}

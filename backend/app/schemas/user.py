@@ -1,0 +1,49 @@
+from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from typing import Optional
+from datetime import datetime
+from app.models.user import MemberCategory, UserRole
+
+
+class UserBase(BaseModel):
+    """Kullanıcı temel şeması."""
+    username: str = Field(..., min_length=3, max_length=50, description="Kullanıcı adı")
+    email: EmailStr = Field(..., description="E-posta adresi")
+    role: UserRole = Field(default=UserRole.COMEZ, description="Kullanıcı rolü")
+    category: MemberCategory = MemberCategory.STUDENT
+    active: bool = True
+    grade: Optional[str] = Field(None, max_length=50)
+    team_role: Optional[str] = Field(None, max_length=100)
+    project_association: Optional[str] = Field(None, max_length=200)
+
+
+class UserCreate(UserBase):
+    """Kullanıcı oluşturma şeması."""
+    password: str = Field(..., min_length=8, max_length=100, description="Şifre")
+
+
+class UserUpdate(BaseModel):
+    """Kullanıcı güncelleme şeması."""
+    username: Optional[str] = Field(None, min_length=3, max_length=50)
+    email: Optional[EmailStr] = None
+    role: Optional[UserRole] = None
+    category: Optional[MemberCategory] = None
+    active: Optional[bool] = None
+    grade: Optional[str] = Field(None, max_length=50)
+    team_role: Optional[str] = Field(None, max_length=100)
+    project_association: Optional[str] = Field(None, max_length=200)
+
+
+class UserRead(UserBase):
+    """Kullanıcı okuma şeması (yanıt için)."""
+    id: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UserReadWithTokens(UserRead):
+    """Token ile birlikte kullanıcı yanıtı."""
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int

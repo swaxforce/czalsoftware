@@ -1,0 +1,33 @@
+from typing import List
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_active_user
+from app.db.session import get_db
+from app.models.audit_log import AuditLog
+from app.models.user import User
+from app.schemas.audit_log import AuditLogRead
+
+router = APIRouter(prefix="/audit-logs", tags=["Audit Logs"])
+
+
+@router.get("", response_model=List[AuditLogRead])
+async def list_audit_logs(
+    item_id: int | None = Query(None, ge=1),
+    action: str | None = Query(None, min_length=1),
+    limit: int = Query(100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_active_user),
+):
+    query = select(AuditLog).order_by(AuditLog.timestamp.desc(), AuditLog.id.desc()).limit(limit)
+    if item_id is not None:
+        query = query.where(
+            (AuditLog.entity_id == item_id)
+            | (AuditLog.details["item_id"].as_integer() == item_id)
+        )
+    if action:
+        query = query.where(AuditLog.action == action)
+    result = await db.execute(query)
+    return result.scalars().all()

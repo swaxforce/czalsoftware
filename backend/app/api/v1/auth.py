@@ -1,0 +1,258 @@
+from datetime import timedelta
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from app.core.security import (
+    verify_password,
+    get_password_hash,
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    verify_token_type,
+)
+from app.core.config import get_settings
+from app.db.session import get_db
+from app.models.user import User, UserRole
+from app.schemas.auth import Token, TokenData, RefreshTokenRequest
+from app.schemas.user import UserCreate, UserRead, UserReadWithTokens, UserUpdate
+from app.api.deps import get_current_active_user, require_admin_or_yetkili
+
+settings = get_settings()
+
+router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+@router.post("/register", response_model=UserReadWithTokens, status_code=status.HTTP_201_CREATED)
+async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
+    """
+    Yeni kullanıcı kaydı.
+    - **username**: Benzersiz kullanıcı adı (3-50 karakter)
+    - **email**: Geçerli e-posta adresi
+    - **password**: Şifre (en az 8 karakter)
+    - **role**: Kullanıcı rolü (varsayılan: çömez)
+    """
+    result = await db.execute(select(User).where(User.username == user_data.username))
+    if result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Bu kullanıcı adı zaten kullanılıyor"
+        )
+
+    result = await db.execute(select(User).where(User.email == user_data.email))
+    if result.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Bu e-posta adresi zaten kayıtlı"
+        )
+
+    password_hash = get_password_hash(user_data.password)
+
+    user = User(
+        username=user_data.username,
+        email=user_data.email,
+        password_hash=password_hash,
+        role=user_data.role,
+        category=user_data.category,
+        active=user_data.active,
+        grade=user_data.grade,
+        team_role=user_data.team_role,
+        project_association=user_data.project_association,
+    )
+
+    db.add(user)
+    try:
+        await db.commit()
+        await db.refresh(user)
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Kullanıcı oluşturulurken hata oluştu"
+        )
+
+    access_token = create_access_token(
+        data={"sub": user.username, "user_id": user.id, "username": user.username, "role": user.role.value}
+    )
+    refresh_token = create_refresh_token(
+        data={"sub": user.username, "user_id": user.id, "username": user.username, "role": user.role.value}
+    )
+
+    return UserReadWithTokens(
+        **UserRead.model_validate(user).model_dump(),
+        access_token=access_token,
+        refresh_token=refresh_token,
+        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+    )
+
+
+@router.post("/login", response_model=Token)
+async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)):
+    """
+    Kullanıcı girişi (OAuth2 compatible).
+    - **username**: Kullanıcı adı veya e-posta
+    - **password**: Şifre
+    """
+    result = await db.execute(
+        select(User).where(
+            (User.username == form_data.username) | (User.email == form_data.username)
+        )
+    )
+    user = result.scalar_one_or_none()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Geçersiz kullanıcı adı veya şifre",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not verify_password(form_data.password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Geçersiz kullanıcı adı veya şifre",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    access_token = create_access_token(
+        data={"sub": user.username, "user_id": user.id, "username": user.username, "role": user.role.value}
+    )
+    refresh_token = create_refresh_token(
+        data={"sub": user.username, "user_id": user.id, "username": user.username, "role": user.role.value}
+    )
+
+    return Token(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        token_type="bearer",
+        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+    )
+
+
+@router.post("/refresh", response_model=Token)
+async def refresh_token(request: RefreshTokenRequest, db: AsyncSession = Depends(get_db)):
+    """
+    Access token yenileme.
+    - **refresh_token**: Geçerli refresh token
+    """
+    payload = decode_token(request.refresh_token)
+    if payload is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Geçersiz refresh token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not verify_token_type(payload, "refresh"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Geçersiz token tipi",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user_id: int = payload.get("user_id")
+    if user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Geçersiz token payload",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Kullanıcı bulunamadı",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    access_token = create_access_token(
+        data={"sub": user.username, "user_id": user.id, "username": user.username, "role": user.role.value}
+    )
+    new_refresh_token = create_refresh_token(
+        data={"sub": user.username, "user_id": user.id, "username": user.username, "role": user.role.value}
+    )
+
+    return Token(
+        access_token=access_token,
+        refresh_token=new_refresh_token,
+        token_type="bearer",
+        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+    )
+
+
+@router.get("/me", response_model=UserRead)
+async def get_me(current_user: User = Depends(get_current_active_user)):
+    """
+    Mevcut kullanıcı bilgilerini getir.
+    """
+    return UserRead.model_validate(current_user)
+
+
+@router.put("/me", response_model=UserRead)
+async def update_me(
+    payload: UserUpdate,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Kullanıcı kendi profilindeki üyelik alanlarını güncelleyebilir; rol değişmez."""
+    data = payload.model_dump(exclude_unset=True)
+    data.pop("role", None)
+    for key, value in data.items():
+        setattr(current_user, key, value)
+    await db.commit()
+    await db.refresh(current_user)
+    return current_user
+
+
+@router.get("/users", response_model=list[UserRead])
+async def list_users(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin_or_yetkili),
+):
+    result = await db.execute(select(User).order_by(User.username))
+    return result.scalars().all()
+
+
+@router.put("/users/{user_id}", response_model=UserRead)
+async def update_user(
+    user_id: int,
+    payload: UserUpdate,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin_or_yetkili),
+):
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(user, key, value)
+    await db.commit()
+    await db.refresh(user)
+    return user
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user(
+    user_id: int,
+    current_user: User = Depends(require_admin_or_yetkili),
+    db: AsyncSession = Depends(get_db),
+):
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Kendi hesabınızı silemezsiniz")
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    user.active = False
+    await db.commit()
+
+
+@router.post("/logout")
+async def logout():
+    """
+    Çıkış yap (client tarafında token silinir, server tarafında blacklist eklenebilir).
+    """
+    return {"message": "Başarıyla çıkış yapıldı"}

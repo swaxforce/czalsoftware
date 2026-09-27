@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: klup-envanter-api
+    runtime: docker
+    rootDir: backend
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: klup-envanter-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: '["https://YOUR-FRONTEND-DOMAIN.pages.dev"]'
+
+databases:
+  - name: klup-envanter-db
+    plan: free
+    databaseName: klup_envanter
+    user: klup
