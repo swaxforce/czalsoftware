@@ -1,11 +1,11 @@
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-from app.core.config import get_settings
+from app.core.config import get_settings, normalize_async_url
 from app.db.base import Base
 
 settings = get_settings()
 
 engine = create_async_engine(
-    settings.DATABASE_URL,
+    normalize_async_url(settings.DATABASE_URL),
     pool_pre_ping=True,
     echo=False,
 )

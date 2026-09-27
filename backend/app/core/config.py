@@ -1,6 +1,48 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import List
+from typing import List, Any
 from functools import lru_cache
+from pydantic import field_validator
+import json
+
+
+def _parse_cors(v: Any) -> List[str]:
+    if isinstance(v, list):
+        return [str(x) for x in v]
+    if isinstance(v, str):
+        s = v.strip()
+        if not s:
+            return []
+        if s.startswith("["):
+            try:
+                parsed = json.loads(s)
+                if isinstance(parsed, list):
+                    return [str(x) for x in parsed]
+            except Exception:
+                pass
+        return [x.strip().strip('"').strip("'") for x in s.split(",") if x.strip()]
+    return v
+
+
+def _normalize_db_url(v: Any) -> Any:
+    if not isinstance(v, str):
+        return v
+    url = v.strip().strip('"').strip("'")
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://"):]
+    if url.startswith("postgresql://") and "+psycopg" not in url.split("://")[0]:
+        return "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
+def normalize_async_url(url: str) -> str:
+    """App runtime (async SQLAlchemy) icin URL normalize et.
+
+    Render/Neon bazen `postgresql://...` (surucusuz) verir.
+    Async engine psycopg v3 ile calistigi icin `postgresql+psycopg://`
+    formuna ceviriyoruz. Ayni sekilde `postgres://` kisayolu da
+    destekleniyor. SQLite URL'lerine dokunmuyoruz.
+    """
+    return _normalize_db_url(url)
 
 
 class Settings(BaseSettings):
@@ -9,7 +51,10 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
-    CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://localhost:5173", "http://localhost:8080", "http://127.0.0.1:3000", "http://127.0.0.1:5173", "http://127.0.0.1:8080"]
+    # Any tipinde tutuyoruz: pydantic-settings 2.5.2'de List[str] alanlar
+    # env var'i JSON olarak decode etmeye calisip virgullu degerde patliyor.
+    # Validator her formati List[str]'e ceviriyor.
+    CORS_ORIGINS: Any = ["http://localhost:3000", "http://localhost:5173", "http://localhost:8080", "http://127.0.0.1:3000", "http://127.0.0.1:5173", "http://127.0.0.1:8080"]
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -17,6 +62,9 @@ class Settings(BaseSettings):
         case_sensitive=True,
         extra="ignore"
     )
+
+    _normalize_db = field_validator("DATABASE_URL", mode="before")(_normalize_db_url)
+    _parse_cors_origins = field_validator("CORS_ORIGINS", mode="before")(_parse_cors)
 
 
 @lru_cache
