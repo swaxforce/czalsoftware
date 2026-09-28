@@ -42,3 +42,8 @@ alembic/versions/__pycache__/
 dist/
 build/
 *.egg-info/
+# Local tooling / scratch
+.pytmp/
+.tools/
+backend/.pytmp/
+backend/.tmp-python/

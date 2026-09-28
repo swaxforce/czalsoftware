@@ -89,10 +89,12 @@ async def item_assignment_history(
 @router.post("/{assignment_id}/return", response_model=AssignmentRead)
 async def return_item(
     assignment_id: int,
-    payload: AssignmentReturn,
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_admin_or_yetkili),
+    payload: AssignmentReturn | None = None,
 ):
+    """Zimmet iadesi. Govde gondermek zorunlu degil; gonderilmezse kalan
+    miktarin tamami iade edilir (eski istemciler icin geriye uyumluluk)."""
     assignment = (await db.execute(
         select(EquipmentAssignment).where(EquipmentAssignment.id == assignment_id).with_for_update()
     )).scalar_one_or_none()
@@ -101,7 +103,8 @@ async def return_item(
     remaining = assignment.quantity - assignment.returned_quantity
     if remaining <= 0:
         raise HTTPException(400, "Bu zimmet zaten tamamen iade edildi")
-    returned = payload.quantity or remaining
+    requested = payload.quantity if payload is not None else None
+    returned = requested or remaining
     if returned > remaining:
         raise HTTPException(400, "İade miktarı zimmet miktarını aşamaz")
     item = (await db.execute(select(Item).where(Item.id == assignment.item_id).with_for_update())).scalar_one()

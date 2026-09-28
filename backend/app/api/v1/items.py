@@ -1,14 +1,16 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, require_admin_or_yetkili
 from app.db.session import get_db
 from app.models.audit_log import AuditLog
+from app.models.equipment_assignment import EquipmentAssignment
 from app.models.item import Item
+from app.models.stock_movement import StockMovement
 from app.models.user import User
 from app.schemas.item import ItemCreate, ItemRead, ItemUpdate
 
@@ -113,6 +115,23 @@ async def delete_item(
     item = await db.get(Item, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı")
+    # Stok/zimmet gecmisi olan urun silinemez: FK kolonlari NOT NULL oldugu icin
+    # veritabani "NotNullViolation" firlatirdi. Kullaniciya anlaml1 secenek sunuyoruz.
+    movement_count = (await db.execute(
+        select(func.count()).select_from(StockMovement).where(StockMovement.item_id == item.id)
+    )).scalar_one()
+    assignment_count = (await db.execute(
+        select(func.count()).select_from(EquipmentAssignment).where(EquipmentAssignment.item_id == item.id)
+    )).scalar_one()
+    if movement_count or assignment_count:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"“{item.name}” ürününün {movement_count} stok hareketi ve {assignment_count} zimmet "
+                "kaydı var; kayıt bütünlüğünü korumak için silinemez. Bunun yerine durumunu "
+                "“Kullanım dışı” olarak işaretleyebilirsin."
+            ),
+        )
     db.add(AuditLog(
         user_id=current_user.id, action="item.deleted", entity_type="item",
         entity_id=item.id, details={"name": item.name},
