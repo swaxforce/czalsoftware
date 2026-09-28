@@ -1,5 +1,5 @@
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
-from typing import Optional
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator
+from typing import Any, Optional
 from datetime import datetime
 from app.models.user import MemberCategory, UserRole
 
@@ -7,11 +7,15 @@ from app.models.user import MemberCategory, UserRole
 class UserBase(BaseModel):
     """Kullanıcı temel şeması.
 
-    Not: "sınıf/bölüm" (grade) alanı kullanıcı kaydından kaldırıldı;
-    sadece eski kayıtlar için UserRead içinde dönüyor.
+    Notlar:
+    - "sınıf/bölüm" (grade) alanı kullanıcı kaydından kaldırıldı;
+      sadece eski kayıtlar için UserRead içinde dönüyor.
+    - email OKUMA tarafinda str'dir: EmailStr .local/.test gibi guvenli
+      domainleri reddedince tum kullanici listesi 500 oluyordu.
+      Yazma (UserCreate/UserUpdate) EmailStr ile dogrulanmaya devam eder.
     """
     username: str = Field(..., min_length=3, max_length=50, description="Kullanıcı adı")
-    email: EmailStr = Field(..., description="E-posta adresi")
+    email: str = Field(..., max_length=100, description="E-posta adresi")
     role: UserRole = Field(default=UserRole.JUNIOR, description="Kullanıcı rolü (admin/senior/junior)")
     category: MemberCategory = MemberCategory.STUDENT
     active: bool = True
@@ -22,12 +26,18 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
-    """Kullanıcı oluşturma şeması."""
+    """Kullanıcı oluşturma şeması (yazılırken e-posta biçimi doğrulanır)."""
+    email: EmailStr = Field(..., max_length=100, description="E-posta adresi")
     password: str = Field(..., min_length=8, max_length=100, description="Şifre")
 
 
 class UserUpdate(BaseModel):
-    """Kullanıcı güncelleme şeması."""
+    """Kullanıcı güncelleme şeması (parçalı — istenen alanlar güncellenir).
+
+    Formdan boş gelen değerler ("" / sadece boşluk) None kabul edilir; böylece
+    "boş bırakılan alan değiştirilmez" akışı bozulmaz ve Pydantic'in İngilizce
+    "String should have at least 8 characters" hatası kullanıcıya sızmaz.
+    """
     username: Optional[str] = Field(None, min_length=3, max_length=50)
     email: Optional[EmailStr] = None
     role: Optional[UserRole] = None
@@ -38,6 +48,16 @@ class UserUpdate(BaseModel):
     full_name: Optional[str] = Field(None, max_length=100)
     phone: Optional[str] = Field(None, max_length=30)
     password: Optional[str] = Field(None, min_length=8, max_length=100)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _bos_degerleri_none_yap(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            return {
+                key: (None if isinstance(value, str) and value.strip() == "" else value)
+                for key, value in data.items()
+            }
+        return data
 
 
 class UserRead(UserBase):

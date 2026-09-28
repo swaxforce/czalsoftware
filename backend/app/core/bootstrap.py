@@ -138,6 +138,87 @@ async def ensure_bootstrap_admin() -> User | None:
         raise
 
 
+async def seed_club_demo() -> None:
+    """Tablolar bossa ornek kulup icerigi ekler (idempotent, ilk acilis deneyimi).
+
+    - 3 ornek plan/etkinlik (durum + tarih araligi ile cesitlilik)
+    - 2 ornek ekip + gorevler (son teslim + ilerleme orani)
+    Hata olursa yutulur; uygulama acilisi akmaz.
+    """
+    from datetime import date, timedelta
+
+    try:
+        from sqlalchemy import func, select
+
+        from app.models.club import ClubPlan, PlanStatus, Team, TaskStatus, TeamTask
+
+        today = date.today()
+        async with AsyncSessionLocal() as session:
+            plan_count = (
+                await session.execute(select(func.count()).select_from(ClubPlan))
+            ).scalar_one()
+            if plan_count == 0:
+                session.add_all([
+                    ClubPlan(
+                        title="Robot Yarışması Hazırlığı",
+                        summary="Bu ay boyunca tasarım, üretim, kodlama ve saha provası aşamaları.",
+                        content=(
+                            "1. hafta: mekanik tasarım ve parça listesi\n"
+                            "2. hafta: üretim ve montaj\n"
+                            "3. hafta: yazılım ve sensör kalibrasyonu\n"
+                            "4. hafta: saha provası"
+                        ),
+                        start_date=today - timedelta(days=10),
+                        end_date=today + timedelta(days=20),
+                        status=PlanStatus.ACTIVE,
+                    ),
+                    ClubPlan(
+                        title="Yazılım Kampı Kayıtları",
+                        summary="Yeni üyeler için 4 haftalık kamp: React, FastAPI ve veritabanı atölyeleri.",
+                        start_date=today + timedelta(days=25),
+                        end_date=today + timedelta(days=53),
+                        status=PlanStatus.PLANNED,
+                    ),
+                    ClubPlan(
+                        title="Kulüp Tanıtım Günü",
+                        summary="Yeni üyeler için stant, proje demoları ve tanışma etkinliği.",
+                        start_date=today - timedelta(days=40),
+                        end_date=today - timedelta(days=40),
+                        status=PlanStatus.DONE,
+                    ),
+                ])
+            team_count = (
+                await session.execute(select(func.count()).select_from(Team))
+            ).scalar_one()
+            if team_count == 0:
+                soft = Team(name="Yazılım Ekibi", description="Web projeleri ve kulüp sitesi.")
+                hard = Team(name="Donanım Ekibi", description="Elektronik, robotik ve ekipman takibi.")
+                session.add_all([soft, hard])
+                await session.flush()
+                session.add_all([
+                    TeamTask(
+                        team_id=soft.id, title="Kulüp sitesini yayına al",
+                        description="Cloudflare Pages + Render kurulumunu tamamla.",
+                        due_date=today + timedelta(days=7), progress=60,
+                        status=TaskStatus.IN_PROGRESS,
+                    ),
+                    TeamTask(
+                        team_id=soft.id, title="Üyelik akışını iyileştir",
+                        due_date=today + timedelta(days=14), progress=0,
+                        status=TaskStatus.OPEN,
+                    ),
+                    TeamTask(
+                        team_id=hard.id, title="Envanter sayımı",
+                        description="Tüm ekipmanları yerinde doğrula, eksikleri işaretle.",
+                        due_date=today + timedelta(days=3), progress=25,
+                        status=TaskStatus.IN_PROGRESS,
+                    ),
+                ])
+            await session.commit()
+    except Exception as exc:  # pragma: no cover - demo ici, akrilik kirar
+        logger.warning("Demo icerik seed atlandi: %s", exc)
+
+
 if __name__ == "__main__":  # pragma: no cover - elle calistirma kolayligi
     import asyncio
 

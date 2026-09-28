@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_yetkili
+from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
 from app.db.session import get_db
 from app.models.content import Achievement, Announcement, CodeEntry, Member, PublicationStatus
 from app.models.user import User
@@ -85,7 +85,8 @@ def publication_router(model: Type[Announcement] | Type[Achievement], prefix: st
     async def delete_publication(
         entry_id: int,
         db: AsyncSession = Depends(get_db),
-        _: User = Depends(require_admin_or_yetkili),
+        # Silme geri alınamaz; sadece admin onayıyla gerçekleşir.
+        _: User = Depends(require_admin),
     ):
         entry = await db.get(model, entry_id)
         if entry is None:
@@ -162,7 +163,8 @@ async def update_member(
 @members_router.delete("/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_member(
     member_id: int, db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_admin_or_yetkili),
+    # Üye kaydı kritik veridir; sadece admin silebilir.
+    _: User = Depends(require_admin),
 ):
     member = await db.get(Member, member_id)
     if member is None:
@@ -224,7 +226,7 @@ async def update_code(
 @code_router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_code(
     entry_id: int, db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_admin_or_yetkili),
+    _: User = Depends(require_admin),
 ):
     entry = await db.get(CodeEntry, entry_id)
     if entry is None:

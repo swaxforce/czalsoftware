@@ -1169,3 +1169,233 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
   .timeline-dot { left: -19px; }
 }
 
+/* ─────────────────────────────────────────────────────────────
+   Animasyonlar — Ayarlar'dan kapatılabilir (html[data-motion])
+   ───────────────────────────────────────────────────────────── */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes popIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes slideAcross {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.overview-page > *,
+.plans-grid .plan-card,
+.task-card,
+.chat-item,
+.public-card,
+.timeline-card {
+  animation: fadeInUp 0.45s ease both;
+}
+.plans-grid .plan-card:nth-child(2) { animation-delay: 0.06s; }
+.plans-grid .plan-card:nth-child(3) { animation-delay: 0.12s; }
+.plans-grid .plan-card:nth-child(4) { animation-delay: 0.18s; }
+.timeline-card { animation-delay: calc(var(--i, 0) * 0.04s); }
+.modal { animation: popIn 0.22s ease both; }
+.toast { animation: fadeIn 0.25s ease both; }
+.slider-frame { animation: slideAcross 0.5s ease both; }
+
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Planlar sayfası (etkinlik / yol haritası)
+   ───────────────────────────────────────────────────────────── */
+.plans-page { display: grid; gap: 22px; }
+.plans-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px;
+}
+.plan-card {
+  background: var(--panel, #fff);
+  border: 1px solid var(--line, rgba(120, 130, 160, 0.22));
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.plan-card:hover { transform: translateY(-4px); box-shadow: 0 12px 28px rgba(30, 40, 90, 0.12); }
+.plan-card.active { border-color: rgba(74, 124, 255, 0.55); }
+.plan-card.done { opacity: 0.78; }
+.plan-image { width: 100%; height: 150px; object-fit: cover; border-bottom: 1px solid var(--line, rgba(120, 130, 160, 0.18)); }
+.plan-body { padding: 16px; display: grid; gap: 8px; }
+.plan-body header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.plan-body h3 { margin: 0; font-size: 1.05rem; }
+.plan-body p { margin: 0; color: var(--muted, #5d6478); font-size: 0.92rem; line-height: 1.5; }
+.plan-content { white-space: pre-line; font-size: 0.88rem !important; opacity: 0.9; }
+.plan-status {
+  font-size: 0.74rem; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+  background: rgba(120, 130, 160, 0.14);
+}
+.plan-status.active { background: rgba(74, 124, 255, 0.16); color: #2b56cc; }
+.plan-status.done { background: rgba(38, 170, 110, 0.16); color: #1c8b5c; }
+.plan-range { color: var(--muted, #5d6478); font-size: 0.78rem; }
+.public-card.plan-card-mini { border-left: 4px solid rgba(120, 130, 160, 0.4); }
+.public-card.plan-card-mini.active { border-left-color: #4a7cff; }
+.public-card.plan-card-mini.done { border-left-color: #26aa6e; }
+
+/* ─────────────────────────────────────────────────────────────
+   Ekip panosu: görevler + ilerleme + konuşma akışı
+   ───────────────────────────────────────────────────────────── */
+.board-page { display: grid; gap: 20px; }
+.team-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.team-tabs button {
+  padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line, rgba(120, 130, 160, 0.3));
+  background: var(--panel, #fff); color: inherit; cursor: pointer; font-weight: 600; font-size: 0.88rem;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.team-tabs button:hover { transform: translateY(-2px); }
+.team-tabs button.selected {
+  background: #4a7cff; border-color: #4a7cff; color: #fff;
+  box-shadow: 0 6px 16px rgba(74, 124, 255, 0.35);
+}
+.board-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.task-list { display: grid; gap: 14px; }
+.task-form {
+  display: grid; gap: 10px; padding: 14px; margin-bottom: 14px;
+  border: 1px dashed var(--line, rgba(120, 130, 160, 0.4)); border-radius: 14px;
+}
+.task-card {
+  border: 1px solid var(--line, rgba(120, 130, 160, 0.22));
+  border-radius: 14px; padding: 14px; display: grid; gap: 8px;
+  background: var(--panel, #fff);
+}
+.task-card.status-done { opacity: 0.75; }
+.task-card.status-in_progress { border-left: 4px solid #4a7cff; }
+.task-card header { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.task-card p { margin: 0; color: var(--muted, #5d6478); font-size: 0.9rem; }
+.task-status { font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(120, 130, 160, 0.14); }
+.task-status.open { background: rgba(120, 130, 160, 0.16); }
+.task-status.in_progress { background: rgba(74, 124, 255, 0.16); color: #2b56cc; }
+.task-status.done { background: rgba(38, 170, 110, 0.16); color: #1c8b5c; }
+.task-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.task-meta .due { color: var(--muted, #5d6478); font-size: 0.8rem; }
+.task-meta .due.overdue { color: #d94848; font-weight: 700; }
+.progress-row { display: flex; align-items: center; gap: 10px; }
+.progress-track {
+  flex: 1; height: 9px; background: rgba(120, 130, 160, 0.18); border-radius: 999px; overflow: hidden;
+}
+.progress-track span {
+  display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #4a7cff, #6ee7b7);
+  transition: width 0.35s ease;
+}
+.progress-row strong { font-size: 0.85rem; min-width: 42px; text-align: right; }
+.progress-actions { display: flex; gap: 10px; align-items: center; }
+.progress-actions input[type="range"] { flex: 1; accent-color: #4a7cff; }
+.progress-actions button {
+  border: 1px solid rgba(74, 124, 255, 0.5); background: rgba(74, 124, 255, 0.12);
+  color: #2b56cc; border-radius: 999px; padding: 5px 12px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+}
+.progress-actions button:hover { background: #4a7cff; color: #fff; }
+.progress-hint { margin: 0; font-size: 0.72rem; color: var(--muted, #5d6478); opacity: 0.85; }
+
+.chat-panel { display: flex; flex-direction: column; gap: 12px; }
+.chat-list { display: grid; gap: 10px; max-height: 420px; overflow-y: auto; padding-right: 4px; }
+.chat-item {
+  border: 1px solid var(--line, rgba(120, 130, 160, 0.2));
+  border-radius: 12px; padding: 10px 12px; background: var(--panel, #fff);
+}
+.chat-item.announcement {
+  border-color: rgba(74, 124, 255, 0.5);
+  background: linear-gradient(135deg, rgba(74, 124, 255, 0.1), rgba(110, 231, 183, 0.08));
+}
+.chat-item header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.chat-item header strong { font-size: 0.85rem; }
+.chat-item header small { color: var(--muted, #5d6478); font-size: 0.72rem; }
+.chat-item p { margin: 0; font-size: 0.9rem; line-height: 1.5; white-space: pre-line; }
+.chat-form { display: grid; gap: 8px; }
+.chat-form textarea {
+  resize: vertical; min-height: 58px; border-radius: 12px;
+  border: 1px solid var(--line, rgba(120, 130, 160, 0.35));
+  background: var(--panel, #fff); color: inherit; padding: 10px 12px; font: inherit;
+}
+.chat-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.chat-actions .check { display: flex; align-items: center; gap: 6px; font-size: 0.83rem; color: var(--muted, #5d6478); }
+@media (max-width: 980px) {
+  .board-grid { grid-template-columns: 1fr; }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Resimli başarı slaytı + kart görselleri
+   ───────────────────────────────────────────────────────────── */
+.hero-slider { margin-bottom: 22px; }
+.slider-frame {
+  position: relative; border-radius: 18px; overflow: hidden;
+  border: 1px solid var(--line, rgba(120, 130, 160, 0.25));
+  background: linear-gradient(135deg, rgba(74, 124, 255, 0.14), rgba(110, 231, 183, 0.12));
+}
+.slider-frame img { width: 100%; height: 300px; object-fit: cover; display: block; }
+.slider-caption {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 40px 22px 18px;
+  background: linear-gradient(180deg, transparent, rgba(10, 14, 30, 0.82));
+  color: #fff;
+}
+.slider-caption small { opacity: 0.85; font-size: 0.78rem; }
+.slider-caption h3 { margin: 4px 0 6px; font-size: 1.3rem; }
+.slider-caption p { margin: 0; font-size: 0.9rem; opacity: 0.92; line-height: 1.5; }
+.slider-dots { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
+.slider-dots button {
+  width: 10px; height: 10px; border-radius: 50%; border: none; cursor: pointer;
+  background: rgba(120, 130, 160, 0.4); padding: 0; transition: transform 0.15s ease, background 0.15s ease;
+}
+.slider-dots button.on { background: #4a7cff; transform: scale(1.35); }
+
+.card-image {
+  width: calc(100% + 32px); max-width: none;
+  margin: -16px -16px 10px; width: calc(100% + 32px);
+  height: 150px; object-fit: cover;
+  border-bottom: 1px solid var(--line, rgba(120, 130, 160, 0.18));
+}
+.public-card { overflow: hidden; }
+.public-card.achievement { border-top: 3px solid #f2b632; }
+.timeline-image {
+  width: 100%; max-height: 220px; object-fit: cover;
+  border-radius: 12px; margin: 8px 0 4px;
+}
+
+/* Ayarlar: tercih satırları */
+.pref-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding-top: 10px; margin-top: 6px; border-top: 1px dashed var(--line, rgba(120, 130, 160, 0.3));
+  font-size: 0.9rem;
+}
+.theme-row.compact button { padding: 4px 12px; font-size: 0.8rem; }
+
+/* Genel olarak ince dokunuşlar */
+table td small { display: block; opacity: 0.75; font-size: 0.76rem; margin-top: 2px; }
+.actions button { font-size: 0.78rem; padding: 4px 9px; }
+@media (max-width: 720px) {
+  .plans-grid { grid-template-columns: 1fr; }
+  .slider-frame img { height: 210px; }
+  .slider-caption h3 { font-size: 1.05rem; }
+  .chat-list { max-height: 320px; }
+  .pref-row { flex-direction: column; align-items: flex-start; }
+}
+
+
+
+

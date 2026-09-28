@@ -7,6 +7,9 @@ from app.models.stock_movement import StockMovement, StockMovementType
 from app.models.audit_log import AuditLog
 from app.models.content import Announcement, Achievement, Member, CodeEntry, PublicationStatus
 from app.models.equipment_assignment import EquipmentAssignment
+from app.models.club import (
+    ClubPlan, PlanStatus, Team, TeamTask, TaskStatus, TeamMessage, MessageKind,
+)
 
 __all__ = [
 	"User", "UserRole", "Category", "Item", "ItemStatus", "Transaction",
@@ -14,4 +17,6 @@ __all__ = [
 	"StockMovement", "StockMovementType", "AuditLog",
 	"Announcement", "Achievement", "Member", "CodeEntry", "PublicationStatus",
 	"EquipmentAssignment",
+	"ClubPlan", "PlanStatus", "Team", "TeamTask", "TaskStatus",
+	"TeamMessage", "MessageKind",
 ]

@@ -19,6 +19,8 @@ class Item(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     serial_number: Mapped[Optional[str]] = mapped_column(String(100), unique=True, nullable=True)
+    # İnternetten link: dosya yüklenmez, depolama alanına yazılmaz.
+    image_url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
     category_id: Mapped[Optional[int]] = mapped_column(ForeignKey("categories.id"), nullable=True)
     status: Mapped[ItemStatus] = mapped_column(Enum(ItemStatus), default=ItemStatus.AVAILABLE, nullable=False)
     holder_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)

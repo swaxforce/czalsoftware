@@ -3,12 +3,18 @@ import type { FormEvent } from 'react'
 import './App.css'
 
 type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
-type Item = { id: number; name: string; serial_number: string | null; status: ItemStatus; quantity: number; min_quantity: number }
+type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number }
 type Category = { id: number; name: string; description: string | null }
 type Assignment = { id: number; item_id: number; user_id: number; quantity: number; returned_quantity: number; returned_at: string | null }
-type Publication = { id: number; title: string; summary: string; content: string | null; date: string; status?: 'draft' | 'published' | 'archived' }
+type Publication = { id: number; title: string; summary: string; content: string | null; image_url?: string | null; date: string; status?: 'draft' | 'published' | 'archived' }
 
-type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'code' | 'members' | 'users' | 'categories'
+// Kulüp cesitlilik modülleri
+type Plan = { id: number; title: string; summary: string; content: string | null; image_url: string | null; start_date: string | null; end_date: string | null; status: 'planned' | 'active' | 'done' }
+type Team = { id: number; name: string; description: string | null }
+type TeamTask = { id: number; team_id: number; title: string; description: string | null; assignee_id: number | null; created_by: number | null; due_date: string | null; progress: number; status: 'open' | 'in_progress' | 'done' }
+type TeamMessage = { id: number; team_id: number; user_id: number | null; content: string; kind: 'message' | 'announcement'; created_at: string }
+
+type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'code' | 'users' | 'categories' | 'plans'
 
 type Role = 'admin' | 'senior' | 'junior'
 
@@ -38,11 +44,15 @@ const fieldLabels: Record<string, string> = {
   name: 'Ad', description: 'Açıklama', grade: 'Sınıf / Bölüm', title: 'Başlık',
   summary: 'Özet', content: 'İçerik', date: 'Tarih', status: 'Durum',
   repository_url: 'Depo adresi', language: 'Dil', version: 'Sürüm', published: 'Yayında',
+  image_url: 'Görsel bağlantısı (URL)', start_date: 'Başlangıç tarihi', end_date: 'Bitiş tarihi',
 }
 
 const selectOptions: Record<string, Record<string, string>> = {
   category: { student: 'Öğrenci', alumni: 'Mezun', teacher: 'Öğretmen', other: 'Diğer' },
   status: { draft: 'Taslak', published: 'Yayında', archived: 'Arşiv' },
+}
+const planStatusLabels: Record<string, string> = {
+  planned: '📅 Planlandı', active: '▶️ Devam ediyor', done: '✅ Tamamlandı',
 }
 
 function initials(value?: string | null) {
@@ -61,14 +71,26 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [view, setView] = useState<'overview' | 'inventory' | 'club' | 'team' | 'admin' | 'settings'>('overview')
+  const [view, setView] = useState<'overview' | 'inventory' | 'club' | 'team' | 'board' | 'plans' | 'admin' | 'settings'>('overview')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('theme') as 'light' | 'dark') || 'light')
   const [me, setMe] = useState<any | null>(null)
+  // Cikis yapmadan siteye donmek icin: token varken PublicHome gosterilir.
+  const [showPublic, setShowPublic] = useState(false)
+  // Ayarlar tercihleri (localStorage'da saklanir).
+  const [motion, setMotion] = useState<'on' | 'off'>(() => (localStorage.getItem('motion') as 'on' | 'off') || 'on')
+  const [autoplay, setAutoplay] = useState<'on' | 'off'>(() => (localStorage.getItem('autoplay') as 'on' | 'off') || 'on')
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('theme', theme)
   }, [theme])
+  useEffect(() => {
+    document.documentElement.dataset.motion = motion
+    localStorage.setItem('motion', motion)
+  }, [motion])
+  useEffect(() => {
+    localStorage.setItem('autoplay', autoplay)
+  }, [autoplay])
   useEffect(() => {
     if (!notice) return
     const timer = window.setTimeout(() => setNotice(''), 5000)
@@ -90,8 +112,8 @@ export default function App() {
   const [categories, setCategories] = useState<Category[]>([])
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [feed, setFeed] = useState<Publication[]>([])
-  const [members, setMembers] = useState<any[]>([])
   const [users, setUsers] = useState<any[]>([])
+  const [plans, setPlans] = useState<Plan[]>([])
   const [search, setSearch] = useState('')
 
   const [selectedItem, setSelectedItem] = useState<Item | null>(null)
@@ -99,7 +121,7 @@ export default function App() {
   const [assignQty, setAssignQty] = useState('1')
   const [showAssignModal, setShowAssignModal] = useState(false)
   const [editItem, setEditItem] = useState<Item | null>(null)
-  const [editForm, setEditForm] = useState({ name: '', quantity: 0, min_quantity: 0, status: 'available' })
+  const [editForm, setEditForm] = useState({ name: '', quantity: 0, min_quantity: 0, status: 'available', image_url: '' })
 
   const headers = (json = false) => ({
     Authorization: `Bearer ${token ?? ''}`,
@@ -146,17 +168,17 @@ export default function App() {
       setMe(m)
       // Kulup icerigi her rol icin acik: junior da besleme gorebilsin.
       const canListUsers = m?.role === 'admin' || m?.role === 'senior'
-      const [ann, ach, mem, usr] = await Promise.all([
+      const [ann, ach, usr, pln] = await Promise.all([
         request('/api/v1/announcements').catch(() => []),
         request('/api/v1/achievements').catch(() => []),
-        request('/api/v1/members').catch(() => []),
         canListUsers ? request('/api/v1/auth/users').catch(() => []) : Promise.resolve([]),
+        request('/api/v1/plans').catch(() => []),
       ])
       const merged = [...(ann as Publication[]), ...(ach as Publication[])]
         .sort((x, y) => String(y.date).localeCompare(String(x.date)))
       setFeed(merged)
-      setMembers(mem as any[])
       setUsers(usr as any[])
+      setPlans(pln as Plan[])
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Veriler yüklenemedi.')
     }
@@ -171,10 +193,11 @@ export default function App() {
     setCategories([])
     setAssignments([])
     setFeed([])
-    setMembers([])
     setUsers([])
+    setPlans([])
     setMe(null)
     setView('overview')
+    setShowPublic(false)
     setSearch('')
     setError('')
     setNotice('')
@@ -363,7 +386,10 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
   /** Envanter düzenleme modalini açar. */
   function openEdit(item: Item) {
     setEditItem(item)
-    setEditForm({ name: item.name, quantity: item.quantity, min_quantity: item.min_quantity, status: item.status })
+    setEditForm({
+      name: item.name, quantity: item.quantity, min_quantity: item.min_quantity,
+      status: item.status, image_url: item.image_url ?? '',
+    })
   }
 
   async function saveItem(event: FormEvent) {
@@ -377,6 +403,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           quantity: Number(editForm.quantity),
           min_quantity: Number(editForm.min_quantity),
           status: editForm.status,
+          // Bos birakilan gorsel linki kaldirilir; dosya yukleme yok, sadece URL.
+          image_url: editForm.image_url.trim() || null,
         }),
       })
       setNotice('Ürün güncellendi.')
@@ -387,12 +415,24 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     }
   }
 
-  /** Geçmişi olan ürün silinemez → 409 mesajını kullanıcıya gösterir. */
+  /** Silme kritik ve admin onaylidir: iki adimli yazili onay alinir. */
   async function deleteItem(item: Item) {
-    if (!window.confirm(`“${item.name}” silinsin mi?`)) return
+    if (me?.role !== 'admin') {
+      setError('Ürün silme yalnızca admin yetkisiyle yapılabilir.')
+      return
+    }
+    const confirmed = window.confirm(
+      `⚠️ “${item.name}” silinecek.\n\nBu işlem geri alınamaz ve ADMIN ONAYI gerektirir. Devam edilsin mi?`,
+    )
+    if (!confirmed) return
+    const typed = window.prompt('Onayı için Silme onayına "SİL" yaz:')
+    if (typed !== 'SİL') {
+      setNotice('Silme iptal edildi.')
+      return
+    }
     try {
       await request(`/api/v1/items/${item.id}`, { method: 'DELETE' })
-      setNotice('Ürün silindi.')
+      setNotice('Ürün silindi (admin onayıyla).')
       await loadPrivateData()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ürün silinemedi.')
@@ -417,6 +457,27 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     }
   }
 
+  /** Stok çıkışı: parça/film/sarf alınabilir — miktar azalır, hareket kaydı düşer. */
+  async function consume(item: Item) {
+    const raw = window.prompt(
+      `“${item.name}” için kaç adet çıkış yapılsın? (stokta ${item.quantity} adet var)`, '1',
+    )
+    if (!raw) return
+    const qty = Number(raw)
+    if (!Number.isInteger(qty) || qty <= 0) { setError('Pozitif bir tam sayı gir.'); return }
+    const reason = window.prompt('Çıkış sebebi (örn. parçalandı, harcandı, transfer edildi):', 'Stok çıkışı') || 'Stok çıkışı'
+    try {
+      await request('/api/v1/stock-movements', {
+        method: 'POST',
+        body: JSON.stringify({ item_id: item.id, movement_type: 'stock_out', quantity: qty, reason }),
+      })
+      setNotice(`${item.name}: -${qty} adet çıkış yapıldı (${reason}).`)
+      await loadPrivateData()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Stok çıkışı yapılamadı.')
+    }
+  }
+
   function downloadCsv(kind: 'inventory' | 'movements' | 'members' | 'categories') {
     const link = document.createElement('a')
     link.href = `${API}/api/v1/exports/${kind}.csv`
@@ -437,10 +498,22 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     if (id === me?.id) return me?.full_name || me?.username || 'Sen'
     return users.find((u) => u.id === id)?.full_name || users.find((u) => u.id === id)?.username || `Üye #${id}`
   }
-  const activeMembers = members.filter((m) => m.active !== false)
+  const activeMembers = users.filter((u) => u.active !== false).map((u) => ({
+    id: u.id,
+    name: u.full_name || u.username,
+    full_name: u.full_name,
+    team_role: u.team_role || roleName(u.role),
+    role: u.role,
+    grade: u.grade,
+    category: u.category,
+  }))
   const today = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })
 
-  if (!token && !showLogin) return <PublicHome onLogin={() => setShowLogin(true)} />
+  // Siteyi gör: cikis yapmadan herkese acik vitrine donus.
+  if (token && showPublic) {
+    return <PublicHome loggedIn autoplay={autoplay === 'on'} onEnter={() => setShowPublic(false)} onLogin={() => setShowPublic(false)} />
+  }
+  if (!token && !showLogin) return <PublicHome autoplay={autoplay === 'on'} onLogin={() => setShowLogin(true)} />
 
   if (!token) {
     return (
@@ -579,6 +652,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <p className="nav-label">Çalışma alanı</p>
           <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => setView('overview')}>◈ Genel görünüm</button>
           <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => setView('inventory')}>□ Envanter</button>
+          <button className={view === 'plans' ? 'active nav-item' : 'nav-item'} onClick={() => setView('plans')}>📅 Planlar</button>
+          <button className={view === 'board' ? 'active nav-item' : 'nav-item'} onClick={() => setView('board')}>🤝 Ekip panosu</button>
         </div>
         <div className="nav-group">
           <p className="nav-label">Kulüp</p>
@@ -594,6 +669,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         <div className="nav-group bottom">
           <p className="nav-label">Hesap</p>
           <button className={view === 'settings' ? 'active nav-item' : 'nav-item'} onClick={() => setView('settings')}>👤 Ayarlar</button>
+          <button className="nav-item" onClick={() => setShowPublic(true)}>🌐 Siteyi gör</button>
           <button className="nav-item theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙 Koyu tema' : '☀️ Açık tema'}</button>
           <button className="nav-item" onClick={logout}>↪ Çıkış yap</button>
         </div>
@@ -612,7 +688,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         <header className="topbar">
           <div>
             <p className="eyebrow">CZAL SOFTWARE · ORDEXA STUDIOS</p>
-            <h2>{view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : view === 'club' ? 'Kulüp akışı' : view === 'team' ? 'Ekip rehberi' : 'Genel görünüm'}</h2>
+            <h2>{view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : view === 'club' ? 'Kulüp akışı' : view === 'team' ? 'Ekip rehberi' : view === 'plans' ? 'Planlar' : view === 'board' ? 'Ekip panosu' : 'Genel görünüm'}</h2>
           </div>
           <div className="topbar-actions">
             <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
@@ -628,13 +704,23 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         )}
 
         {view === 'settings' ? (
-          <SettingsPanel me={me} request={request} setNotice={setNotice} setError={setError} theme={theme} setTheme={setTheme} onUpdated={setMe} />
+          <SettingsPanel
+            me={me} request={request} setNotice={setNotice} setError={setError}
+            theme={theme} setTheme={setTheme}
+            motion={motion} setMotion={setMotion}
+            autoplay={autoplay} setAutoplay={setAutoplay}
+            onUpdated={setMe}
+          />
         ) : view === 'admin' ? (
           <AdminPanel request={request} categories={categories} onExport={downloadCsv} />
         ) : view === 'club' ? (
           <ClubFeed feed={feed} staff={staff} request={request} />
         ) : view === 'team' ? (
           <TeamDirectory members={activeMembers} me={me} />
+        ) : view === 'plans' ? (
+          <PlansPage plans={plans} staff={staff} />
+        ) : view === 'board' ? (
+          <TeamBoard staff={staff} me={me} users={users} request={request} setNotice={setNotice} setError={setError} />
         ) : view === 'inventory' ? (
           <>
             <div className="welcome-row">
@@ -677,8 +763,11 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                           <td className="actions">
                             <button onClick={() => { setSelectedItem(i); setShowAssignModal(true) }}>Zimmetle</button>
                             <button onClick={() => void restock(i)}>Stok gir</button>
+                            <button onClick={() => void consume(i)}>Çıkış</button>
                             <button onClick={() => openEdit(i)}>Düzenle</button>
-                            <button className="danger-button" onClick={() => void deleteItem(i)}>Sil</button>
+                            {me?.role === 'admin' && (
+                              <button className="danger-button" onClick={() => void deleteItem(i)}>Sil</button>
+                            )}
                           </td>
                         )}
                       </tr>
@@ -833,7 +922,15 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   {Object.entries(statusLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
                 </select>
               </label>
-              <p className="hint">Not: Buradan stok sayısını değiştirmek hareket kaydı oluşturmaz; kayıtlı artış için “Stok gir” butonunu kullan.</p>
+              <label>Görsel bağlantısı (URL)
+                <input
+                  value={editForm.image_url}
+                  onChange={(e) => setEditForm({ ...editForm, image_url: e.target.value })}
+                  placeholder="https://…/urun-gorseli.jpg"
+                />
+              </label>
+              <p className="hint">🖼️ Görsel internetten link olarak eklenir — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılırsa kaldırılır.</p>
+              <p className="hint">Not: Buradan stok sayısını değiştirmek hareket kaydı oluşturmaz; kayıtlı artış için “Stok gir”, azaltma için “Çıkış” butonunu kullan.</p>
               <button className="primary-button">Kaydet</button>
             </form>
           </div>
@@ -898,6 +995,15 @@ function ClubFeed({ feed, staff, request }: ClubProps) {
               <small>{p.date}</small>
               <h3>{p.title}</h3>
             </header>
+            {p.image_url && (
+              <img
+                className="timeline-image"
+                src={p.image_url}
+                alt=""
+                loading="lazy"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+              />
+            )}
             <p>{p.summary}</p>
             {p.content && (
               <>
@@ -986,9 +1092,496 @@ function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
   )
 }
 
-function PublicHome({ onLogin }: { onLogin: () => void }) {
+type TeamBoardProps = {
+  staff: boolean
+  me: any | null
+  users: any[]
+  request: (path: string, options?: RequestInit) => Promise<any>
+  setNotice: (v: string) => void
+  setError: (v: string) => void
+}
+
+/**
+ * Ekip panosu: ekibe görev verme (son teslim + süre), ilerleme paylaşma,
+ * ekip duyurusu ve konuşma akışı. İlerleme güncellendiğinde akışa otomatik
+ * mesaj düşer.
+ */
+function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoardProps) {
+  const [teams, setTeams] = useState<Team[]>([])
+  const [teamId, setTeamId] = useState<number | null>(null)
+  const [tasks, setTasks] = useState<TeamTask[]>([])
+  const [messages, setMessages] = useState<TeamMessage[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [msgText, setMsgText] = useState('')
+  const [announce, setAnnounce] = useState(false)
+  const [taskForm, setTaskForm] = useState({ title: '', description: '', due_date: '' })
+  const [showTaskForm, setShowTaskForm] = useState(false)
+
+  // request her render'da yenilenir; sonsuz donguyu onlemek icin ref.
+  const requestRef = useRef(request)
+  requestRef.current = request
+
+  // Ekipleri tek sefer yukle.
+  useEffect(() => {
+    let alive = true
+    void requestRef.current('/api/v1/teams')
+      .then((t: Team[]) => { if (alive) setTeams(Array.isArray(t) ? t : []) })
+      .catch(() => { if (alive) setTeams([]) })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [])
+
+  // Secili ekibin gorevleri + konusma akisi.
+  useEffect(() => {
+    if (teamId == null) { setTasks([]); setMessages([]); return }
+    let alive = true
+    void Promise.all([
+      requestRef.current(`/api/v1/teams/${teamId}/tasks`),
+      requestRef.current(`/api/v1/teams/${teamId}/messages`),
+    ])
+      .then(([tk, ms]: [TeamTask[], TeamMessage[]]) => {
+        if (!alive) return
+        setTasks(Array.isArray(tk) ? tk : [])
+        setMessages(Array.isArray(ms) ? ms : [])
+      })
+      .catch(() => { if (alive) { setTasks([]); setMessages([]) } })
+    return () => { alive = false }
+  }, [teamId])
+
+  // Ilk ekibi otomatik sec.
+  useEffect(() => {
+    if (teamId == null && teams.length > 0) setTeamId(teams[0].id)
+  }, [teams, teamId])
+
+  async function refreshBoard(id: number) {
+    const [tk, ms] = await Promise.all([
+      request(`/api/v1/teams/${id}/tasks`),
+      request(`/api/v1/teams/${id}/messages`),
+    ])
+    setTasks(tk)
+    setMessages(ms)
+  }
+
+  const daysLeft = (due?: string | null): number | null => {
+    if (!due) return null
+    const ms = new Date(`${due}T23:59:59`).getTime() - Date.now()
+    return Math.ceil(ms / 86400000)
+  }
+
+  async function createTeam() {
+    const name = window.prompt('Yeni ekip adı (örn. Yazılım Ekibi, Turnuva Ekibi):')
+    if (!name?.trim()) return
+    const description = window.prompt('Ekip açıklaması (opsiyonel):') || null
+    try {
+      const team = await request('/api/v1/teams', {
+        method: 'POST',
+        body: JSON.stringify({ name: name.trim(), description }),
+      })
+      setTeams((prev) => [...prev, team])
+      setTeamId(team.id)
+      setNotice(`“${team.name}” ekibi kuruldu 🤝`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ekip kurulamadı.')
+    }
+  }
+
+  /** Staff: ekibe gorev verir (son teslim tarihi = yer taninan sure). */
+  async function createTask(event: FormEvent) {
+    event.preventDefault()
+    if (teamId == null) return
+    setBusy(true)
+    try {
+      await request(`/api/v1/teams/${teamId}/tasks`, {
+        method: 'POST',
+        body: JSON.stringify({
+          title: taskForm.title,
+          description: taskForm.description || null,
+          due_date: taskForm.due_date || null,
+        }),
+      })
+      setNotice('Görev verildi ✅ Ekip panosuna düştü.')
+      setTaskForm({ title: '', description: '', due_date: '' })
+      setShowTaskForm(false)
+      await refreshBoard(teamId)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Görev oluşturulamadı.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Ilerleme/durum guncellemesi: her uye yapabilir, akisa mesaj duser. */
+  async function patchTask(task: TeamTask, payload: Record<string, unknown>) {
+    try {
+      const updated = await request(`/api/v1/teams/${task.team_id}/tasks/${task.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      })
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)))
+      const ms = await request(`/api/v1/teams/${task.team_id}/messages`)
+      setMessages(Array.isArray(ms) ? ms : [])
+      if (payload.progress != null) {
+        setNotice(`İlerleme %${payload.progress} olarak paylaşıldı — ekip akışına düştü.`)
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Görev güncellenemedi.')
+    }
+  }
+
+  async function removeTask(task: TeamTask) {
+    if (me?.role !== 'admin') {
+      setError('Görev silme yalnızca admin yetkisiyle yapılabilir.')
+      return
+    }
+    if (!window.confirm(`“${task.title}” görevi silinsin mi? (Admin onayı gerekir)`)) return
+    try {
+      await request(`/api/v1/teams/${task.team_id}/tasks/${task.id}`, { method: 'DELETE' })
+      setNotice('Görev silindi.')
+      await refreshBoard(task.team_id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Görev silinemedi.')
+    }
+  }
+
+  async function sendMessage(event: FormEvent) {
+    event.preventDefault()
+    if (teamId == null || !msgText.trim()) return
+    setBusy(true)
+    try {
+      await request(`/api/v1/teams/${teamId}/messages`, {
+        method: 'POST',
+        body: JSON.stringify({
+          content: msgText.trim(),
+          kind: announce && staff ? 'announcement' : 'message',
+        }),
+      })
+      setMsgText('')
+      setAnnounce(false)
+      await refreshBoard(teamId)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Mesaj gönderilemedi.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const selected = teams.find((t) => t.id === teamId) ?? null
+  const authorName = (id: number | null) => {
+    if (id == null) return 'Sistem'
+    if (id === me?.id) return 'Sen'
+    const u = users.find((x) => x.id === id)
+    return u?.full_name || u?.username || `Üye #${id}`
+  }
+
+  return (
+    <div className="board-page">
+      <section className="club-hero">
+        <div>
+          <p className="eyebrow">CZAL SOFTWARE · EKİP PANOSU</p>
+          <h1>Ekip panosu</h1>
+          <p className="muted">Görevi ver, ilerlemeyi paylaş, yer tanınan süreyi takip et ve ekip içinde konuş.</p>
+        </div>
+        <div className="club-counts">
+          <span><b>{teams.length}</b> ekip</span>
+          <span><b>{tasks.filter((t) => t.status !== 'done').length}</b> açık görev</span>
+          {staff && <button className="primary-button small" onClick={() => void createTeam()}>+ Ekip kur</button>}
+        </div>
+      </section>
+
+      {loading && <p className="muted">Ekipler yükleniyor…</p>}
+
+      {!loading && teams.length === 0 && (
+        <p className="empty">
+          <span className="empty-illustration" aria-hidden="true">🤝</span>
+          Henüz ekip kurulmamış.
+          {staff ? ' “+ Ekip kur” ile ilk ekibi oluştur; ardından görev ver ve akışı başlat.' : ''}
+        </p>
+      )}
+
+      {teams.length > 0 && (
+        <div className="team-tabs" role="tablist">
+          {teams.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={teamId === t.id}
+              className={teamId === t.id ? 'selected' : ''}
+              onClick={() => setTeamId(t.id)}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {selected && (
+        <div className="board-grid">
+          <section className="panel tasks-panel">
+            <div className="panel-head">
+              <div>
+                <h2>📋 Görevler</h2>
+                <p className="muted">{selected.description || `${selected.name} ekibinin görevleri`}</p>
+              </div>
+              {staff && (
+                <button onClick={() => setShowTaskForm((v) => !v)}>
+                  {showTaskForm ? 'Vazgeç' : '+ Görev ver'}
+                </button>
+              )}
+            </div>
+
+            {showTaskForm && (
+              <form className="task-form" onSubmit={createTask}>
+                <label>Görev başlığı
+                  <input value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} required placeholder="örn. Kayıt formunu bitir" />
+                </label>
+                <label>Açıklama
+                  <input value={taskForm.description} onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })} placeholder="opsiyonel" />
+                </label>
+                <label>Yer tanınan süre (son teslim)
+                  <input type="date" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} />
+                </label>
+                <button className="primary-button" disabled={busy}>{busy ? 'Veriliyor…' : 'Görevi ver'}</button>
+              </form>
+            )}
+
+            <div className="task-list">
+              {tasks.map((t) => {
+                const left = daysLeft(t.due_date)
+                return (
+                  <article className={`task-card status-${t.status}`} key={t.id}>
+                    <header>
+                      <strong>{t.title}</strong>
+                      <span className={`task-status ${t.status}`}>
+                        {t.status === 'done' ? '✅ Tamamlandı' : t.status === 'in_progress' ? '▶️ Devam ediyor' : '🆕 Açık'}
+                      </span>
+                    </header>
+                    {t.description && <p>{t.description}</p>}
+                    <footer className="task-meta">
+                      {t.due_date ? (
+                        <small className={`due ${left != null && left < 0 ? 'overdue' : ''}`}>
+                          🗓 {t.due_date} · {left == null ? '' : left < 0 ? `${Math.abs(left)} gün gecikti ⚠️` : left === 0 ? 'son gün!' : `${left} gün kaldı`}
+                        </small>
+                      ) : (
+                        <small className="due muted">⏱ Süre belirtilmemiş</small>
+                      )}
+                      {me?.role === 'admin' && (
+                        <button className="link-button" onClick={() => void removeTask(t)}>Sil</button>
+                      )}
+                    </footer>
+                    <div className="progress-row">
+                      <div className="progress-track" aria-hidden="true">
+                        <span style={{ width: `${t.progress}%` }} />
+                      </div>
+                      <strong>%{t.progress}</strong>
+                    </div>
+                    <div className="progress-actions">
+                      <input
+                        type="range" min={0} max={100} step={5}
+                        value={t.progress}
+                        aria-label={`İlerleme: %${t.progress}`}
+                        onChange={(e) => {
+                          const value = Number(e.target.value)
+                          setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, progress: value } : x)))
+                        }}
+                        onBlur={(e) => {
+                          const value = Number(e.currentTarget.value)
+                          if (value !== t.progress) {
+                            void patchTask(t, {
+                              progress: value,
+                              status: value >= 100 ? 'done' : value > 0 ? 'in_progress' : 'open',
+                            })
+                          }
+                        }}
+                      />
+                      <button
+                        title="İlerlemeyi %10 artır ve paylaş"
+                        onClick={() => {
+                          const next = Math.min(100, t.progress + 10)
+                          void patchTask(t, { progress: next, status: next >= 100 ? 'done' : 'in_progress' })
+                        }}
+                      >
+                        +10% paylaş
+                      </button>
+                    </div>
+                    <p className="progress-hint">İlerlemeni kaydettiğinde ekip akışına otomatik mesaj düşer.</p>
+                  </article>
+                )
+              })}
+              {tasks.length === 0 && (
+                <p className="empty">
+                  <span className="empty-illustration" aria-hidden="true">🎯</span>
+                  {staff ? 'Bu ekibe henüz görev verilmedi. “+ Görev ver” ile başla.' : 'Ekibe henüz görev verilmedi.'}
+                </p>
+              )}
+            </div>
+          </section>
+
+          <section className="panel chat-panel">
+            <div className="panel-head">
+              <div>
+                <h2>💬 Duyurular & konuşmalar</h2>
+                <p className="muted">Ekip içi mesajlar ve ekibe özel duyurular.</p>
+              </div>
+            </div>
+            <div className="chat-list">
+              {messages.map((m) => (
+                <article className={`chat-item ${m.kind}`} key={m.id}>
+                  <header>
+                    <strong>{m.kind === 'announcement' ? '📣 Duyuru · ' : ''}{authorName(m.user_id)}</strong>
+                    <small>{new Date(m.created_at).toLocaleString('tr-TR')}</small>
+                  </header>
+                  <p>{m.content}</p>
+                </article>
+              ))}
+              {messages.length === 0 && (
+                <p className="empty"><span className="empty-illustration" aria-hidden="true">💬</span>Henüz mesaj yok — ilk mesajı sen yaz.</p>
+              )}
+            </div>
+            <form className="chat-form" onSubmit={sendMessage}>
+              <textarea
+                value={msgText}
+                onChange={(e) => setMsgText(e.target.value)}
+                placeholder={staff && announce ? 'Duyuru metni…' : 'Ekip arkadaşlarına yaz…'}
+                rows={2}
+                required
+              />
+              <div className="chat-actions">
+                {staff && (
+                  <label className="check">
+                    <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.currentTarget.checked)} />
+                    📣 Duyuru olarak paylaş
+                  </label>
+                )}
+                <button className="primary-button" disabled={busy || !msgText.trim()}>Gönder →</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Planlar: kulüp etkinlikleri, aylık hedefler ve yol haritası. */
+
+function PlansPage({ plans, staff }: { plans: Plan[]; staff: boolean }) {
+  const meta: Record<Plan['status'], { label: string; cls: string }> = {
+    planned: { label: '📅 Planlandı', cls: 'planned' },
+    active: { label: '▶️ Devam ediyor', cls: 'active' },
+    done: { label: '✅ Tamamlandı', cls: 'done' },
+  }
+  const range = (p: Plan) => {
+    if (p.start_date && p.end_date) return `${p.start_date} → ${p.end_date}`
+    if (p.start_date) return `${p.start_date}’den itibaren`
+    if (p.end_date) return `${p.end_date}’e kadar`
+    return 'Tarih belirtilmedi'
+  }
+  return (
+    <div className="plans-page">
+      <section className="club-hero">
+        <div>
+          <p className="eyebrow">CZAL SOFTWARE · YOL HARİTASI</p>
+          <h1>Planlar & etkinlikler</h1>
+          <p className="muted">Bu ay ne yapıyoruz, sırada ne var? Kulübün güncel planları ve etkinlik takvimi.</p>
+        </div>
+        <div className="club-counts"><span><b>{plans.length}</b> plan</span></div>
+      </section>
+
+      <div className="plans-grid">
+        {plans.map((p) => {
+          const m = meta[p.status] ?? meta.planned
+          return (
+            <article className={`plan-card ${p.status}`} key={p.id}>
+              {p.image_url && (
+                <img
+                  className="plan-image"
+                  src={p.image_url}
+                  alt=""
+                  loading="lazy"
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+                />
+              )}
+              <div className="plan-body">
+                <header>
+                  <span className={`plan-status ${m.cls}`}>{m.label}</span>
+                  <small className="plan-range">{range(p)}</small>
+                </header>
+                <h3>{p.title}</h3>
+                <p>{p.summary}</p>
+                {p.content && <p className="plan-content">{p.content}</p>}
+              </div>
+            </article>
+          )
+        })}
+        {plans.length === 0 && (
+          <p className="empty">
+            <span className="empty-illustration" aria-hidden="true">📅</span>
+            Henüz plan eklenmemiş.
+            {staff ? ' Yönetim panelindeki “Planlar” sekmesinden ilk planı ekleyebilirsin.' : ' Yeni planlar burada görünecek.'}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Resimli başarılar slaytı: görselli başarıları otomatik döndürür. */
+function AchievementSlider({ items, autoplay }: { items: Publication[]; autoplay?: boolean }) {
+  const withImages = items.filter((x) => Boolean(x.image_url))
+  const [index, setIndex] = useState(0)
+
+  useEffect(() => {
+    if (!autoplay || withImages.length <= 1) return
+    const timer = window.setInterval(() => {
+      setIndex((i) => (i + 1) % withImages.length)
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [autoplay, withImages.length])
+
+  if (withImages.length === 0) return null
+  const safeIndex = index % withImages.length
+  const current = withImages[safeIndex]
+
+  return (
+    <div className="hero-slider" aria-roledescription="slayt gösterisi">
+      <div className="slider-frame" key={current.id}>
+        <img
+          src={current.image_url!}
+          alt={current.title}
+          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+        />
+        <div className="slider-caption">
+          <small>🏆 Başarı · {current.date}</small>
+          <h3>{current.title}</h3>
+          <p>{current.summary}</p>
+        </div>
+      </div>
+      {withImages.length > 1 && (
+        <div className="slider-dots">
+          {withImages.map((x, i) => (
+            <button
+              key={x.id}
+              className={i === safeIndex ? 'on' : ''}
+              onClick={() => setIndex(i)}
+              aria-label={`${i + 1}. slayt`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function PublicHome({ onLogin, onEnter, loggedIn, autoplay }: {
+  onLogin: () => void
+  onEnter?: () => void
+  loggedIn?: boolean
+  autoplay?: boolean
+}) {
   const [announcements, setAnnouncements] = useState<Publication[]>([])
   const [achievements, setAchievements] = useState<Publication[]>([])
+  const [planlar, setPlanlar] = useState<Plan[]>([])
   const [statsReady, setStatsReady] = useState(false)
 
   useEffect(() => {
@@ -996,16 +1589,22 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
     // Sayfa degisip geri gelinince eski sayilar ekranda kalmasin.
     setAnnouncements([])
     setAchievements([])
+    setPlanlar([])
     setStatsReady(false)
     const get = async (path: string) => {
       const response = await fetch(`${API}${path}`)
       return response.ok ? response.json() : []
     }
-    void Promise.all([get('/api/v1/announcements'), get('/api/v1/achievements')])
-      .then(([a, b]) => {
+    void Promise.all([
+      get('/api/v1/announcements'),
+      get('/api/v1/achievements'),
+      get('/api/v1/plans'),
+    ])
+      .then(([a, b, p]) => {
         if (!alive) return
         setAnnouncements(Array.isArray(a) ? a : [])
         setAchievements(Array.isArray(b) ? b : [])
+        setPlanlar(Array.isArray(p) ? p : [])
         setStatsReady(true)
       })
       .catch(() => { if (alive) setStatsReady(true) })
@@ -1018,10 +1617,15 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
         <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
         <div className="public-links">
           <a href="#duyurular">Duyurular</a>
+          <a href="#planlar">Planlar</a>
           <a href="#projeler">Projeler</a>
           <a href="#iletisim">İletişim</a>
         </div>
-        <button className="primary-button small" onClick={onLogin}>Panele giriş</button>
+        {loggedIn ? (
+          <button className="primary-button small" onClick={onEnter}>← Panele dön</button>
+        ) : (
+          <button className="primary-button small" onClick={onLogin}>Panele giriş</button>
+        )}
       </nav>
 
       <section className="hero-section">
@@ -1030,7 +1634,7 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
           <h1>Kulübün<br /><em>üretim alanı.</em></h1>
           <p>Ekipman, stok, zimmet ve kulüp içeriğini sade bir çalışma alanında bir araya getir.</p>
           <div className="hero-actions">
-            <button className="primary-button" onClick={onLogin}>Sisteme giriş yap →</button>
+            <button className="primary-button" onClick={onLogin}>{loggedIn ? 'Panele dön →' : 'Sisteme giriş yap →'}</button>
             <a className="ghost-button" href="#projeler">Projeleri gör</a>
           </div>
           <dl className="hero-stats">
@@ -1057,11 +1661,44 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
 
       <section className="content-preview" id="duyurular">
         <h2>Duyurular <em>& başarılar</em></h2>
+        <AchievementSlider items={achievements} autoplay={autoplay} />
         <div className="public-card-grid">
-          {announcements.map((x) => <article className="public-card" key={x.id}><small>{x.date}</small><h3>{x.title}</h3><p>{x.summary}</p></article>)}
-          {achievements.map((x) => <article className="public-card" key={`a${x.id}`}><small>Başarı · {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p></article>)}
+          {announcements.map((x) => (
+            <article className="public-card" key={x.id}>
+              {x.image_url && (
+                <img className="card-image" src={x.image_url} alt="" loading="lazy"
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
+              )}
+              <small>📣 {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p>
+            </article>
+          ))}
+          {achievements.map((x) => (
+            <article className="public-card achievement" key={`a${x.id}`}>
+              {x.image_url && (
+                <img className="card-image" src={x.image_url} alt="" loading="lazy"
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
+              )}
+              <small>🏆 Başarı · {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p>
+            </article>
+          ))}
           {announcements.length === 0 && achievements.length === 0 && (
             <article className="public-card"><small>YAKINDA</small><h3>İlk duyuru yolda</h3><p>Duyurular yayınlandığında burada görünecek.</p></article>
+          )}
+        </div>
+      </section>
+
+      <section className="content-preview" id="planlar">
+        <h2>Planlar <em>& etkinlikler</em></h2>
+        <div className="public-card-grid">
+          {planlar.slice(0, 6).map((p) => (
+            <article className={`public-card plan-card-mini ${p.status}`} key={p.id}>
+              <small>📅 {p.start_date ? `${p.start_date}${p.end_date ? ` → ${p.end_date}` : ''}` : 'Tarih yakında'}</small>
+              <h3>{p.title}</h3>
+              <p>{p.summary}</p>
+            </article>
+          ))}
+          {planlar.length === 0 && (
+            <article className="public-card"><small>YAKINDA</small><h3>Planlar hazırlanıyor</h3><p>Yeni hedefler ve etkinlikler burada duyurulacak.</p></article>
           )}
         </div>
       </section>
@@ -1072,7 +1709,7 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
           <article>
             <h3>🔒 Üyelere Özel Kod Arşivi</h3>
             <p>Kulüp projeleri ve kod depoları yalnızca oturum açmış kulüp üyelerine ve yetkililere açıktır.</p>
-            <button className="primary-button small" style={{ marginTop: '12px' }} onClick={onLogin}>Giriş yap ve projeleri gör →</button>
+            <button className="primary-button small" style={{ marginTop: '12px' }} onClick={onLogin}>{loggedIn ? 'Panele dön ve projeleri gör →' : 'Giriş yap ve projeleri gör →'}</button>
           </article>
         </div>
       </section>
@@ -1095,9 +1732,13 @@ type SettingsProps = {
   setError: (s: string) => void
   theme: 'light' | 'dark'
   setTheme: (t: 'light' | 'dark') => void
+  motion: 'on' | 'off'
+  setMotion: (v: 'on' | 'off') => void
+  autoplay: 'on' | 'off'
+  setAutoplay: (v: 'on' | 'off') => void
   onUpdated: (me: any) => void
 }
-function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, onUpdated }: SettingsProps) {
+function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, motion, setMotion, autoplay, setAutoplay, onUpdated }: SettingsProps) {
   const [form, setForm] = useState({ full_name: '', email: '', phone: '', team_role: '' })
   const [pw, setPw] = useState('')
   useEffect(() => {
@@ -1151,11 +1792,25 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, onUp
           <button className="primary-button">Şifreyi güncelle</button>
         </form>
         <div className="settings-card">
-          <h2>🎨 Görünüm</h2>
-          <p className="muted">Arayüz temasını seç. Tercihin tarayıcıda saklanır.</p>
+          <h2>🎨 Görünüm & hareket</h2>
+          <p className="muted">Arayüz tercihlerin tarayıcıda saklanır.</p>
           <div className="theme-row">
             <button className={theme === 'light' ? 'selected' : ''} onClick={() => setTheme('light')}>☀️ Açık</button>
             <button className={theme === 'dark' ? 'selected' : ''} onClick={() => setTheme('dark')}>🌙 Koyu</button>
+          </div>
+          <div className="pref-row">
+            <span>Animasyonlar</span>
+            <div className="theme-row compact">
+              <button className={motion === 'on' ? 'selected' : ''} onClick={() => setMotion('on')}>Açık</button>
+              <button className={motion === 'off' ? 'selected' : ''} onClick={() => setMotion('off')}>Kapalı</button>
+            </div>
+          </div>
+          <div className="pref-row">
+            <span>Başarı slaydı otomatik oynat</span>
+            <div className="theme-row compact">
+              <button className={autoplay === 'on' ? 'selected' : ''} onClick={() => setAutoplay('on')}>Açık</button>
+              <button className={autoplay === 'off' ? 'selected' : ''} onClick={() => setAutoplay('off')}>Kapalı</button>
+            </div>
           </div>
         </div>
       </div>
@@ -1178,15 +1833,17 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
     announcements: { list: '/api/v1/announcements/manage', write: '/api/v1/announcements', title: 'Duyurular' },
     achievements: { list: '/api/v1/achievements/manage', write: '/api/v1/achievements', title: 'Başarılar' },
     code: { list: '/api/v1/code-archive/manage', write: '/api/v1/code-archive', title: 'Kod arşivi' },
-    members: { list: '/api/v1/members', write: '/api/v1/members', title: 'Üyeler' },
     users: { list: '/api/v1/auth/users', write: '/api/v1/auth/users', title: 'Kullanıcılar' },
+    plans: { list: '/api/v1/plans', write: '/api/v1/plans', title: 'Planlar' },
   } as const
 
   const defaults = () =>
     tab === 'categories' ? { name: '', description: '' } :
-    (tab === 'announcements' || tab === 'achievements') ? { title: '', summary: '', content: '', date: new Date().toISOString().slice(0, 10), status: 'draft' } :
+    (tab === 'announcements' || tab === 'achievements')
+      ? { title: '', summary: '', content: '', image_url: '', date: new Date().toISOString().slice(0, 10), status: 'draft' } :
+    tab === 'plans'
+      ? { title: '', summary: '', content: '', image_url: '', start_date: '', end_date: '', status: 'planned' } :
     tab === 'code' ? { title: '', description: '', repository_url: 'https://github.com/', language: '', version: '', published: false } :
-    tab === 'members' ? { name: '', role: '', grade: '', category: 'student', team_role: '', project_association: '', active: true } :
     { username: '', email: '', role: 'junior', category: 'student', team_role: '', project_association: '', active: true, password: '' }
 
   useEffect(() => { setForm(defaults()) }, [tab])
@@ -1222,9 +1879,9 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
 
   const fields =
     tab === 'categories' ? ['name', 'description'] :
-    (tab === 'announcements' || tab === 'achievements') ? ['title', 'summary', 'content', 'date', 'status'] :
+    (tab === 'announcements' || tab === 'achievements') ? ['title', 'summary', 'content', 'image_url', 'date', 'status'] :
+    tab === 'plans' ? ['title', 'summary', 'content', 'image_url', 'start_date', 'end_date', 'status'] :
     tab === 'code' ? ['title', 'description', 'repository_url', 'language', 'version', 'published'] :
-    tab === 'members' ? ['name', 'role', 'grade', 'category', 'team_role', 'project_association', 'active'] :
     ['username', 'email', 'role', 'category', 'team_role', 'project_association', 'active']
 
   const tabPath = (t: AdminTab) => t === 'categories' ? '/api/v1/categories' : t === 'approvals' ? '/api/v1/auth/users/pending' : cfg[t].list
@@ -1236,16 +1893,26 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
     setSaving(true)
     setFeedback('')
     try {
+      // Bos birakilan alanlar gonderilmez: backend "bos birak → degistirme"
+      // mantigiyla calisir (bos sifre/gorsel 422 hatasi uretmez).
+      const payload: Record<string, any> = { ...form }
+      if (payload.password === '' || payload.password == null) delete payload.password
+      if (typeof payload.image_url === 'string' && payload.image_url.trim() === '') delete payload.image_url
+      for (const key of ['start_date', 'end_date', 'team_role', 'project_association', 'category']) {
+        if (payload[key] === '') delete payload[key]
+      }
       if (tab === 'users' && !editing) {
         // Panelden kullanici olusturma: rol secilebilir, hesap aninda aktif olur.
+        payload.password = payload.password || 'Degistir123!'
+        payload.category = payload.category || 'student'
         await request('/api/v1/auth/users', {
           method: 'POST',
-          body: JSON.stringify({ ...form, password: form.password || 'Degistir123!' }),
+          body: JSON.stringify(payload),
         })
       } else {
         const base = writePath(tab)
         const path = editing ? `${base}/${editing.id}` : base
-        await request(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(form) })
+        await request(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) })
       }
       setFeedback(editing ? 'Kayıt güncellendi ✅' : 'Kayıt eklendi ✅')
       setEditing(null)
@@ -1261,7 +1928,13 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
 
   async function remove(id: number) {
     if (tab === 'approvals') return
-    if (!window.confirm('Bu kaydı silmek istediğine emin misin?')) return
+    // Silme kritik: iki adimli yazili onay (admin onayi).
+    if (!window.confirm('⚠️ Bu kayıt silinecek. Silme işlemi ADMIN ONAYI gerektirir ve geri alınamaz. Devam edilsin mi?')) return
+    const typed = window.prompt('Onayı için "SİL" yaz:')
+    if (typed !== 'SİL') {
+      setFeedback('Silme iptal edildi.')
+      return
+    }
     setSaving(true)
     setFeedback('')
     try {
@@ -1289,7 +1962,7 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
         </div>
       </div>
       <div className="admin-tabs">
-        {Object.entries({ approvals: '✅ Onaylar', announcements: 'Duyurular', achievements: 'Başarılar', code: 'Kod arşivi', members: 'Üyeler', users: 'Kullanıcılar', categories: 'Kategoriler' })
+        {Object.entries({ approvals: '✅ Onaylar', plans: '📅 Planlar', announcements: '📢 Duyurular', achievements: '🏆 Başarılar', code: 'Kod arşivi', users: '👥 Kullanıcılar', categories: 'Kategoriler' })
           .map(([key, label]) => <button className={tab === key ? 'selected' : ''} key={key} onClick={() => { setTab(key as AdminTab); setEditing(null) }}>{label}</button>)}
       </div>
       {feedback && (
@@ -1332,8 +2005,16 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
       </div>
       <form className="admin-editor" onSubmit={save}>
         <h2>{editing ? 'Kaydı düzenle' : 'Yeni kayıt'}</h2>
+        {tab === 'categories' && (
+          <p className="hint">🗂️ Kategoriler yalnızca <b>envanterdeki ürünleri gruplar</b> (örn. Elektronik, Sarf Malzeme). Üyelik formundaki “Üyelik tipi” ile bir ilişkileri yoktur.</p>
+        )}
+        {(tab === 'announcements' || tab === 'achievements' || tab === 'plans') && (
+          <p className="hint">🖼️ Görsel alanı internetten bağlantı (URL) ister — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılabilir.</p>
+        )}
         {fields.map((f) => {
-          const options = f === 'role' ? (tab === 'users' ? roleLabels : undefined) : selectOptions[f]
+          const options = f === 'role' ? (tab === 'users' ? roleLabels : undefined)
+            : f === 'status' ? (tab === 'plans' ? planStatusLabels : selectOptions.status)
+            : selectOptions[f]
           const label = fieldLabels[f] ?? f
           if (options) {
             return (
@@ -1345,13 +2026,16 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
               </label>
             )
           }
+          const isCheckbox = f === 'active' || f === 'published'
+          const isDate = f === 'date' || f === 'start_date' || f === 'end_date'
           return (
             <label key={f}>{label}
               <input
-                type={f === 'date' ? 'date' : (f === 'active' || f === 'published' ? 'checkbox' : 'text')}
-                checked={f === 'active' || f === 'published' ? Boolean(form[f]) : undefined}
-                value={f === 'active' || f === 'published' ? '' : (form[f] ?? '')}
-                onChange={(e) => setForm({ ...form, [f]: f === 'active' || f === 'published' ? e.currentTarget.checked : e.currentTarget.value })}
+                type={isDate ? 'date' : (isCheckbox ? 'checkbox' : 'text')}
+                checked={isCheckbox ? Boolean(form[f]) : undefined}
+                value={isCheckbox ? '' : (form[f] ?? '')}
+                onChange={(e) => setForm({ ...form, [f]: isCheckbox ? e.currentTarget.checked : e.currentTarget.value })}
+                placeholder={f === 'image_url' ? 'https://…/gorsel.jpg' : undefined}
               />
             </label>
           )

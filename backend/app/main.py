@@ -3,6 +3,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from starlette.responses import JSONResponse
@@ -20,6 +21,7 @@ from app.api.v1.audit_logs import router as audit_logs_router
 from app.api.v1.content import (
     announcements_router, achievements_router, members_router, code_router,
 )
+from app.api.v1.club import plans_router, teams_router
 from app.api.v1.assignments import router as assignments_router, item_router as assignment_item_router
 from app.api.v1.exports import router as exports_router
 
@@ -50,6 +52,8 @@ async def lifespan(app: FastAPI):
             async with engine.connect() as conn:
                 await conn.execute(text("SELECT 1"))
             await bootstrap.ensure_bootstrap_admin()
+            # Tablolar bossa ornek plan/ekip ekler (ilk acilis ici demo icerik).
+            await bootstrap.seed_club_demo()
             break
         except Exception:
             if attempt == max_attempts:
@@ -96,6 +100,56 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ── Türkçe doğrulama mesajları ────────────────────────────────────────────
+# Pydantic'in İngilizce mesajları ("String should have at least 8 characters")
+# kullanıcıya yabancı geliyor; alan adına göre Türkçe'ye çeviriyoruz.
+_FIELD_LABELS: dict[str, str] = {
+    "username": "Kullanıcı adı", "email": "E-posta", "password": "Şifre",
+    "full_name": "Ad Soyad", "phone": "Telefon", "name": "Ad",
+    "title": "Başlık", "summary": "Özet", "content": "İçerik",
+    "date": "Tarih", "serial_number": "Seri numarası", "image_url": "Görsel bağlantısı",
+    "repository_url": "Depo adresi", "description": "Açıklama", "quantity": "Miktar",
+    "min_quantity": "Minimum stok", "reason": "Sebep", "item_id": "Ürün",
+    "team_role": "Kulüpteki görev", "project_association": "Proje / ekip",
+    "start_date": "Başlangıç tarihi", "end_date": "Bitiş tarihi", "due_date": "Son teslim",
+    "progress": "İlerleme", "role": "Rol", "category": "Üyelik tipi",
+}
+
+
+def _turkish_validation_messages(errors: list[dict]) -> list[str]:
+    messages: list[str] = []
+    for err in errors:
+        loc = err.get("loc") or ()
+        field = str(loc[-1]) if loc else ""
+        label = _FIELD_LABELS.get(field, field or "Alan")
+        etype = str(err.get("type", ""))
+        ctx = err.get("ctx") or {}
+        if etype == "missing":
+            messages.append(f"“{label}” alanı zorunludur.")
+        elif etype in ("string_too_short", "too_short"):
+            messages.append(f"“{label}” en az {ctx.get('min_length', '?')} karakter olmalı.")
+        elif etype in ("string_too_long", "too_long"):
+            messages.append(f"“{label}” en fazla {ctx.get('max_length', '?')} karakter olmalı.")
+        elif "email" in etype:
+            messages.append("“E-posta” geçerli bir adres olmalı (örn. ad@ornek.com).")
+        elif "url" in etype:
+            messages.append(f"“{label}” geçerli bir bağlantı olmalı (https:// ile başlamalı).")
+        elif etype in ("value_error", "greater_than_equal", "less_than_equal",
+                       "greater_than", "less_than", "int_parsing", "float_parsing"):
+            messages.append(str(ctx.get("error") or err.get("msg") or f"“{label}” için girilen değer geçersiz."))
+        elif etype.startswith(("string_", "int_", "bool_", "list_", "dict_", "model_", "enum")):
+            messages.append(f"“{label}” için girilen değer geçersiz.")
+        else:
+            messages.append(f"“{label}” için geçersiz değer: {err.get('msg', '')}")
+    return messages
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_handler(request: Request, exc: RequestValidationError):
+    """Doğrulama hatalarını Türkçe, okunabilir mesajlarla döndürür."""
+    return JSONResponse(status_code=422, content={"detail": _turkish_validation_messages(exc.errors())})
 
 
 @app.exception_handler(Exception)
@@ -167,6 +221,8 @@ app.include_router(code_router, prefix="/api/v1")
 app.include_router(assignments_router, prefix="/api/v1")
 app.include_router(assignment_item_router, prefix="/api/v1")
 app.include_router(exports_router, prefix="/api/v1")
+app.include_router(plans_router, prefix="/api/v1")
+app.include_router(teams_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["Health"])

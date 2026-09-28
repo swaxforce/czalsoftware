@@ -377,8 +377,16 @@ async def update_user(
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    # Parçalı güncelleme: formdan boş ("") gelen alanlar validator'de None'a
+    # çevrildi; None olan alanlara dokunulmaz ("boş bırak → değiştirme").
+    data = payload.model_dump(exclude_unset=True, exclude_none=True)
+    password = data.pop("password", None)
+    for key, value in data.items():
         setattr(user, key, value)
+    if password:
+        # NOT: "password" bir kolon değil; eskiden setattr ile sessizce
+        # kayboluyordu (şifre hiç değişmiyordu). Artik hash'lenip yazılıyor.
+        user.password_hash = get_password_hash(password)
     await db.commit()
     await db.refresh(user)
     return user

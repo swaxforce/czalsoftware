@@ -87,8 +87,14 @@ async def test_stock_movements_update_quantity_and_audit_log():
         )
         assert insufficient.status_code == 400
 
-        logs = await client.get(
+        # Denetim kayitlari staff'e ozel: junior goremez (403).
+        denied = await client.get(
             f"/api/v1/audit-logs?item_id={item_id}", headers=reader
+        )
+        assert denied.status_code == 403
+
+        logs = await client.get(
+            f"/api/v1/audit-logs?item_id={item_id}", headers=writer
         )
         assert logs.status_code == 200
         assert any(log["action"] == "stock_movement.created" for log in logs.json())

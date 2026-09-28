@@ -9,6 +9,7 @@ from app.models.item import ItemStatus
 class ItemCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
     serial_number: Optional[str] = Field(None, max_length=100)
+    image_url: Optional[str] = Field(None, max_length=2048)
     category_id: Optional[int] = None
     status: ItemStatus = ItemStatus.AVAILABLE
     holder_id: Optional[int] = None
@@ -20,6 +21,7 @@ class ItemCreate(BaseModel):
 class ItemUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=200)
     serial_number: Optional[str] = Field(None, max_length=100)
+    image_url: Optional[str] = Field(None, max_length=2048)
     category_id: Optional[int] = None
     status: Optional[ItemStatus] = None
     holder_id: Optional[int] = None
@@ -32,6 +34,7 @@ class ItemRead(BaseModel):
     id: int
     name: str
     serial_number: Optional[str]
+    image_url: Optional[str] = None
     category_id: Optional[int]
     status: ItemStatus
     holder_id: Optional[int]

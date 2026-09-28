@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user
+from app.api.deps import get_current_active_user, require_staff
 from app.db.session import get_db
 from app.models.audit_log import AuditLog
 from app.models.user import User
@@ -19,7 +19,8 @@ async def list_audit_logs(
     action: str | None = Query(None, min_length=1),
     limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_active_user),
+    # Denetim kayıtları yetki duyarlıdır: junior göremez (403).
+    _: User = Depends(require_staff),
 ):
     query = select(AuditLog).order_by(AuditLog.timestamp.desc(), AuditLog.id.desc()).limit(limit)
     if item_id is not None:

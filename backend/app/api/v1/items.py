@@ -5,11 +5,11 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_admin_or_yetkili
+from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
 from app.db.session import get_db
 from app.models.audit_log import AuditLog
 from app.models.equipment_assignment import EquipmentAssignment
-from app.models.item import Item
+from app.models.item import Item, ItemStatus
 from app.models.stock_movement import StockMovement
 from app.models.user import User
 from app.schemas.item import ItemCreate, ItemRead, ItemUpdate
@@ -110,7 +110,8 @@ async def update_item(
 async def delete_item(
     item_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin_or_yetkili),
+    # Silme kritik/kurtarılamaz bir işlem olduğu için sadece admin onaylayabilir.
+    current_user: User = Depends(require_admin),
 ):
     item = await db.get(Item, item_id)
     if item is None:
@@ -138,3 +139,27 @@ async def delete_item(
     ))
     await db.delete(item)
     await db.commit()
+
+
+@router.post("/{item_id}/deactivate", response_model=ItemRead)
+async def deactivate_item(
+    item_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin_or_yetkili),
+):
+    """Gecmisi olan urun silinemez (409); bunun yerine 'Kullanım dışı' yapilir.
+
+    409 hata mesajinin onerdigi resmi yol budur; envanterde 'Kullanım dışı'
+    olarak gorunur ve raporlardan dusulur.
+    """
+    item = await db.get(Item, item_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Ürün bulunamadı")
+    item.status = ItemStatus.RETIRED
+    db.add(AuditLog(
+        user_id=current_user.id, action="item.deactivated", entity_type="item",
+        entity_id=item.id, details={"name": item.name},
+    ))
+    await db.commit()
+    await db.refresh(item)
+    return item

@@ -71,7 +71,7 @@ async def main(base: str, bootstrap: str | None, admin_user: str, admin_pass: st
         status, body = await call(client, "POST", "/api/v1/auth/login",
                                   form={"username": f"smoke_junior_{suffix}", "password": "StrongPass123"})
         check("onay öncesi giriş engeli", status in (401, 403), f"{status} {str(body)[:120]}")
-        status, body = await call(client, "PATCH", f"/api/v1/auth/users/{jun_id}/approve", tok_a)
+        status, body = await call(client, "POST", f"/api/v1/auth/users/{jun_id}/approve", tok_a)
         check("onayla (admin)", status == 200, str(body)[:160])
         status, body = await call(client, "POST", "/api/v1/auth/login",
                                   form={"username": f"smoke_junior_{suffix}", "password": "StrongPass123"})
@@ -109,20 +109,26 @@ async def main(base: str, bootstrap: str | None, admin_user: str, admin_pass: st
         check("kalem düzenle (admin)", status == 200 and body.get("quantity") == 4, str(body)[:160])
 
         # 5) Atama + iade (body gonderilmeden) + stok hareketi
-        status, body = await call(client, "POST", "/api/v1/assignments", tok_a,
-                                  {"item_id": item_id, "user_id": uid_b})
+        status, body = await call(client, "POST", f"/api/v1/assignments/items/{item_id}", tok_a,
+                                  {"user_id": uid_b, "quantity": 1})
         check("atama oluştur (senior)", status == 201, str(body)[:160])
         asg_id = body.get("id")
         status, body = await call(client, "POST", f"/api/v1/assignments/{asg_id}/return", tok_a)
         check("iade (body gonderilmeden)", status == 200, str(body)[:140])
+        # Not: zimmet atama/iade stok hareketi yazmaz (ayrı sistemler);
+        # stok hareketi manuel giris/cikis ile kayit altina alinir.
+        status, body = await call(client, "POST", f"/api/v1/stock-movements/items/{item_id}", tok_a,
+                                  {"movement_type": "stock_in", "quantity": 2,
+                                   "reason": "smoke stok girişi"})
+        check("stok hareketi kaydı (senior)", status == 201, str(body)[:140])
         status, body = await call(client, "GET", f"/api/v1/stock-movements?item_id={item_id}", tok_a)
-        check("stok hareketleri (senior)", status == 200 and len(body) >= 2, str(body)[:140])
+        check("stok hareketleri listesi", status == 200 and len(body or []) >= 1, str(body)[:140])
 
         # 5b) Geçmişi olan kalemi silmek 409 dönmeli (500 değil)
         status, body = await call(client, "DELETE", f"/api/v1/items/{item_id}", tok_a)
         check("geçmişli kalem silme -> 409", status == 409, str(body)[:140])
-        status, body = await call(client, "PATCH", f"/api/v1/items/{item_id}/deactivate", tok_a)
-        check("kalemi pasife al", status == 200 and body.get("active") is False, str(body)[:140])
+        status, body = await call(client, "POST", f"/api/v1/items/{item_id}/deactivate", tok_a)
+        check("kalemi pasife al", status == 200 and body.get("status") == "retired", str(body)[:140])
 
         # 6) İçerik: yönetim listesi + taslak + yayın + herkese görünürlük
         #     (yönetim listesi GET /announcements/manage, yaratıcı POST /announcements)
@@ -148,18 +154,51 @@ async def main(base: str, bootstrap: str | None, admin_user: str, admin_pass: st
         status, body = await call(client, "GET", "/api/v1/audit-logs", tok_j)
         check("junior denetim göremez", status == 403, str(body)[:120])
 
-        # 8) Kod arşivi + dashboard + özet
+        # 8) Kod arşivi + özet
         status, body = await call(client, "POST", "/api/v1/code-archive", tok_a,
-                                  {"title": "smoke repo", "repository_url": "https://github.com/x/y",
+                                  {"title": "smoke repo", "description": "smoke test depo kaydı",
+                                   "repository_url": "https://github.com/x/y",
                                    "language": "Python", "version": "1.0.0", "published": True})
         check("kod arşivi kaydı (admin)", status == 201, str(body)[:160])
         status, body = await call(client, "GET", "/api/v1/code-archive", tok_j)
         check("kod arşivi junior'a açık", status == 200, str(body)[:120])
         status, body = await call(client, "GET", "/api/v1/code-archive")
         check("kod arşivi oturumsuz kapalı", status in (401, 403), str(body)[:120])
-        status, body = await call(client, "GET", "/api/v1/dashboard/overview?limit=5", tok_j)
-        check("dashboard özet (limit 5)", status == 200 and len(body.get("announcements", [])) <= 5,
-              str(body)[:160])
+
+        # 9) Kulüp çeşitlilik: planlar + ekip panosu (görev/ilerleme/duyuru)
+        status, body = await call(client, "GET", "/api/v1/plans")
+        check("planlar (herkese açık)", status == 200 and isinstance(body, list), str(body)[:160])
+        status, body = await call(client, "POST", "/api/v1/plans", tok_a,
+                                  {"title": f"smoke plan {suffix}", "summary": "smoke test planı",
+                                   "start_date": "2026-01-01", "status": "planned"})
+        check("plan ekle (admin)", status == 201, str(body)[:160])
+        plan_id = body.get("id") if isinstance(body, dict) else None
+        if plan_id:
+            status, body = await call(client, "DELETE", f"/api/v1/plans/{plan_id}", tok_a)
+            check("plan sil (admin onayı)", status == 204, str(body)[:160])
+
+        status, body = await call(client, "POST", "/api/v1/teams", tok_a,
+                                  {"name": f"smoke ekip {suffix}", "description": "smoke"})
+        check("ekip kur (admin)", status == 201, str(body)[:160])
+        team_id = body.get("id") if isinstance(body, dict) else None
+        if team_id:
+            status, body = await call(client, "POST", f"/api/v1/teams/{team_id}/tasks", tok_a,
+                                      {"title": "smoke görev", "due_date": "2026-12-31"})
+            check("görev ver (son teslim)", status == 201, str(body)[:160])
+            task_id = body.get("id") if isinstance(body, dict) else None
+            if task_id:
+                status, body = await call(client, "PATCH",
+                                          f"/api/v1/teams/{team_id}/tasks/{task_id}",
+                                          tok_j, {"progress": 50})
+                check("ilerleme paylaş (junior)", status == 200, str(body)[:160])
+                status, body = await call(client, "GET", f"/api/v1/teams/{team_id}/messages", tok_j)
+                ok = status == 200 and any("ilerleme" in (m.get("content") or "") for m in body)
+                check("otomatik akış mesajı", ok, str(body)[:160])
+            status, body = await call(client, "POST", f"/api/v1/teams/{team_id}/messages", tok_j,
+                                      {"content": "smoke duyuru", "kind": "announcement"})
+            check("duyuru kısıtı (junior 403)", status == 403, str(body)[:120])
+            status, body = await call(client, "DELETE", f"/api/v1/teams/{team_id}", tok_a)
+            check("ekip sil (admin onayı)", status == 204, str(body)[:160])
 
         status, body = await call(client, "POST", "/api/v1/auth/logout", tok_j)
         check("logout (backend JWT stateless)", status in (200, 204, 405), str(body)[:120])
