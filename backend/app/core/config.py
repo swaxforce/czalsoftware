@@ -72,18 +72,19 @@ class Settings(BaseSettings):
         r"|http://(localhost|127\.0\.0\.1)(:\d+)?"
     )
 
-    # Kalici (bootstrap) admin hesabi: keremberkboy2@gmail.com.
-    # Uygulama her acilista bu hesabin var oldugundan emin olur; varsa
-    # rolunu admin + active=true yapar, yoksa olusturur. Boylece veritabani
-    # sifirlansa bile panele giris yapabileceginiz hesap kalir.
-    # GUVENLIK: Sifrenin varsayilani BOSTUR. Gercek sifreyi asla koda yazmayin;
+    # Kalici (bootstrap) admin hesabi. Varsayilan e-posta BOS tutulur;
+    # gercek deger Render dashboard > Environment > BOOTSTRAP_ADMIN_EMAIL
+    # olarak girilir (ornegin kendi gmail adresin). Boylece kisisel e-posta
+    # GitHub gecmisine sizmaz. Uygulama her acilista bu hesabin var oldugundan
+    # emin olur; varsa rolunu admin + active=true yapar, yoksa olusturur.
+    # GUVENLIK: Sifrenin varsayilani da BOSTUR. Gercek sifreyi asla koda yazmayin;
     # Render dashboard > Environment > BOOTSTRAP_ADMIN_PASSWORD olarak girin.
-    # Sifre bossa hesap olusturulmaz/dogrulanmaz (sessizce atlanir).
-    BOOTSTRAP_ADMIN_USERNAME: str = "Kerem Berk"
-    BOOTSTRAP_ADMIN_EMAIL: str = "keremberkboy2@gmail.com"
+    # E-posta veya sifre bossa hesap olusturulmaz/dogrulanmaz (sessizce atlanir).
+    BOOTSTRAP_ADMIN_USERNAME: str = "Admin"
+    BOOTSTRAP_ADMIN_EMAIL: str = ""
     BOOTSTRAP_ADMIN_PASSWORD: str = ""
-    BOOTSTRAP_ADMIN_FULL_NAME: str = "Kerem Berk Boy"
-    BOOTSTRAP_ADMIN_TEAM_ROLE: str = "Kurucu / Admin"
+    BOOTSTRAP_ADMIN_FULL_NAME: str = "Site Yöneticisi"
+    BOOTSTRAP_ADMIN_TEAM_ROLE: str = "Admin"
 
     # True yaparsan uygulama her acilista admin sifrelerini sifirlar.
     BOOTSTRAP_ADMIN_FORCE_PASSWORD: bool = False

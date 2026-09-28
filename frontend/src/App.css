@@ -201,6 +201,64 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   font-size: 13px;
 }
 
+.success-note {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(120, 180, 90, .14);
+  border: 1px solid rgba(120, 180, 90, .35);
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.hint { margin: 0; font-size: 12px; color: var(--muted); }
+.hint.warning { color: var(--amber); font-weight: 600; }
+
+/* --- sifre alani: goster/gizle + guc olcer --- */
+.password-wrap { position: relative; display: block; }
+.password-wrap input { width: 100%; padding-right: 48px; }
+.password-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+  padding: 6px 8px;
+  border-radius: 8px;
+  opacity: .75;
+}
+.password-toggle:hover { opacity: 1; background: var(--bg-soft); }
+
+.pw-meter { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--bg-soft); }
+.pw-bars { display: flex; gap: 6px; }
+.pw-bars span { height: 6px; flex: 1; border-radius: 999px; background: var(--line-strong); transition: background .2s ease; }
+.pw-meter.level-1 .pw-bars span.on { background: var(--red); }
+.pw-meter.level-2 .pw-bars span.on { background: var(--amber); }
+.pw-meter.level-3 .pw-bars span.on, .pw-meter.level-4 .pw-bars span.on { background: #6fae4e; }
+.pw-label { margin: 0; font-size: 12px; color: var(--muted); }
+.pw-label strong { color: var(--ink); }
+.pw-tips { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted); display: grid; gap: 2px; }
+
+/* --- buton yukleniyor animasyonu --- */
+.spinner {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, .25);
+  border-top-color: currentColor;
+  animation: spin .7s linear infinite;
+  vertical-align: -2px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.primary-button:disabled { opacity: .7; cursor: wait; transform: none; }
+
+/* --- bos liste / arama sonucu --- */
+.empty-illustration { font-size: 34px; display: block; margin-bottom: 6px; }
+
 /* ============================================================
    Giriş / kayıt ekranı
    ============================================================ */

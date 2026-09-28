@@ -29,6 +29,57 @@ def get_password_hash(password: str) -> str:
     return pwd_context.hash(password)
 
 
+PASSWORD_MIN_LENGTH = 8
+
+COMMON_PASSWORDS = frozenset({
+    "password", "12345678", "qwerty123", "admin123", "letmein1",
+    "sifre123", "parola12", "123456789", "11111111", "00000000",
+})
+
+
+def password_strength(password: str) -> dict:
+    """Sifre guclulugunu 0-4 arasi puanla; frontend gostergesiyle ayni mantik.
+
+    Kriterler: uzunluk>=8, uzunluk>=12, buyuk+ kucuk harf, rakam, sembol.
+    Yaygin zayif sifreler her zaman 0-1 bandinda kalir.
+    """
+    pw = password or ""
+    feedback: list[str] = []
+    lowered = pw.lower()
+    if lowered in COMMON_PASSWORDS or lowered in {"keremberk", "ordexa", "ordexastudios"}:
+        return {
+            "score": 0,
+            "label": "Çok zayıf",
+            "feedback": ["Çok yaygın bir şifre, tahmin edilmesi kolay."],
+        }
+
+    score = 0
+    if len(pw) >= PASSWORD_MIN_LENGTH:
+        score += 1
+    else:
+        feedback.append(f"En az {PASSWORD_MIN_LENGTH} karakter olmalı.")
+    if len(pw) >= 12:
+        score += 1
+    has_lower = any(c.islower() for c in pw)
+    has_upper = any(c.isupper() for c in pw)
+    if has_lower and has_upper:
+        score += 1
+    else:
+        feedback.append("Büyük ve küçük harfi birlikte kullanın.")
+    if any(c.isdigit() for c in pw):
+        score += 1
+    else:
+        feedback.append("En az bir rakam ekleyin.")
+    if any(not c.isalnum() for c in pw):
+        score += 1
+    else:
+        feedback.append("En az bir sembol ekleyin (!, ?, *, ...).")
+
+    score = max(0, min(4, score - (0 if len(pw) >= PASSWORD_MIN_LENGTH else 1)))
+    labels = {0: "Çok zayıf", 1: "Zayıf", 2: "Orta", 3: "Güçlü", 4: "Çok güçlü"}
+    return {"score": score, "label": labels[score], "feedback": feedback}
+
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     """Access token oluştur."""
     to_encode = data.copy()

@@ -39,14 +39,15 @@ Backend her açılışta, aşağıdaki env değerlerine göre admin hesabının 
 olduğundan emin olur (yoksa oluşturur, varsa rolünü `admin` + `active=true` yapar):
 
 ```text
-BOOTSTRAP_ADMIN_USERNAME=Kerem Berk
-BOOTSTRAP_ADMIN_EMAIL=keremberkboy2@gmail.com
+BOOTSTRAP_ADMIN_USERNAME=Admin
+BOOTSTRAP_ADMIN_EMAIL=<kendi e-postan, Render dashboard'a girilecek>
 BOOTSTRAP_ADMIN_PASSWORD=<Render dashboard'a girilecek, repoya yazılmaz>
-BOOTSTRAP_ADMIN_FULL_NAME=Kerem Berk Boy
+BOOTSTRAP_ADMIN_FULL_NAME=Site Yöneticisi
 ```
 
-- Şifrenin kodda varsayılanı **yoktur**. `BOOTSTRAP_ADMIN_PASSWORD` boşsa hesap
-  oluşturulmaz/atlanır. Şifreyi **Render dashboard > Environment** üzerinden girin.
+- E-posta ve şifrenin kodda varsayılanı **yoktur** (ikisi de boş). Biri bile boşsa
+  hesap oluşturulmaz/atlanır. İkisini de **Render dashboard > Environment**
+  üzerinden girin — kişisel e-postan GitHub'a düşmez.
 - Şifreyi unuttuysanız `BOOTSTRAP_ADMIN_FORCE_PASSWORD=true` yapıp servisi yeniden
   başlatın; şifre yukarıdaki değere sıfırlanır, sonra bu değişkeni `false` yapın.
 - Güvenlik için panelde **Ayarlar > Şifre değiştir** ile kendi şifrenizi belirleyin.

@@ -1,18 +1,31 @@
 import os
-
-# Testlerde bootstrap admin sifresi: gercek sifreler koda gomulmedigi icin
-# testler kendi gecici sifresini kullanir. Bu satir tum importlardan ONCE
-# olmali cunku app modulleri import aninda ayarlari okuyup onbellege aliyor.
-os.environ.setdefault("BOOTSTRAP_ADMIN_PASSWORD", "TestBootstrap123!")
-
+import secrets
 from pathlib import Path
 
+import pytest
 import pytest_asyncio
 from sqlalchemy import text
 
+from app.core import config as config_module
 from app.core.config import get_settings
 from app.db.session import init_db, engine
 from app.models.user import UserRole
+
+
+@pytest.fixture()
+def bootstrap_test_password(monkeypatch) -> str:
+    """Her test icin tek kullanimlik bootstrap sifresi uret.
+
+    Gercek sifreler repoya gomulmedigi icin testler kendi gecici sifresini
+    kullanir; GitHub gecmisine kisisel veri sizmaz.
+    """
+    password = f"Test-{secrets.token_urlsafe(12)}!"
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_PASSWORD", password)
+    config_module.get_settings.cache_clear()
+    try:
+        yield password
+    finally:
+        config_module.get_settings.cache_clear()
 
 
 async def _promote_first_admin():

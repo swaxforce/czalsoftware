@@ -56,6 +56,9 @@ export default function App() {
   const [showLogin, setShowLogin] = useState(false)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [capsLockOn, setCapsLockOn] = useState(false)
+  const [authBusy, setAuthBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [view, setView] = useState<'overview' | 'inventory' | 'admin' | 'settings'>('overview')
@@ -75,6 +78,9 @@ export default function App() {
   const [regUsername, setRegUsername] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regPassword, setRegPassword] = useState('')
+  const [showRegPassword, setShowRegPassword] = useState(false)
+  const [regCapsLockOn, setRegCapsLockOn] = useState(false)
+  const [pwStrength, setPwStrength] = useState<{ score: number; label: string; feedback: string[] } | null>(null)
   const [regFullName, setRegFullName] = useState('')
   const [regPhone, setRegPhone] = useState('')
   const [regCategory, setRegCategory] = useState<'student' | 'alumni' | 'teacher' | 'other'>('student')
@@ -156,6 +162,11 @@ export default function App() {
     event.preventDefault()
     setError('')
     setNotice('')
+    if (regPassword.length < 8) {
+      setError('Şifren en az 8 karakter olmalı. Daha güçlü bir şifre seç.')
+      return
+    }
+    setAuthBusy(true)
     try {
       const user = await request('/api/v1/auth/register', {
         method: 'POST',
@@ -173,9 +184,12 @@ export default function App() {
       setAuthMode('login')
       setUsername(regUsername)
       setPassword('')
+      setPwStrength(null)
       setNotice(`Başvurun alındı ${user.username}! Admin onayından sonra giriş yapabilirsin.`)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Kayıt oluşturulamadı.')
+      setError(friendlyAuthError(e, 'Kayıt oluşturulamadı.'))
+    } finally {
+      setAuthBusy(false)
     }
   }
 
@@ -183,6 +197,7 @@ export default function App() {
     event.preventDefault()
     setError('')
     setNotice('')
+    setAuthBusy(true)
     try {
       const response = await fetch(`${API}/api/v1/auth/login`, {
         method: 'POST',
@@ -205,10 +220,65 @@ export default function App() {
       if (e instanceof TypeError) {
         setError('Sunucuya ulaşılamadı. Backend yeni uyanıyor olabilir (30-60 sn bekleyip tekrar deneyin).')
       } else {
-        setError(e instanceof Error ? e.message : 'Giriş yapılamadı.')
+        setError(friendlyAuthError(e, 'Giriş yapılamadı.'))
       }
+    } finally {
+      setAuthBusy(false)
     }
   }
+
+/** Backend'den gelen teknik hata metinlerini kullanicinin anlayacagi dile cevirir. */
+function friendlyAuthError(e: unknown, fallback: string) {
+  const raw = e instanceof Error ? e.message : fallback
+  if (/503|hazır değil|migration/i.test(raw)) {
+    return '⏳ Sunucu şu anda hazırlanıyor (veritabanı açılıyor). 1-2 dakika bekleyip tekrar deneyin.'
+  }
+  if (/Failed to fetch|ulaşılamadı|NetworkError/i.test(raw)) {
+    return '📡 Sunucuya ulaşılamadı. İnternetinizi kontrol edip 30-60 sn sonra tekrar deneyin.'
+  }
+  if (/401|hatalı|Geçersiz/i.test(raw)) {
+    return '🔑 Kullanıcı adı veya şifre hatalı. Caps Lock açık olabilir mi?'
+  }
+  if (/403|onay/i.test(raw)) {
+    return '⏸️ Hesabın admin onayı bekliyor. Onaylanınca giriş yapabilirsin.'
+  }
+  if (/zayıf/i.test(raw)) {
+    return `🛡️ ${raw}`
+  }
+  return raw || fallback
+}
+
+/** Sifre gucunu frontend'de anlik hesaplar (backend ile ayni kriterler). */
+function localPasswordStrength(pw: string) {
+  const feedback: string[] = []
+  const common = new Set(['password', '12345678', 'qwerty123', 'admin123', 'letmein1', 'sifre123', 'parola12'])
+  if (common.has(pw.toLowerCase())) {
+    return { score: 0, label: 'Çok zayıf', feedback: ['Çok yaygın bir şifre, tahmin edilmesi kolay.'] }
+  }
+  let score = 0
+  if (pw.length >= 8) score += 1
+  else feedback.push('En az 8 karakter olmalı.')
+  if (pw.length >= 12) score += 1
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score += 1
+  else feedback.push('Büyük ve küçük harfi birlikte kullanın.')
+  if (/\d/.test(pw)) score += 1
+  else feedback.push('En az bir rakam ekleyin.')
+  if (/[^A-Za-z0-9]/.test(pw)) score += 1
+  else feedback.push('En az bir sembol ekleyin (!, ?, *, ...).')
+  if (pw.length < 8) score = Math.max(0, score - 1)
+  score = Math.max(0, Math.min(4, score))
+  const labels = ['Çok zayıf', 'Zayıf', 'Orta', 'Güçlü', 'Çok güçlü']
+  return { score, label: labels[score], feedback }
+}
+
+function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolean) => void) {
+  try {
+    const caps = typeof e.getModifierState === 'function' ? e.getModifierState('CapsLock') : false
+    set(Boolean(caps))
+  } catch {
+    set(false)
+  }
+}
 
   async function createAssignment(event: FormEvent) {
     event.preventDefault()
@@ -289,9 +359,77 @@ export default function App() {
               </>
             )}
             <label>Kullanıcı adı<input value={authMode === 'login' ? username : regUsername} onChange={(e) => authMode === 'login' ? setUsername(e.target.value) : setRegUsername(e.target.value)} required placeholder={authMode === 'login' ? 'kullanıcı adı' : 'benzersiz bir ad seç'} /></label>
-            <label>Şifre{authMode === 'register' ? ' (en az 8 karakter)' : ''}<input type="password" value={authMode === 'login' ? password : regPassword} onChange={(e) => authMode === 'login' ? setPassword(e.target.value) : setRegPassword(e.target.value)} required minLength={authMode === 'register' ? 8 : undefined} /></label>
+            {authMode === 'login' ? (
+              <>
+                <label>Şifre
+                  <span className="password-wrap">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      onKeyUp={(e) => capsLockCheck(e, setCapsLockOn)}
+                      required
+                      placeholder="••••••••"
+                      autoComplete="current-password"
+                    />
+                    <button type="button" className="password-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
+                      {showPassword ? '🙈' : '👁️'}
+                    </button>
+                  </span>
+                </label>
+                {capsLockOn && <p className="hint warning">⚠️ Caps Lock açık görünüyor — şifreni kontrol et.</p>}
+              </>
+            ) : (
+              <>
+                <label>Şifre (en az 8 karakter)
+                  <span className="password-wrap">
+                    <input
+                      type={showRegPassword ? 'text' : 'password'}
+                      value={regPassword}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        setRegPassword(v)
+                        setPwStrength(v ? localPasswordStrength(v) : null)
+                      }}
+                      onKeyUp={(e) => capsLockCheck(e, setRegCapsLockOn)}
+                      required
+                      minLength={8}
+                      placeholder="Güçlü bir şifre seç"
+                      autoComplete="new-password"
+                    />
+                    <button type="button" className="password-toggle" onClick={() => setShowRegPassword((v) => !v)} aria-label={showRegPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
+                      {showRegPassword ? '🙈' : '👁️'}
+                    </button>
+                  </span>
+                </label>
+                {regPassword && pwStrength && (
+                  <div className={`pw-meter level-${pwStrength.score}`} role="status" aria-live="polite">
+                    <div className="pw-bars" aria-hidden="true">
+                      {[0, 1, 2, 3].map((i) => (
+                        <span key={i} className={i < pwStrength.score ? 'on' : ''} />
+                      ))}
+                    </div>
+                    <p className="pw-label">
+                      Şifre gücü: <strong>{pwStrength.label}</strong>
+                      {pwStrength.score >= 3 ? ' 🎉' : ''}
+                    </p>
+                    {pwStrength.feedback.length > 0 && pwStrength.score < 3 && (
+                      <ul className="pw-tips">
+                        {pwStrength.feedback.slice(0, 2).map((tip) => <li key={tip}>{tip}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                )}
+                {regCapsLockOn && <p className="hint warning">⚠️ Caps Lock açık görünüyor — şifreni kontrol et.</p>}
+              </>
+            )}
             {error && <p className="error">{error}</p>}
-            <button className="primary-button">{authMode === 'login' ? 'Panele gir →' : 'Başvuru gönder →'}</button>
+            {notice && <p className="success-note">{notice}</p>}
+            <button className="primary-button" disabled={authBusy}>
+              {authBusy ? (
+                <><span className="spinner" aria-hidden="true" /> Lütfen bekleyin…</>
+              ) : authMode === 'login' ? 'Panele gir →' : 'Başvuru gönder →'}
+            </button>
           </form>
           <p className="muted">
             {authMode === 'login' ? (
@@ -410,7 +548,7 @@ export default function App() {
                     ))}
                   </tbody>
                 </table>
-                {visibleItems.length === 0 && <p className="empty">Kayıt bulunamadı. Arama terimini değiştir ya da yönetim panelinden ürün ekle.</p>}
+                {visibleItems.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🔍</span>{search ? `"${search}" için sonuç bulunamadı. Arama terimini değiştir ya da yönetim panelinden ürün ekle.` : 'Henüz ürün eklenmemiş. Yönetim panelinden ilk ürünü ekle. 🧰'}</p>}
               </div>
             </div>
 
@@ -422,7 +560,7 @@ export default function App() {
                   <button onClick={() => void returnAssignment(a)}>İade al</button>
                 </article>
               ))}
-              {activeAssignments.length === 0 && <p className="empty">Şu anda aktif zimmet yok.</p>}
+              {activeAssignments.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🎒</span>Şu anda aktif zimmet yok — tüm ekipmanlar rafta. 👍</p>}
             </div>
           </>
         )}

@@ -6,9 +6,13 @@ services:
     plan: free
     healthCheckPath: /health
     envVars:
-      # Harici Postgres (Supabase/Neon) kullaniyorsaniz Render dashboard'da
-      # DATABASE_URL'i bu degerle override edin. Deger yoksa Blueprint'teki
-      # klup-envanter-db kullanilir.
+      # Veritabani baglantisi: ONCELIK SIRASI
+      # 1) Render dashboard > Environment'da elle girilen DATABASE_URL (Neon/Supabase)
+      # 2) Asagidaki Blueprint DB'si (klup-envanter-db)
+      # Neon kullanimi: https://console.neon.tech → projen → Connection string
+      # (pooled degil "Direct connection", sonunda ?sslmode=require olmali) →
+      # ornegin: postgresql://kullanici:sifre@ep-xxx.neon.tech/klup_envanter?sslmode=require
+      # Bu degeri dashboard'da DATABASE_URL olarak kaydedin; kod degisikligi gerekmez.
       - key: DATABASE_URL
         fromDatabase:
           name: klup-envanter-db
@@ -17,18 +21,21 @@ services:
         generateValue: true
       - key: CORS_ORIGINS
         value: '["https://klup-frontend.keremberkboy2.workers.dev","http://localhost:5173"]'
-      # Kalici admin hesabi (keremberkboy2@gmail.com).
+      # Kalici admin hesabi.
       # Uygulama acilisinda yoksa olusturulur, varsa admin + active yapilir.
-      # DIKKAT: Sifreyi buraya yazmayin! Render dashboard > Environment >
-      # BOOTSTRAP_ADMIN_PASSWORD olarak girin (sifre bossa hesap atlanir).
+      # DIKKAT: E-posta ve sifreyi buraya yazmayin! Render dashboard >
+      # Environment uzerinden girin (e-posta veya sifre bossa hesap atlanir).
+      # NOT: Blueprint ilk kurulumda bu degiskenleri olusturur ancak Render
+      # mevcut servislere sonradan eklenen env tanimlarini OTOMATIK eklemez.
+      # Bu yuzden dashboard'da elle olusturmaniz normaldir.
       - key: BOOTSTRAP_ADMIN_USERNAME
-        value: 'Kerem Berk'
+        value: 'Admin'
       - key: BOOTSTRAP_ADMIN_EMAIL
-        value: 'keremberkboy2@gmail.com'
+        sync: false
       - key: BOOTSTRAP_ADMIN_PASSWORD
         sync: false
       - key: BOOTSTRAP_ADMIN_FULL_NAME
-        value: 'Kerem Berk Boy'
+        value: 'Site Yöneticisi'
 
 databases:
   - name: klup-envanter-db

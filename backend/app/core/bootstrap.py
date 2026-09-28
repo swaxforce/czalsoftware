@@ -34,6 +34,9 @@ async def _ensure_single_admin(
     email = (email or "").strip().lower()
     password = (password or "").strip()
     if not username or not email or not password:
+        # E-posta veya sifre verilmemisse sessizce atla: kisisel verilerin
+        # koda gomulmesine gerek kalmaz, degerler Render env'den gelir.
+        logger.info("Bootstrap admin atlandi (BOOTSTRAP_ADMIN_EMAIL/PASSWORD bos)")
         return None
 
     lookups = [username]
@@ -111,6 +114,7 @@ async def ensure_bootstrap_admin() -> User | None:
                 "keremberk",
                 "keremberkboy2",
                 "Kerem Berk",
+                "admin",
             ],
         )
 

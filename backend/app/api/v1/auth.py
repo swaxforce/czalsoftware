@@ -1,9 +1,10 @@
 from datetime import timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from app.core.security import (
     verify_password,
@@ -12,6 +13,8 @@ from app.core.security import (
     create_refresh_token,
     decode_token,
     verify_token_type,
+    password_strength,
+    PASSWORD_MIN_LENGTH,
 )
 from app.core.config import get_settings
 from app.db.session import get_db
@@ -32,24 +35,46 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
     Admin onaylayınca (active=true) giriş yapabilir. Token DÖNMEZ.
     - **username**: Benzersiz kullanıcı adı (3-50 karakter)
     - **email**: Geçerli e-posta adresi
-    - **password**: Şifre (en az 8 karakter)
+    - **password**: Şifre (en az 8 karakter, güçlülük önerisi döner)
     """
-    result = await db.execute(
-        select(User).where(func.lower(User.username) == user_data.username.strip().lower())
-    )
+    try:
+        result = await db.execute(
+            select(User).where(func.lower(User.username) == user_data.username.strip().lower())
+        )
+    except OperationalError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Veritabanı şu anda hazır değil (migration sürüyor olabilir). 1-2 dakika bekleyip tekrar deneyin.",
+        )
     if result.scalar_one_or_none():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Bu kullanıcı adı zaten kullanılıyor"
         )
 
-    result = await db.execute(
-        select(User).where(func.lower(User.email) == user_data.email.strip().lower())
-    )
+    try:
+        result = await db.execute(
+            select(User).where(func.lower(User.email) == user_data.email.strip().lower())
+        )
+    except OperationalError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Veritabanı şu anda hazır değil (migration sürüyor olabilir). 1-2 dakika bekleyip tekrar deneyin.",
+        )
     if result.scalar_one_or_none():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Bu e-posta adresi zaten kayıtlı"
+        )
+
+    strength = password_strength(user_data.password)
+    if strength["score"] < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Şifre çok zayıf. En az 8 karakter; büyük-küçük harf, rakam ve "
+                "sembol içeren bir şifre seçin. " + " ".join(strength["feedback"])
+            ).strip(),
         )
 
     password_hash = get_password_hash(user_data.password)
@@ -92,12 +117,22 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSessi
     - **password**: Şifre
     """
     identifier = (form_data.username or "").strip().lower()
-    result = await db.execute(
-        select(User).where(
-            (func.lower(User.username) == identifier) | (func.lower(User.email) == identifier)
+    db_lookup_failed = False
+    try:
+        result = await db.execute(
+            select(User).where(
+                (func.lower(User.username) == identifier) | (func.lower(User.email) == identifier)
+            )
         )
-    )
-    user = result.scalar_one_or_none()
+        user = result.scalar_one_or_none()
+    except OperationalError:
+        db_lookup_failed = True
+        user = None
+    if db_lookup_failed:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Veritabanı şu anda hazır değil (migration sürüyor olabilir). 1-2 dakika bekleyip tekrar deneyin.",
+        )
 
     if not user:
         raise HTTPException(
@@ -186,6 +221,12 @@ async def refresh_token(request: RefreshTokenRequest, db: AsyncSession = Depends
         token_type="bearer",
         expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
     )
+
+
+@router.get("/password-strength")
+async def check_password_strength(password: str = ""):
+    """Kayit formu yazarken canli guc gostergesi icin (sifre loglanmaz)."""
+    return password_strength(password[:100])
 
 
 @router.get("/me", response_model=UserRead)

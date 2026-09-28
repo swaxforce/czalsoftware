@@ -154,9 +154,10 @@ async def test_cors_server_error_rejects_unknown_origin():
 
 @pytest.mark.asyncio
 async def test_bootstrap_admin_skipped_without_password(monkeypatch):
-    """Sifre verilmemisse hesap olusturulmamali (gercek sifre koda gomulmesin)."""
+    """E-posta veya sifre verilmemisse hesap olusturulmamali (kisisel veri koda gomulmesin)."""
     from app.core import config as config_module
 
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_EMAIL", "")
     monkeypatch.setenv("BOOTSTRAP_ADMIN_PASSWORD", "")
     config_module.get_settings.cache_clear()
     try:
@@ -166,50 +167,105 @@ async def test_bootstrap_admin_skipped_without_password(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_bootstrap_admin_is_created_and_can_login():
-    settings = get_settings()
-    created = await ensure_bootstrap_admin()
-    assert created is not None
+async def test_bootstrap_admin_is_created_and_can_login(bootstrap_test_password, monkeypatch):
+    from app.core import config as config_module
+
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_EMAIL", "admintest@example.com")
+    config_module.get_settings.cache_clear()
+    try:
+        created = await ensure_bootstrap_admin()
+        assert created is not None
+        assert created.email == "admintest@example.com"
+        username = created.username
+    finally:
+        config_module.get_settings.cache_clear()
     assert created.role == UserRole.ADMIN
     assert created.active is True
 
     async with _client() as client:
         headers = await _login(
-            client, settings.BOOTSTRAP_ADMIN_USERNAME, settings.BOOTSTRAP_ADMIN_PASSWORD
+            client, username, bootstrap_test_password
         )
         me = await client.get("/api/v1/auth/me", headers=headers)
     assert me.status_code == 200, me.text
     assert me.json()["role"] == "admin"
-    assert me.json()["full_name"] == settings.BOOTSTRAP_ADMIN_FULL_NAME
+    assert me.json()["email"] == "admintest@example.com"
 
     # Ikinci cagri ayni hesabi kullanmali (idempotent)
-    again = await ensure_bootstrap_admin()
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_EMAIL", "admintest@example.com")
+    config_module.get_settings.cache_clear()
+    try:
+        again = await ensure_bootstrap_admin()
+    finally:
+        config_module.get_settings.cache_clear()
     assert again is not None and again.id == created.id
 
 
 @pytest.mark.asyncio
-async def test_bootstrap_admin_login_is_case_insensitive():
-    """Kullanici adi 'Kerem Berk' olsa da 'kerem berk' yazinca giris yapilabilmeli."""
-    await ensure_bootstrap_admin()
-    settings = get_settings()
+async def test_bootstrap_admin_login_is_case_insensitive(bootstrap_test_password, monkeypatch):
+    """Kullanici adiyla kucuk harfle de giris yapilabilmeli."""
+    from app.core import config as config_module
+
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_EMAIL", "admintest2@example.com")
+    config_module.get_settings.cache_clear()
+    try:
+        created = await ensure_bootstrap_admin()
+        username = created.username if created else "Admin"
+    finally:
+        config_module.get_settings.cache_clear()
     async with _client() as client:
         headers = await _login(
             client,
-            settings.BOOTSTRAP_ADMIN_USERNAME.lower(),
-            settings.BOOTSTRAP_ADMIN_PASSWORD,
+            username.lower(),
+            bootstrap_test_password,
         )
         me = await client.get("/api/v1/auth/me", headers=headers)
     assert me.json()["role"] == "admin"
 
 
 @pytest.mark.asyncio
-async def test_staff_can_create_user_with_explicit_role():
-    await ensure_bootstrap_admin()
-    settings = get_settings()
+async def test_password_strength_endpoint_rejects_common_passwords():
+    async with _client() as client:
+        weak = await client.get("/api/v1/auth/password-strength", params={"password": "password"})
+        assert weak.status_code == 200
+        assert weak.json()["score"] == 0
+
+        strong = await client.get(
+            "/api/v1/auth/password-strength", params={"password": "Gizli-Kulup-2026!"}
+        )
+        assert strong.json()["score"] >= 3
+
+
+@pytest.mark.asyncio
+async def test_register_rejects_weak_password():
+    async with _client() as client:
+        response = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "username": "zayifsifreli",
+                "email": "zayifsifreli@example.com",
+                "password": "password",
+            },
+        )
+    assert response.status_code == 400
+    assert "zayıf" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_staff_can_create_user_with_explicit_role(bootstrap_test_password, monkeypatch):
+    from app.core import config as config_module
+
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_EMAIL", "admintest3@example.com")
+    config_module.get_settings.cache_clear()
+    try:
+        created_admin = await ensure_bootstrap_admin()
+        admin_username = created_admin.username if created_admin else "Admin"
+    finally:
+        config_module.get_settings.cache_clear()
 
     async with _client() as client:
         admin_headers = await _login(
-            client, settings.BOOTSTRAP_ADMIN_USERNAME, settings.BOOTSTRAP_ADMIN_PASSWORD
+            client, admin_username, bootstrap_test_password
         )
         created = await client.post(
             "/api/v1/auth/users",
