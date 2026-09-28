@@ -99,11 +99,12 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
     try:
         await db.commit()
         await db.refresh(user)
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
+        reason = str(getattr(exc, "orig", exc)).splitlines()[0][:200]
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Kullanıcı oluşturulurken hata oluştu"
+            detail=f"Kay\u0131t veritaban\u0131na yaz\u0131lamad\u0131: {reason}",
         )
 
     return UserRead.model_validate(user)
@@ -356,11 +357,12 @@ async def create_user_by_staff(
     try:
         await db.commit()
         await db.refresh(user)
-    except IntegrityError:
+    except IntegrityError as exc:
         await db.rollback()
+        reason = str(getattr(exc, "orig", exc)).splitlines()[0][:200]
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Kullanıcı oluşturulurken hata oluştu",
+            detail=f"Kay\u0131t veritaban\u0131na yaz\u0131lamad\u0131: {reason}",
         )
     return user
 

@@ -333,7 +333,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <button className="back-link" onClick={() => setShowLogin(false)}>← Ana sayfa</button>
           </div>
           <div className="login-copy">
-            <p className="eyebrow">KULÜP İŞLETİM SİSTEMİ</p>
+            <p className="eyebrow">CZAL SOFTWARE · KULÜP İŞLETİM SİSTEMİ</p>
             <h1>Envanterin<br /><em>tek görünümü.</em></h1>
             <p>Ekipman, stok, zimmet ve kulüp içeriğini tek panelden yönet.</p>
           </div>
@@ -456,6 +456,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     <main className="app-shell">
       <nav className="sidebar">
         <span className="brand-badge small"><span className="brand-mark">OX</span></span>
+        <p className="nav-label">CZAL SOFTWARE</p>
         <div className="nav-group">
           <p className="nav-label">Çalışma alanı</p>
           <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => setView('overview')}>◈ Genel görünüm</button>
@@ -487,7 +488,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       <section className="content">
         <header className="topbar">
           <div>
-            <p className="eyebrow">ORDEXA STUDIOS · KULÜP İŞLETİM SİSTEMİ</p>
+            <p className="eyebrow">CZAL SOFTWARE · ORDEXA STUDIOS</p>
             <h2>{view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : 'Genel görünüm'}</h2>
           </div>
           <div className="topbar-actions">
@@ -610,7 +611,7 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
 
       <section className="hero-section">
         <div className="hero-copy">
-          <span className="pill">● Kulüp işletim sistemi</span>
+          <span className="pill">● CZAL Software için geliştirildi</span>
           <h1>Kulübün<br /><em>üretim alanı.</em></h1>
           <p>Ekipman, stok, zimmet ve kulüp içeriğini sade bir çalışma alanında bir araya getir.</p>
           <div className="hero-actions">
@@ -666,7 +667,7 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
         <h2>Ordexa Studios <em>ile iletişime geç</em></h2>
         <p>Kulüp üyeliği, ekipman talepleri ve iş birliği için bize yazın. En kısa sürede dönüş yapıyoruz.</p>
         <a className="primary-button contact-button" href="mailto:ordexastudios@gmail.com">ordexastudios@gmail.com</a>
-        <p className="muted" style={{ marginTop: 18 }}>Ordexa Studios © 2026 — Kulüp envanter ve ekip yönetim platformu</p>
+        <p className="muted" style={{ marginTop: 18 }}>CZAL Software için Ordexa Studios tarafından geliştirildi · © 2026</p>
       </footer>
     </main>
   )

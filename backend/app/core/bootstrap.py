@@ -19,6 +19,10 @@ from app.models.user import MemberCategory, User, UserRole
 
 logger = logging.getLogger("klup.bootstrap")
 
+# Bootstrap admin isleminin son durumu. `/ready` endpoint'i bunu rapor eder;
+# boylece "env var eksik mi, DB mi patladi?" sorusu tek bakista cevaplanir.
+LAST_STATUS: str = "bekliyor"
+
 
 async def _ensure_single_admin(
     session: AsyncSession,
@@ -36,7 +40,13 @@ async def _ensure_single_admin(
     if not username or not email or not password:
         # E-posta veya sifre verilmemisse sessizce atla: kisisel verilerin
         # koda gomulmesine gerek kalmaz, degerler Render env'den gelir.
-        logger.info("Bootstrap admin atlandi (BOOTSTRAP_ADMIN_EMAIL/PASSWORD bos)")
+        global LAST_STATUS
+        LAST_STATUS = "atlandi: BOOTSTRAP_ADMIN_EMAIL / BOOTSTRAP_ADMIN_PASSWORD tanimli degil"
+        logger.warning(
+            "Bootstrap admin atlandi: BOOTSTRAP_ADMIN_EMAIL veya "
+            "BOOTSTRAP_ADMIN_PASSWORD env degiskeni bos. Admin hesabi "
+            "OLUSTURULMADI."
+        )
         return None
 
     lookups = [username]
@@ -63,6 +73,7 @@ async def _ensure_single_admin(
         session.add(user)
         await session.commit()
         await session.refresh(user)
+        LAST_STATUS = f"olusturuldu: {username}"
         logger.info("Bootstrap admin olusturuldu: %s (%s)", username, email)
         return user
 
@@ -83,8 +94,10 @@ async def _ensure_single_admin(
     if changed:
         await session.commit()
         await session.refresh(user)
+        LAST_STATUS = f"guncellendi: {user.username}"
         logger.info("Bootstrap admin guncellendi: %s (%s)", user.username, user.email)
     else:
+        LAST_STATUS = f"hazir: {user.username}"
         logger.info("Bootstrap admin hazir: %s (%s)", user.username, user.email)
 
     return user
@@ -98,25 +111,31 @@ async def ensure_bootstrap_admin() -> User | None:
     """
     settings = get_settings()
 
-    async with AsyncSessionLocal() as session:
-        return await _ensure_single_admin(
-            session=session,
-            username=settings.BOOTSTRAP_ADMIN_USERNAME,
-            email=settings.BOOTSTRAP_ADMIN_EMAIL,
-            password=settings.BOOTSTRAP_ADMIN_PASSWORD,
-            full_name=settings.BOOTSTRAP_ADMIN_FULL_NAME,
-            team_role=settings.BOOTSTRAP_ADMIN_TEAM_ROLE,
-            force_password=settings.BOOTSTRAP_ADMIN_FORCE_PASSWORD,
-            legacy_usernames=[
-                "berkboy",
-                "Berk Boy",
-                "Kerem Berk Boy",
-                "keremberk",
-                "keremberkboy2",
-                "Kerem Berk",
-                "admin",
-            ],
-        )
+    try:
+        async with AsyncSessionLocal() as session:
+            return await _ensure_single_admin(
+                session=session,
+                username=settings.BOOTSTRAP_ADMIN_USERNAME,
+                email=settings.BOOTSTRAP_ADMIN_EMAIL,
+                password=settings.BOOTSTRAP_ADMIN_PASSWORD,
+                full_name=settings.BOOTSTRAP_ADMIN_FULL_NAME,
+                team_role=settings.BOOTSTRAP_ADMIN_TEAM_ROLE,
+                force_password=settings.BOOTSTRAP_ADMIN_FORCE_PASSWORD,
+                legacy_usernames=[
+                    "berkboy",
+                    "Berk Boy",
+                    "Kerem Berk Boy",
+                    "keremberk",
+                    "keremberkboy2",
+                    "Kerem Berk",
+                    "admin",
+                ],
+            )
+    except Exception as exc:  # pragma: no cover - teshis amacli
+        global LAST_STATUS
+        LAST_STATUS = f"hata: {type(exc).__name__}: {exc}"[:300]
+        logger.error("Bootstrap admin olusturulamadi: %s", exc)
+        raise
 
 
 if __name__ == "__main__":  # pragma: no cover - elle calistirma kolayligi

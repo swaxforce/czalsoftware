@@ -13,9 +13,10 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    assert len(revisions) == 10
-    assert revisions[0].revision == "c3d4e5f6a7b8"
-    assert "junior" in revisions[0].doc and "senior" in revisions[0].doc
+    assert len(revisions) == 11
+    assert revisions[0].revision == "d7e8f9a0b1c2"
+    role_revision = next(r for r in revisions if r.revision == "c3d4e5f6a7b8")
+    assert "junior" in role_revision.doc and "senior" in role_revision.doc
 
 
 def test_migration_sql_generates():

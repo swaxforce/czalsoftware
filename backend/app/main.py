@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from starlette.responses import JSONResponse
 
-from app.core.bootstrap import ensure_bootstrap_admin
+from app.core import bootstrap
 from app.core.config import get_settings
 from app.db.session import engine
 from app.api.v1.auth import router as auth_router
@@ -49,7 +49,7 @@ async def lifespan(app: FastAPI):
         try:
             async with engine.connect() as conn:
                 await conn.execute(text("SELECT 1"))
-            await ensure_bootstrap_admin()
+            await bootstrap.ensure_bootstrap_admin()
             break
         except Exception:
             if attempt == max_attempts:
@@ -177,7 +177,14 @@ async def health_check():
 
 @app.get("/ready", tags=["Health"])
 async def readiness_check():
-    """DB ve tablo hazirligini raporlar; migration bitmeden 503 doner."""
+    """DB ve tablo hazirligini raporlar; migration bitmeden 503 doner.
+
+    `bootstrap_admin` alani admin hesabinin durumunu soyler:
+    - "olusturuldu: ..."  -> admin bu acilista olusturuldu
+    - "hazir: ..."        -> admin zaten vardi
+    - "atlandi: ..."      -> BOOTSTRAP_ADMIN_EMAIL/PASSWORD env'i eksik
+    - "hata: ..."         -> DB hatasi (loglara bakin)
+    """
     try:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
@@ -185,9 +192,17 @@ async def readiness_check():
     except Exception as exc:
         return JSONResponse(
             status_code=503,
-            content={"status": "not_ready", "detail": f"Veritabani henuz hazir degil: {exc!s}"[:500]},
+            content={
+                "status": "not_ready",
+                "detail": f"Veritabani henuz hazir degil: {exc!s}"[:500],
+                "bootstrap_admin": bootstrap.LAST_STATUS,
+            },
         )
-    return {"status": "ready", "service": "klup-envanter-api"}
+    return {
+        "status": "ready",
+        "service": "klup-envanter-api",
+        "bootstrap_admin": bootstrap.LAST_STATUS,
+    }
 
 
 @app.get("/api/health", tags=["Health"], include_in_schema=False)

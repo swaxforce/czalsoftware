@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import List
 from sqlalchemy import Boolean, String, DateTime, Enum, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from app.db.base import Base
+from app.db.base import Base, utcnow
 
 
 class UserRole(str, enum.Enum):
@@ -49,7 +49,9 @@ class User(Base):
         server_default=UserRole.JUNIOR.value,
         nullable=False,
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), default=utcnow, nullable=False
+    )
 
     # Relationships
     items: Mapped[List["Item"]] = relationship("Item", back_populates="holder")

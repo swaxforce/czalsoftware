@@ -53,6 +53,26 @@ BOOTSTRAP_ADMIN_FULL_NAME=Site Yöneticisi
 - Güvenlik için panelde **Ayarlar > Şifre değiştir** ile kendi şifrenizi belirleyin.
 - Sitedeki iletişim e-postası: `ordexastudios@gmail.com` (sadece vitrinde görünür, giriş hesabı değildir).
 
+### Teşhis: `/ready` endpoint'i
+
+Deploy bittikten sonra tarayıcıdan şu adresi açın:
+
+```text
+https://<RENDER-ADRESI>/ready
+```
+
+- `{"status":"ready", ...}` → veritabanı ve tablolar hazır.
+- `{"status":"not_ready", "detail":"..."}` → veritabanı bağlantısı sorunlu.
+- `bootstrap_admin` alanı admin hesabının durumunu söyler:
+  - `olusturuldu: <kullanici>` → admin bu açılışta oluşturuldu.
+  - `hazir: <kullanici>` → admin zaten vardı.
+  - `atlandi: ...` → `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD`
+    env değişkenlerinden biri boş; Render dashboard'dan girin.
+  - `hata: ...` → veritabanı hatası; Render loglarına bakın.
+
+Giriş yaparken `401 Unauthorized` alıyorsanız bu alanı **mutlaka** kontrol edin;
+admin hesabı oluşmamışsa giriş yapılamaz.
+
 ### Roller
 
 | Rol | Yetki |

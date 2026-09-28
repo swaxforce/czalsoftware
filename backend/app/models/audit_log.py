@@ -4,7 +4,7 @@ from typing import Optional
 from sqlalchemy import DateTime, ForeignKey, JSON, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base
+from app.db.base import Base, utcnow
 
 
 class AuditLog(Base):
@@ -18,7 +18,7 @@ class AuditLog(Base):
     reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     details: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     timestamp: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+        DateTime(timezone=True), server_default=func.now(), default=utcnow, nullable=False, index=True
     )
 
     user: Mapped["User"] = relationship("User", back_populates="audit_logs")
