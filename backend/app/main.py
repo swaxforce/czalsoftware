@@ -114,9 +114,41 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
         headers["Access-Control-Allow-Credentials"] = "true"
         headers["Vary"] = "Origin"
 
+    try:
+        from sqlalchemy.exc import OperationalError, ProgrammingError
+    except Exception:
+        OperationalError = ProgrammingError = ()  # type: ignore[assignment]
+
+    exc_text = f"{type(exc).__name__}: {exc}"
+    status_code = 500
+    if OperationalError and isinstance(exc, OperationalError):
+        status_code = 503
+        if "SSL" in exc_text or "certificate" in exc_text.lower():
+            detail = (
+                "Veritabanı SSL bağlantısı kurulamadı (self-signed certificate). "
+                "DATABASE_URL sonuna ?sslmode=require ekleyin."
+            )
+        elif "connect" in exc_text.lower() or "timeout" in exc_text.lower() or "refused" in exc_text.lower():
+            detail = (
+                "Veritabanına bağlanılamadı (bağlantı zaman aşımı/reddedildi). "
+                "DATABASE_URL değerini ve veritabanının çalıştığını kontrol edin."
+            )
+        else:
+            detail = (
+                "Veritabanı şu anda hazır değil (migration sürüyor olabilir). "
+                "1-2 dakika bekleyip tekrar deneyin."
+            )
+    elif ProgrammingError and isinstance(exc, ProgrammingError) and "does not exist" in exc_text:
+        detail = (
+            "Veritabanı tabloları bulunamadı (migration çalışmamış). "
+            "Backend loglarında 'alembic upgrade head' çıktısını kontrol edin."
+        )
+    else:
+        detail = "İç sunucu hatası oluştu. Lütfen biraz sonra tekrar deneyin."
+
     return JSONResponse(
-        status_code=500,
-        content={"detail": "İç sunucu hatası oluştu. Lütfen biraz sonra tekrar deneyin."},
+        status_code=status_code,
+        content={"detail": detail, "error": exc_text[:300]},
         headers=headers,
     )
 

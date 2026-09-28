@@ -126,6 +126,38 @@ async def test_cors_preserves_headers_on_server_error():
 
 
 @pytest.mark.asyncio
+async def test_unhandled_handler_maps_operational_error_to_503():
+    """DB baglanti hatasi 503 + anlasilir mesaj donmeli (Render teshisi icin)."""
+    from sqlalchemy.exc import OperationalError
+    from starlette.requests import Request
+    from app.main import unhandled_exception_handler
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/_test-crash",
+            "headers": [
+                (b"origin", CLOUDFLARE_ORIGIN.encode()),
+                (b"host", b"test"),
+            ],
+        },
+        receive=receive,
+    )
+    exc = OperationalError(
+        "SELECT 1", {}, Exception("connection to server failed: timeout expired")
+    )
+    response = await unhandled_exception_handler(request, exc)
+
+    assert response.status_code == 503
+    assert response.headers.get("access-control-allow-origin") == CLOUDFLARE_ORIGIN
+    assert "Veritaban" in response.body.decode("utf-8")
+
+
+@pytest.mark.asyncio
 async def test_cors_server_error_rejects_unknown_origin():
     """Bilinmeyen origin icin 500 yanitinda CORS header'i bulunmamali."""
     from starlette.requests import Request
