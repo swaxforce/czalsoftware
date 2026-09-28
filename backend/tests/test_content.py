@@ -65,4 +65,5 @@ async def test_public_content_and_privileged_code_management():
         )
         assert response.status_code == 201
         assert "source" not in response.json()
-        assert (await client.get("/api/v1/code-archive")).json() == []
+        assert (await client.get("/api/v1/code-archive")).status_code == 401
+        assert (await client.get("/api/v1/code-archive", headers=headers)).json() == []

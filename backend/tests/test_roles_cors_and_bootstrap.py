@@ -91,6 +91,94 @@ async def test_cors_rejects_unknown_origin():
 
 
 @pytest.mark.asyncio
+async def test_cors_preserves_headers_on_server_error():
+    """Unhandled 500 yanitlarinda da CORS header'lari korunmali.
+
+    Render'da beklenmeyen bir hata olustugunda tarayici yaniltici bir 'CORS
+    hatasi' degil gercek 500 detayini okuyabilmeli (bkz.
+    app.main.unhandled_exception_handler).
+    """
+    from starlette.requests import Request
+    from app.main import unhandled_exception_handler
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/_test-crash",
+            "headers": [
+                (b"origin", CLOUDFLARE_ORIGIN.encode()),
+                (b"host", b"test"),
+            ],
+        },
+        receive=receive,
+    )
+    response = await unhandled_exception_handler(request, RuntimeError("beklenen test hatasi"))
+
+    assert response.status_code == 500
+    assert response.headers.get("access-control-allow-origin") == CLOUDFLARE_ORIGIN
+    assert response.headers.get("access-control-allow-credentials") == "true"
+    assert response.headers.get("vary") == "Origin"
+    assert "sunucu hatas" in response.body.decode("utf-8")
+
+
+@pytest.mark.asyncio
+async def test_cors_server_error_rejects_unknown_origin():
+    """Bilinmeyen origin icin 500 yanitinda CORS header'i bulunmamali."""
+    from starlette.requests import Request
+    from app.main import unhandled_exception_handler
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/_test-crash",
+            "headers": [
+                (b"origin", b"https://kotu-site.example.com"),
+                (b"host", b"test"),
+            ],
+        },
+        receive=receive,
+    )
+    response = await unhandled_exception_handler(request, RuntimeError("beklenen test hatasi"))
+
+    assert response.status_code == 500
+    assert "access-control-allow-origin" not in response.headers
+
+
+@pytest.mark.asyncio
+async def test_dual_bootstrap_admins_are_created_and_can_login():
+    settings = get_settings()
+    created = await ensure_bootstrap_admin()
+    assert created is not None
+
+    async with _client() as client:
+        # Admin 1
+        headers1 = await _login(
+            client, settings.BOOTSTRAP_ADMIN_USERNAME, settings.BOOTSTRAP_ADMIN_PASSWORD
+        )
+        me1 = await client.get("/api/v1/auth/me", headers=headers1)
+        assert me1.status_code == 200
+        assert me1.json()["email"] == settings.BOOTSTRAP_ADMIN_EMAIL
+        assert me1.json()["role"] == "admin"
+
+        # Admin 2
+        headers2 = await _login(
+            client, settings.BOOTSTRAP_ADMIN2_USERNAME, settings.BOOTSTRAP_ADMIN2_PASSWORD
+        )
+        me2 = await client.get("/api/v1/auth/me", headers=headers2)
+        assert me2.status_code == 200
+        assert me2.json()["email"] == settings.BOOTSTRAP_ADMIN2_EMAIL
+        assert me2.json()["role"] == "admin"
+
+
+@pytest.mark.asyncio
 async def test_bootstrap_admin_is_created_and_can_login():
     settings = get_settings()
     created = await ensure_bootstrap_admin()

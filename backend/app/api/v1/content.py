@@ -175,7 +175,10 @@ code_router = APIRouter(prefix="/code-archive", tags=["Code Archive"])
 
 
 @code_router.get("", response_model=list[CodeEntryRead])
-async def list_published_code(db: AsyncSession = Depends(get_db)):
+async def list_published_code(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_active_user),
+):
     result = await db.execute(
         select(CodeEntry).where(CodeEntry.published.is_(True)).order_by(CodeEntry.id.desc())
     )

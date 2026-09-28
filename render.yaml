@@ -6,6 +6,9 @@ services:
     plan: free
     healthCheckPath: /health
     envVars:
+      # Harici Postgres (Supabase/Neon) kullaniyorsaniz Render dashboard'da
+      # DATABASE_URL'i bu degerle override edin. Deger yoksa Blueprint'teki
+      # klup-envanter-db kullanilir.
       - key: DATABASE_URL
         fromDatabase:
           name: klup-envanter-db
@@ -14,13 +17,23 @@ services:
         generateValue: true
       - key: CORS_ORIGINS
         value: '["https://klup-frontend.keremberkboy2.workers.dev","http://localhost:5173"]'
-      # Kalici admin hesabi (sifre env var girilmezse koddaki varsayilan kullanilir;
-      # Render dashboard > Environment uzerinden BOOTSTRAP_ADMIN_PASSWORD tanimlayabilirsiniz)
+      # Kalici admin hesaplari (uygulama acilisinda yoksa olusturulur,
+      # varsa admin + active yapilir; sifreler env girilmezse kod varsayilani)
       - key: BOOTSTRAP_ADMIN_USERNAME
         value: 'Berk Boy'
       - key: BOOTSTRAP_ADMIN_EMAIL
-        value: 'keremberk@ordexastudios.com'
+        value: 'ordexastudios@gmail.com'
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
       - key: BOOTSTRAP_ADMIN_FULL_NAME
+        value: 'Kerem Berk Boy'
+      - key: BOOTSTRAP_ADMIN2_USERNAME
+        value: 'Kerem Berk'
+      - key: BOOTSTRAP_ADMIN2_EMAIL
+        value: 'keremberkboy2@gmail.com'
+      - key: BOOTSTRAP_ADMIN2_PASSWORD
+        sync: false
+      - key: BOOTSTRAP_ADMIN2_FULL_NAME
         value: 'Kerem Berk Boy'
 
 databases:

@@ -7,13 +7,12 @@ type Item = { id: number; name: string; serial_number: string | null; status: It
 type Category = { id: number; name: string; description: string | null }
 type Assignment = { id: number; item_id: number; user_id: number; quantity: number; returned_quantity: number; returned_at: string | null }
 type Publication = { id: number; title: string; summary: string; content: string | null; date: string; status?: 'draft' | 'published' | 'archived' }
-type CodeEntry = { id: number; title: string; description: string; repository_url: string; language: string; version: string | null; published: boolean }
 
 type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'code' | 'members' | 'users' | 'categories'
 
 type Role = 'admin' | 'senior' | 'junior'
 
-const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
+const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 const statusLabels: Record<ItemStatus, string> = {
   available: 'Kullanıma hazır',
   in_use: 'Zimmetli',
@@ -449,15 +448,14 @@ export default function App() {
 function PublicHome({ onLogin }: { onLogin: () => void }) {
   const [announcements, setAnnouncements] = useState<Publication[]>([])
   const [achievements, setAchievements] = useState<Publication[]>([])
-  const [code, setCode] = useState<CodeEntry[]>([])
 
   useEffect(() => {
     const get = async (path: string) => {
       const response = await fetch(`${API}${path}`)
       return response.ok ? response.json() : []
     }
-    void Promise.all([get('/api/v1/announcements'), get('/api/v1/achievements'), get('/api/v1/code-archive')])
-      .then(([a, b, c]) => { setAnnouncements(a); setAchievements(b); setCode(c) })
+    void Promise.all([get('/api/v1/announcements'), get('/api/v1/achievements')])
+      .then(([a, b]) => { setAnnouncements(a); setAchievements(b) })
   }, [])
 
   return (
@@ -484,7 +482,7 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
           <dl className="hero-stats">
             <div><dt>{announcements.length}</dt><dd>duyuru</dd></div>
             <div><dt>{achievements.length}</dt><dd>başarı</dd></div>
-            <div><dt>{code.length}</dt><dd>proje deposu</dd></div>
+            <div><dt>🔒</dt><dd>özel kod arşivi</dd></div>
           </dl>
         </div>
         <div className="hero-art">
@@ -500,7 +498,7 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
         <article className="feature-card"><span className="feature-icon">◈</span><h3>Envanter & stok</h3><p>Ürün, konum ve minimum stok takibini tek ekrandan yönet.</p></article>
         <article className="feature-card"><span className="feature-icon">⇄</span><h3>Zimmet akışı</h3><p>Kime ne verildi, ne zaman iade edildi; hepsi kayıt altında.</p></article>
         <article className="feature-card"><span className="feature-icon">✓</span><h3>Onaylı üyelik</h3><p>Başvurular admin onayıyla aktifleşir, roller tek yerden atanır.</p></article>
-        <article className="feature-card"><span className="feature-icon">⌘</span><h3>Kulüp vitrini</h3><p>Duyurular, başarılar ve kod arşivi herkese açık.</p></article>
+        <article className="feature-card"><span className="feature-icon">⌘</span><h3>Kulüp vitrini</h3><p>Duyurular, başarılar ve üyelere özel kod arşivi.</p></article>
       </section>
 
       <section className="content-preview" id="duyurular">
@@ -517,8 +515,11 @@ function PublicHome({ onLogin }: { onLogin: () => void }) {
       <section className="content-preview" id="projeler">
         <div className="public-announcements">
           <h2>Kod arşivi</h2>
-          {code.map((x) => <article key={x.id}><h3>{x.title}</h3><p>{x.description}</p><a href={x.repository_url} target="_blank" rel="noreferrer">Depoyu görüntüle →</a></article>)}
-          {code.length === 0 && <p className="muted">Henüz yayınlanmış proje yok.</p>}
+          <article>
+            <h3>🔒 Üyelere Özel Kod Arşivi</h3>
+            <p>Kulüp projeleri ve kod depoları yalnızca oturum açmış kulüp üyelerine ve yetkililere açıktır.</p>
+            <button className="primary-button small" style={{ marginTop: '12px' }} onClick={onLogin}>Giriş yap ve projeleri gör →</button>
+          </article>
         </div>
       </section>
 

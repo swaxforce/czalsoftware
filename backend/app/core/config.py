@@ -72,19 +72,25 @@ class Settings(BaseSettings):
         r"|http://(localhost|127\.0\.0\.1)(:\d+)?"
     )
 
-    # Kalici (bootstrap) admin hesabi.
-    # Uygulama her acilista bu hesabin var oldugundan emin olur; varsa
-    # rolunu admin + active=true yapar, yoksa olusturur. Boylece Neon
-    # sifirlansa bile panele giris yapabilecegin bir hesap kalir.
-    # Sifreyi degistirmek istersen Render'da BOOTSTRAP_ADMIN_PASSWORD
-    # env var'ini guncelle (veya panelden Ayarlar > Sifre degistir).
+    # Kalici (bootstrap) admin hesaplari.
+    # Uygulama her acilista bu hesaplarin var oldugundan emin olur; varsa
+    # rollerini admin + active=true yapar, yoksa olusturur. Boylece Neon
+    # sifirlansa bile panele giris yapabileceginiz hesaplar kalir.
+    # Varsayilan olarak hem ordexastudios@gmail.com hem keremberkboy2@gmail.com tanimlidir.
     BOOTSTRAP_ADMIN_USERNAME: str = "Berk Boy"
-    BOOTSTRAP_ADMIN_EMAIL: str = "keremberk@ordexastudios.com"
+    BOOTSTRAP_ADMIN_EMAIL: str = "ordexastudios@gmail.com"
     BOOTSTRAP_ADMIN_PASSWORD: str = "berkboy.08"
     BOOTSTRAP_ADMIN_FULL_NAME: str = "Kerem Berk Boy"
     BOOTSTRAP_ADMIN_TEAM_ROLE: str = "Kurucu / Admin"
-    # True yaparsan uygulama her acilista admin sifresini
-    # BOOTSTRAP_ADMIN_PASSWORD degeri ile sifirlar (sifreyi unuttuysan kullan).
+
+    # Ikinci bootstrap admin hesabi
+    BOOTSTRAP_ADMIN2_USERNAME: str = "Kerem Berk"
+    BOOTSTRAP_ADMIN2_EMAIL: str = "keremberkboy2@gmail.com"
+    BOOTSTRAP_ADMIN2_PASSWORD: str = "berkboy.08"
+    BOOTSTRAP_ADMIN2_FULL_NAME: str = "Kerem Berk Boy"
+    BOOTSTRAP_ADMIN2_TEAM_ROLE: str = "Kurucu / Admin"
+
+    # True yaparsan uygulama her acilista admin sifrelerini sifirlar.
     BOOTSTRAP_ADMIN_FORCE_PASSWORD: bool = False
 
     model_config = SettingsConfigDict(

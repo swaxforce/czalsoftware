@@ -1,11 +1,15 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from starlette.responses import JSONResponse
 
 from app.core.bootstrap import ensure_bootstrap_admin
 from app.core.config import get_settings
+from app.db.session import engine
 from app.api.v1.auth import router as auth_router
 from app.api.v1.categories import router as categories_router
 from app.api.v1.items import router as items_router
@@ -35,11 +39,33 @@ async def lifespan(app: FastAPI):
 
     Acilista ayrica kalici admin hesabinin var oldugundan emin oluyoruz
     (bkz. app.core.bootstrap.ensure_bootstrap_admin).
+
+    Supabase/Neon gibi harici Postgres kullaniliyorsa ilk baglanti Render'da
+    bazen gec aciliyor; migration henuz bitmeden gelen saglik kontrolu / DB
+    isteklerinin 500 vermemesi icin ilk kez kisa bir yeniden deneme yapiyoruz.
     """
-    try:
-        await ensure_bootstrap_admin()
-    except Exception:  # pragma: no cover - DB uygun degilse uygulama yine de acilmali
-        logger.warning("Bootstrap admin olusturulamadi", exc_info=True)
+    max_attempts = 5
+    for attempt in range(1, max_attempts + 1):
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+            await ensure_bootstrap_admin()
+            break
+        except Exception:
+            if attempt == max_attempts:
+                logger.warning(
+                    "Bootstrap/DB hazirlik basarisiz (deneme %s/%s); uygulama yine de aciliyor",
+                    attempt,
+                    max_attempts,
+                    exc_info=True,
+                )
+            else:
+                logger.warning(
+                    "DB henuz hazir degil (deneme %s/%s); 2 sn sonra tekrar denenecek",
+                    attempt,
+                    max_attempts,
+                )
+                await asyncio.sleep(2)
     yield
 
 
@@ -54,6 +80,14 @@ app = FastAPI(
 # allow_origin_regex sayesinde Render uzerindeki CORS_ORIGINS env var'i eksik
 # kalsa bile Cloudflare Workers/Pages gibi yaygin platformlardan gelen
 # istekler (klup-frontend.<hesap>.workers.dev gibi) kabul edilir.
+cors_middleware = CORSMiddleware(
+    app=None,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_origin_regex=settings.CORS_ORIGIN_REGEX or None,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -62,6 +96,29 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """Starlette'in unhandled 500'lerde CORS header'larini dusurmesini engeller.
+    
+    Boylece Render uzerinde olusan beklenmedik bir sunucu hatasi tarayicida
+    yaniltici bir 'CORS hatasi' yerine gercek 500 yaniti ve hata mesaji
+    olarak gorunur.
+    """
+    logger.error("Unhandled server exception: %s", exc, exc_info=True)
+    headers: dict[str, str] = {}
+    origin = request.headers.get("origin")
+    if origin and cors_middleware.is_allowed_origin(origin=origin):
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+        headers["Vary"] = "Origin"
+
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "İç sunucu hatası oluştu. Lütfen biraz sonra tekrar deneyin."},
+        headers=headers,
+    )
 
 # Router'ları ekle
 app.include_router(auth_router, prefix="/api/v1")
@@ -82,8 +139,23 @@ app.include_router(exports_router, prefix="/api/v1")
 
 @app.get("/health", tags=["Health"])
 async def health_check():
-    """Sağlık kontrolü endpoint'i."""
+    """Sağlık kontrolü endpoint'i (DB'ye dokunmaz; Render saglik kontrolu icin)."""
     return {"status": "ok", "service": "klup-envanter-api"}
+
+
+@app.get("/ready", tags=["Health"])
+async def readiness_check():
+    """DB ve tablo hazirligini raporlar; migration bitmeden 503 doner."""
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+            await conn.execute(text("SELECT id FROM users LIMIT 1"))
+    except Exception as exc:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not_ready", "detail": f"Veritabani henuz hazir degil: {exc!s}"[:500]},
+        )
+    return {"status": "ready", "service": "klup-envanter-api"}
 
 
 @app.get("/api/health", tags=["Health"], include_in_schema=False)
