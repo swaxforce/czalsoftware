@@ -106,3 +106,78 @@ VITE_API_URL=https://YOUR-RENDER-API.onrender.com
 - CORS'u yalnızca gerçek frontend domain'i ile sınırlandırın.
 - Admin hesabını ilk kurulumdan sonra oluşturun.
 - Veritabanı yedeği ve özel domain/HTTPS ayarlarını kontrol edin.
+
+---
+
+## Lokal uçtan uca doğrulama (Docker ile, 3 komut)
+
+Docker Desktop **çalışırken**:
+
+```powershell
+cd c:\Users\kerem\OneDrive\Desktop\klup_proje
+docker compose up -d --build db backend         # Postgres + API -> http://localhost:8000
+cd backend; python scripts/smoke.py --base http://127.0.0.1:8000 --bootstrap change-this-bootstrap-password
+```
+
+- Beklenen çıktı: `=== SONUÇ: 32/32 başarılı ===`
+- Kapatmak için: `docker compose down` (veritabanını da silmek için `docker compose down -v`)
+- docker-compose'te migration `alembic upgrade head` Dockerfile CMD'sinde çalışır; bu yüzden `db` healthy olmadan API açılmaz.
+- Docker Desktop kapalıysa (`failed to connect to the docker API ... dockerDesktopLinuxEngine`) önce Docker Desktop'ı başlat.
+
+Canlıya karşı aynı test:
+
+```powershell
+cd backend; python scripts/smoke.py --base https://<render-adresi>.onrender.com --bootstrap <BOOTSTRAP_ADMIN_PASSWORD>
+```
+
+---
+
+## Ücretsiz domain / adres seçenekleri
+
+### 1) Para harcamadan (önerilen)
+
+| Katman | Servis | Adres örneği | Nasıl |
+| --- | --- | --- | --- |
+| Frontend | Cloudflare Pages | `klup.pages.dev` | Pages > Create project > repo > Root dir `frontend`, build `npm run build`, output `dist` |
+| Frontend (alt.) | Vercel | `klup.vercel.app` | Import repo, aynı build ayarları |
+| Backend | Render | `klup-envanter-api.onrender.com` | Zaten `render.yaml` ile kurulu |
+| "Gerçek domain" görünümlü, ücretsiz | eu.org | `klup.eu.org` | eu.org > Request > ücretsiz alt alan adı; onay 1–7 gün sürebilir |
+| Geliştirici alt alan adı | is-a.dev | `klup.is-a.dev` | GitHub'da kayıt PR'ı; sonra Cloudflare'de CNAME ile yönlendir |
+
+Backend + frontend ücretsiz adreslerle çalışır: backend `CORS_ORIGIN_REGEX` sayesinde
+`*.pages.dev`, `*.workers.dev`, `*.vercel.app`, `*.netlify.app` ve `*.onrender.com`
+adreslerini env var gerektirmeden kabul eder. Yine de `CORS_ORIGINS`'e yazmak en temizidir.
+
+### 2) Kendi domain'in (yıllık ücretli) ve Cloudflare'e bağlama
+
+1. **Al:** Namecheap / Porkbun / İsimteslim'den `.com`, `.net`, `.xyz`. Öğrenciysen
+   **GitHub Student Developer Pack** ile Namecheap'tan 1 yıl ücretsiz `.me` alabilirsin.
+2. **Cloudflare'e taşı:** Cloudflare dashboard > **Add a site** > domain'i gir > **Free plan** >
+   Cloudflare sana 2 nameserver verir → registrar'da nameserver'ları bunlarla değiştir
+   (yayılması 1–24 saat).
+3. **DNS kayıtları:**
+   - Frontend: Pages projesi > **Custom domains > Add** → Cloudflare otomatik `CNAME` ekler,
+     SSL sertifikasını kendisi üretir (Full/Strict modda).
+   - Backend (kendi adresin olsun istersen): `CNAME` `api` → `klup-envanter-api.onrender.com`,
+     proxy durumu **Proxied** (turuncu bulut). Render kendi `.onrender.com` adresiyle de çalışır.
+4. **İki env var'ı güncelle (en sık atlanan adım):**
+   - Cloudflare Pages / Vercel → `VITE_API_URL=https://api.senindomainin.com`
+     (değiştirdikten sonra **yeniden deploy** şart; değer build sırasında gömülür)
+   - Render → `CORS_ORIGINS=["https://senindomainin.com","https://www.senindomainin.com","http://localhost:5173"]`
+     sonra **Manual Deploy → Deploy latest commit** (env değişimi çalışan süreci güncellemez)
+
+### 3) Neden "ücretsiz .com" yok
+
+`.com/.net/.org` gibi uzantılar ICANN akredite registrar üzerinden ücretlidir; "ücretsiz .com"
+vaatleri ya 1 yıllık promosyon ya da gizli alt alan adıdır. `.dev` ve `.app` ücretlidir ve
+HTTPS'i zorunlu kılar (bizde zaten HTTPS var). Kalıcı ücretsiz olan şey **alt alan adlarıdır**
+(`.pages.dev`, `.vercel.app`, `.workers.dev`, `eu.org`, `is-a.dev`).
+
+### 4) Domain sonrası 3 adımda doğrulama
+
+```text
+https://<backend-adresi>/ready        -> {"status":"ready", "bootstrap_admin":"hazir: Admin"}
+tarayıcı F12 > Network > login isteği -> 200 (CORS hatası yoksa kurulum doğru)
+python scripts/smoke.py --base https://<backend-adresi> --bootstrap <sifre>
+```
+
