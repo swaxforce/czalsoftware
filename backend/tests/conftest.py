@@ -45,9 +45,22 @@ async def reset_test_database():
     if db_url.startswith("sqlite+aiosqlite:///"):
         db_path = db_url.replace("sqlite+aiosqlite:///", "", 1)
         if db_path and db_path != ":memory:":
+            # Once engine baglantilarini kapat (Windows dosya kilidi icin sart),
+            # sonra dosyayi silmeyi dene; kilitliyse sessizce gec.
+            try:
+                await engine.dispose()
+            except Exception:
+                pass
             path = Path(db_path).resolve()
             if path.exists():
-                path.unlink()
+                try:
+                    path.unlink()
+                except PermissionError:
+                    pass
 
     await init_db()
     yield
+    try:
+        await engine.dispose()
+    except Exception:
+        pass
