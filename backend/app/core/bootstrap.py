@@ -88,48 +88,31 @@ async def _ensure_single_admin(
 
 
 async def ensure_bootstrap_admin() -> User | None:
-    """Tanimli bootstrap admin hesaplarini idempotent sekilde olustur/dogrula.
-    
-    Ilk admin hesabi geriye donuk uyumluluk icin dondurulur.
+    """Tanimli bootstrap admin hesabini idempotent sekilde olustur/dogrula.
+
+    Sifre verilmemisse (BOOTSTRAP_ADMIN_PASSWORD bossa) hicbir sey yapilmaz;
+    boylece gercek sifrelerin koda gomulmesine gerek kalmaz.
     """
     settings = get_settings()
 
-    admin_targets = [
-        {
-            "username": settings.BOOTSTRAP_ADMIN_USERNAME,
-            "email": settings.BOOTSTRAP_ADMIN_EMAIL,
-            "password": settings.BOOTSTRAP_ADMIN_PASSWORD,
-            "full_name": settings.BOOTSTRAP_ADMIN_FULL_NAME,
-            "team_role": settings.BOOTSTRAP_ADMIN_TEAM_ROLE,
-            "legacy_usernames": ["berkboy", "Kerem Berk Boy", "keremberk"],
-        },
-        {
-            "username": getattr(settings, "BOOTSTRAP_ADMIN2_USERNAME", "Kerem Berk"),
-            "email": getattr(settings, "BOOTSTRAP_ADMIN2_EMAIL", "keremberkboy2@gmail.com"),
-            "password": getattr(settings, "BOOTSTRAP_ADMIN2_PASSWORD", settings.BOOTSTRAP_ADMIN_PASSWORD),
-            "full_name": getattr(settings, "BOOTSTRAP_ADMIN2_FULL_NAME", "Kerem Berk Boy"),
-            "team_role": getattr(settings, "BOOTSTRAP_ADMIN2_TEAM_ROLE", "Kurucu / Admin"),
-            "legacy_usernames": ["keremberkboy2"],
-        },
-    ]
-
-    first_user = None
     async with AsyncSessionLocal() as session:
-        for target in admin_targets:
-            created_or_found = await _ensure_single_admin(
-                session=session,
-                username=target["username"],
-                email=target["email"],
-                password=target["password"],
-                full_name=target["full_name"],
-                team_role=target["team_role"],
-                force_password=settings.BOOTSTRAP_ADMIN_FORCE_PASSWORD,
-                legacy_usernames=target.get("legacy_usernames"),
-            )
-            if first_user is None and created_or_found is not None:
-                first_user = created_or_found
-
-    return first_user
+        return await _ensure_single_admin(
+            session=session,
+            username=settings.BOOTSTRAP_ADMIN_USERNAME,
+            email=settings.BOOTSTRAP_ADMIN_EMAIL,
+            password=settings.BOOTSTRAP_ADMIN_PASSWORD,
+            full_name=settings.BOOTSTRAP_ADMIN_FULL_NAME,
+            team_role=settings.BOOTSTRAP_ADMIN_TEAM_ROLE,
+            force_password=settings.BOOTSTRAP_ADMIN_FORCE_PASSWORD,
+            legacy_usernames=[
+                "berkboy",
+                "Berk Boy",
+                "Kerem Berk Boy",
+                "keremberk",
+                "keremberkboy2",
+                "Kerem Berk",
+            ],
+        )
 
 
 if __name__ == "__main__":  # pragma: no cover - elle calistirma kolayligi

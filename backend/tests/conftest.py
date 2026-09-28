@@ -1,3 +1,10 @@
+import os
+
+# Testlerde bootstrap admin sifresi: gercek sifreler koda gomulmedigi icin
+# testler kendi gecici sifresini kullanir. Bu satir tum importlardan ONCE
+# olmali cunku app modulleri import aninda ayarlari okuyup onbellege aliyor.
+os.environ.setdefault("BOOTSTRAP_ADMIN_PASSWORD", "TestBootstrap123!")
+
 from pathlib import Path
 
 import pytest_asyncio

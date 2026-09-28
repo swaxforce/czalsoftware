@@ -19,6 +19,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://klup:klup_dev_password@db:5432/klup_envanter
       SECRET_KEY: change-this-secret-before-production
+      # Yerel test sifresi (sadece docker-compose icin; gercek ortamda kullanmayin)
+      BOOTSTRAP_ADMIN_PASSWORD: change-this-bootstrap-password
       CORS_ORIGINS: '["http://localhost:5173","http://localhost:8080"]'
     depends_on:
       db:

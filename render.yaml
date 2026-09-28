@@ -17,23 +17,17 @@ services:
         generateValue: true
       - key: CORS_ORIGINS
         value: '["https://klup-frontend.keremberkboy2.workers.dev","http://localhost:5173"]'
-      # Kalici admin hesaplari (uygulama acilisinda yoksa olusturulur,
-      # varsa admin + active yapilir; sifreler env girilmezse kod varsayilani)
+      # Kalici admin hesabi (keremberkboy2@gmail.com).
+      # Uygulama acilisinda yoksa olusturulur, varsa admin + active yapilir.
+      # DIKKAT: Sifreyi buraya yazmayin! Render dashboard > Environment >
+      # BOOTSTRAP_ADMIN_PASSWORD olarak girin (sifre bossa hesap atlanir).
       - key: BOOTSTRAP_ADMIN_USERNAME
-        value: 'Berk Boy'
+        value: 'Kerem Berk'
       - key: BOOTSTRAP_ADMIN_EMAIL
-        value: 'ordexastudios@gmail.com'
+        value: 'keremberkboy2@gmail.com'
       - key: BOOTSTRAP_ADMIN_PASSWORD
         sync: false
       - key: BOOTSTRAP_ADMIN_FULL_NAME
-        value: 'Kerem Berk Boy'
-      - key: BOOTSTRAP_ADMIN2_USERNAME
-        value: 'Kerem Berk'
-      - key: BOOTSTRAP_ADMIN2_EMAIL
-        value: 'keremberkboy2@gmail.com'
-      - key: BOOTSTRAP_ADMIN2_PASSWORD
-        sync: false
-      - key: BOOTSTRAP_ADMIN2_FULL_NAME
         value: 'Kerem Berk Boy'
 
 databases:

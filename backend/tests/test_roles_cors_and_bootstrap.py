@@ -153,29 +153,16 @@ async def test_cors_server_error_rejects_unknown_origin():
 
 
 @pytest.mark.asyncio
-async def test_dual_bootstrap_admins_are_created_and_can_login():
-    settings = get_settings()
-    created = await ensure_bootstrap_admin()
-    assert created is not None
+async def test_bootstrap_admin_skipped_without_password(monkeypatch):
+    """Sifre verilmemisse hesap olusturulmamali (gercek sifre koda gomulmesin)."""
+    from app.core import config as config_module
 
-    async with _client() as client:
-        # Admin 1
-        headers1 = await _login(
-            client, settings.BOOTSTRAP_ADMIN_USERNAME, settings.BOOTSTRAP_ADMIN_PASSWORD
-        )
-        me1 = await client.get("/api/v1/auth/me", headers=headers1)
-        assert me1.status_code == 200
-        assert me1.json()["email"] == settings.BOOTSTRAP_ADMIN_EMAIL
-        assert me1.json()["role"] == "admin"
-
-        # Admin 2
-        headers2 = await _login(
-            client, settings.BOOTSTRAP_ADMIN2_USERNAME, settings.BOOTSTRAP_ADMIN2_PASSWORD
-        )
-        me2 = await client.get("/api/v1/auth/me", headers=headers2)
-        assert me2.status_code == 200
-        assert me2.json()["email"] == settings.BOOTSTRAP_ADMIN2_EMAIL
-        assert me2.json()["role"] == "admin"
+    monkeypatch.setenv("BOOTSTRAP_ADMIN_PASSWORD", "")
+    config_module.get_settings.cache_clear()
+    try:
+        assert await ensure_bootstrap_admin() is None
+    finally:
+        config_module.get_settings.cache_clear()
 
 
 @pytest.mark.asyncio
@@ -202,7 +189,7 @@ async def test_bootstrap_admin_is_created_and_can_login():
 
 @pytest.mark.asyncio
 async def test_bootstrap_admin_login_is_case_insensitive():
-    """Kullanici adi 'Berk Boy' olsa da 'berk boy' yazinca giris yapilabilmeli."""
+    """Kullanici adi 'Kerem Berk' olsa da 'kerem berk' yazinca giris yapilabilmeli."""
     await ensure_bootstrap_admin()
     settings = get_settings()
     async with _client() as client:

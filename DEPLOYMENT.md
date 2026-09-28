@@ -35,19 +35,22 @@ CORS_ORIGINS=https://klup-frontend.keremberkboy2.workers.dev,http://localhost:51
 
 ### Kalıcı admin hesabı (bootstrap)
 
-Backend her açılışta, aşağıdaki env değerlerine göre bir admin hesabının var
+Backend her açılışta, aşağıdaki env değerlerine göre admin hesabının var
 olduğundan emin olur (yoksa oluşturur, varsa rolünü `admin` + `active=true` yapar):
 
 ```text
-BOOTSTRAP_ADMIN_USERNAME=Berk Boy
-BOOTSTRAP_ADMIN_EMAIL=keremberk@ordexastudios.com
-BOOTSTRAP_ADMIN_PASSWORD=berkboy.08
+BOOTSTRAP_ADMIN_USERNAME=Kerem Berk
+BOOTSTRAP_ADMIN_EMAIL=keremberkboy2@gmail.com
+BOOTSTRAP_ADMIN_PASSWORD=<Render dashboard'a girilecek, repoya yazılmaz>
 BOOTSTRAP_ADMIN_FULL_NAME=Kerem Berk Boy
 ```
 
+- Şifrenin kodda varsayılanı **yoktur**. `BOOTSTRAP_ADMIN_PASSWORD` boşsa hesap
+  oluşturulmaz/atlanır. Şifreyi **Render dashboard > Environment** üzerinden girin.
 - Şifreyi unuttuysanız `BOOTSTRAP_ADMIN_FORCE_PASSWORD=true` yapıp servisi yeniden
   başlatın; şifre yukarıdaki değere sıfırlanır, sonra bu değişkeni `false` yapın.
 - Güvenlik için panelde **Ayarlar > Şifre değiştir** ile kendi şifrenizi belirleyin.
+- Sitedeki iletişim e-postası: `ordexastudios@gmail.com` (sadece vitrinde görünür, giriş hesabı değildir).
 
 ### Roller
 
