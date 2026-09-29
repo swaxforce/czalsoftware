@@ -24,6 +24,14 @@
   --cyan: #3fc3cc;
   --radius: 18px;
   --radius-sm: 11px;
+
+  /* Panel yüzeyleri: kartlarda kullanılan --card ile aynı. Birçok bileşen
+     var(--panel) / var(--surface) kullanıyor; tanımlı olmayınca beyaza
+     (özellikle karanlık temada) düşüyordu. Tek kaynaktan yönetiyoruz. */
+  --panel: var(--card);
+  --surface: var(--card);
+  --surface-soft: var(--bg-soft);
+  --overlay: rgba(16, 24, 18, .5);
   --shadow-sm: 0 1px 2px rgba(16, 32, 24, .05), 0 10px 24px -18px rgba(16, 32, 24, .5);
   --shadow-md: 0 24px 50px -30px rgba(16, 32, 24, .55);
   --ring: 0 0 0 3px rgba(216, 237, 62, .5);
@@ -43,6 +51,11 @@
   --nav: #0d1411;
   --nav-ink: #e3ece2;
   --nav-muted: #8b9c92;
+  /* Karanlık temada yüzeyler kart rengini yansıtır (beyaz "balon" olmaz). */
+  --panel: #1a241d;
+  --surface: #1a241d;
+  --surface-soft: #16201a;
+  --overlay: rgba(4, 8, 6, .62);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 26px -20px rgba(0, 0, 0, .8);
   --shadow-md: 0 26px 60px -34px rgba(0, 0, 0, .9);
 }
@@ -1633,6 +1646,136 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   .chat-list { max-height: 320px; }
   .pref-row { flex-direction: column; align-items: flex-start; }
 }
+
+/* ══ Kulüp Alanları (sekmeli) ═════════════════════════════════════ */
+.space-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 14px; }
+.space-tabs button {
+  display: inline-flex; align-items: center; gap: 7px;
+  white-space: nowrap; padding: 10px 16px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--card); color: var(--ink-soft);
+  font-size: .88rem; font-weight: 600; cursor: pointer;
+  transition: transform .15s ease, background .15s ease;
+}
+.space-tabs button:hover { transform: translateY(-1px); }
+.space-tabs button.selected { background: var(--lime); border-color: transparent; color: var(--lime-ink); }
+.space-tabs button em {
+  font-style: normal; font-size: .7rem; font-weight: 700;
+  padding: 2px 7px; border-radius: 999px; background: var(--bg-soft);
+}
+.space-tabs button.selected em { background: rgba(0, 0, 0, .16); }
+.space-grid, .project-grid {
+  display: grid; gap: 14px; padding: 6px 0 4px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.space-card, .project-card {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface-soft);
+}
+.space-card img, .project-card img { width: 100%; height: 120px; object-fit: cover; border-radius: 12px; }
+.space-card-body { flex: 1; display: grid; gap: 6px; }
+.space-card-body strong { font-size: .96rem; }
+.space-card-body small { font-size: .78rem; color: var(--muted); }
+.specs-list { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 3px; }
+.specs-list li { font-size: .75rem; color: var(--ink-soft); }
+.specs-list b { color: var(--muted); font-size: .66rem; letter-spacing: .08em; margin-right: 5px; }
+.project-card h3 { margin: 6px 0 2px; font-size: 1rem; }
+.project-card p { margin: 0 0 6px; font-size: .85rem; color: var(--ink-soft); }
+.project-card details summary { cursor: pointer; font-size: .78rem; color: var(--muted); }
+.project-card a { color: var(--cyan); font-size: .84rem; text-decoration: none; font-weight: 600; }
+.cat-tag { color: var(--muted); font-size: .7rem; }
+
+/* ══ Bildirim merkezi ══════════════════════════════════════════════ */
+.notice-center { position: relative; }
+.notice-bell {
+  position: relative; width: 40px; height: 40px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 999px; cursor: pointer; font-size: 17px; line-height: 1;
+}
+.notice-bell.is-open { border-color: var(--lime); }
+.notice-count {
+  position: absolute; top: -4px; right: -4px; min-width: 19px; height: 19px;
+  padding: 0 5px; border-radius: 999px; background: var(--cyan);
+  color: #08222a; font-size: 10px; line-height: 19px; font-weight: 800; text-align: center;
+}
+.notice-count.warn { background: var(--red); color: #fff; }
+.notice-backdrop { position: fixed; inset: 0; z-index: 64; }
+.notice-panel {
+  position: absolute; right: 0; top: 50px; z-index: 65;
+  width: 340px; max-width: calc(100vw - 24px); max-height: 62vh; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 16px;
+  background: var(--card); color: var(--ink); box-shadow: var(--shadow-md);
+  animation: fadeInUp .2s ease both;
+}
+.notice-panel header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.notice-panel header small { color: var(--muted); font-size: .75rem; }
+.notice-panel header button { margin-left: auto; border: none; background: none; color: inherit; font-size: 19px; cursor: pointer; }
+.notice-perm { margin: 10px 12px; padding: 10px; border-radius: 12px; background: var(--surface-soft); font-size: .8rem; }
+.notice-list { display: grid; gap: 6px; padding: 10px; }
+.notice-row {
+  display: flex; gap: 9px; align-items: flex-start; width: 100%; text-align: left;
+  padding: 9px 11px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface-soft); color: inherit; cursor: pointer;
+}
+.notice-row:hover { border-color: var(--line-strong); }
+.notice-row.warn { border-left: 3px solid var(--amber); }
+.notice-row.danger { border-left: 3px solid var(--red); }
+.notice-row.info { border-left: 3px solid var(--cyan); }
+.notice-row strong { display: block; font-size: .85rem; }
+.notice-row small { display: block; font-size: .74rem; color: var(--muted); }
+
+/* ══ Üst bar: son güncelleme, çevrimdışı şerit, PWA istemi ═══════ */
+.last-updated { display: inline-flex; align-items: center; gap: 8px; font-size: .76rem; color: var(--muted); }
+.last-updated button {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 999px; padding: 7px 12px; font-size: .76rem; cursor: pointer;
+}
+.last-updated button:hover { border-color: var(--line-strong); }
+.offline-banner {
+  position: sticky; top: 0; z-index: 90;
+  padding: 9px 16px; text-align: center; font-size: .82rem; font-weight: 600;
+  background: var(--amber); color: #1c1300;
+}
+.pwa-hint {
+  position: fixed; left: 18px; bottom: calc(18px + var(--safe-b, 0px)); z-index: 59;
+  display: flex; align-items: center; gap: 10px;
+  max-width: min(430px, calc(100vw - 110px));
+  padding: 10px 12px; border-radius: 14px; font-size: .8rem;
+  background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-md);
+}
+.pwa-hint > button:last-child { border: none; background: none; color: var(--muted); font-size: 17px; cursor: pointer; }
+
+.resume-grid { display: grid; gap: 16px; }
+@media (min-width: 980px) { .resume-grid { grid-template-columns: repeat(2, 1fr); } }
+.shortcut-hint { display: flex; flex-wrap: wrap; gap: 12px; font-size: .75rem; color: var(--muted); margin: 0 0 12px; }
+.shortcut-hint kbd {
+  border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px;
+  padding: 1px 6px; background: var(--surface-soft); font-family: 'DM Mono', monospace;
+}
+
+/* ══ Karanlık tema ince ayarları (kontrast) ═════════════════════════ */
+:root[data-theme='dark'] .status.available { color: #86e3a2; }
+:root[data-theme='dark'] .danger-text,
+:root[data-theme='dark'] .admin-list article.overdue strong { color: #ff8f7a; }
+:root[data-theme='dark'] .bar-fill { background: linear-gradient(90deg, #3f63e8, #7a4ae0); }
+:root[data-theme='dark'] .chat-msg.mine p { background: #33509c; }
+
+/* ══ Mobil: tabloyu kart düzenine çevir (yatay kaydırma zorluğu) ═══ */
+@media (max-width: 600px) {
+  .table-wrap table thead { display: none; }
+  .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: 100%; }
+  .table-wrap tr {
+    margin: 10px 12px; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft);
+  }
+  .table-wrap td { border: none; padding: 4px 0; }
+  .table-wrap td.actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+  .table-wrap td.actions button { flex: 1 1 auto; }
+  .last-updated > span { display: none; }
+}
+
 
 
 

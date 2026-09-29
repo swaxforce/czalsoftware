@@ -1,0 +1,258 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Reveal, type Request } from './Modules'
+
+export type SpaceLocation = {
+  id: number; name: string; kind: 'room' | 'cabinet' | 'shelf' | 'bin'
+  parent_id: number | null; slots: number
+}
+
+export const kindIcon: Record<SpaceLocation['kind'], string> = {
+  room: '🖥️', cabinet: '⚡', shelf: '📦', bin: '🧰',
+}
+const statusText: Record<string, string> = {
+  available: 'Kullanılabilir', in_use: 'Zimmetli',
+  maintenance: 'Bakımda', retired: 'Kullanım dışı',
+}
+
+/** JSON specs metnini anahtar/deger listesi��e çevirir (bozuk JSON → boş liste). */
+export function parseSpecs(raw?: string | null): { key: string; value: string }[] {
+  if (!raw) return []
+  try {
+    return Object.entries(JSON.parse(raw)).slice(0, 4).map(([k, v]) => ({ key: k, value: String(v) }))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Kulüp Alanları — tek sayfada sekmeli alanlar.
+ *  - Hazır Projeler: bitmiş planlar + kod arşivi (yeni üyeler kopyalayıp geliştirir)
+ *  - Konum sekmeleri: Bilgisayar Odası, Elektronik, Raf, Kutu...
+ * Eski SVG oda haritası yerine; ürün kartı + teknik özellik + tek tıkla ödünç talebi.
+ */
+export function ClubSpaces({ request, items, motion, setNotice, setError }: {
+  request: Request; items: any[]; staff?: boolean; motion: boolean
+  setNotice: (m: string) => void; setError: (m: string) => void
+}) {
+  const [locations, setLocations] = useState<SpaceLocation[]>([])
+  const [tab, setTab] = useState<string>('')
+  const [projects, setProjects] = useState<any[]>([])
+  const [codes, setCodes] = useState<any[]>([])
+  const [query, setQuery] = useState('')
+
+  useEffect(() => {
+    void request('/api/v1/locations').then(setLocations).catch(() => setLocations([]))
+    void request('/api/v1/plans').then(setProjects).catch(() => setProjects([]))
+    void request('/api/v1/code-archive').then(setCodes).catch(() => setCodes([]))
+  }, [request])
+
+  const tabs = useMemo(() => [
+    { key: 'projects', label: 'Hazır projeler', icon: '🚀', count: codes.length + projects.filter((p) => p.status === 'done').length },
+    ...locations.map((l) => ({
+      key: `loc-${l.id}`, label: l.name, icon: kindIcon[l.kind],
+      count: items.filter((i) => i.location_id === l.id).length,
+    })),
+  ], [locations, items, projects, codes])
+
+  useEffect(() => {
+    if (!tab && tabs.length) setTab(tabs[0].key)
+  }, [tabs, tab])
+
+  const active = locations.find((l) => `loc-${l.id}` === tab)
+  const itemsAt = (id: number) => items.filter((i) => i.location_id === id)
+  const inTab = active
+    ? itemsAt(active.id).filter((i) => i.name.toLocaleLowerCase('tr-TR')
+      .includes(query.trim().toLocaleLowerCase('tr-TR')))
+    : []
+  const shelves = active && active.slots > 1
+    ? Array.from({ length: active.slots }).map((_, i) =>
+      itemsAt(active.id).filter((_, idx) => idx % active.slots === i))
+    : []
+
+  function requestLoan(item: any) {
+    const reason = window.prompt(
+      `${item.name} için ödünç talebi — ne kadar ve neden?`, '1 adet — kulüp projesi',
+    ) ?? ''
+    if (!reason.trim()) return
+    void request('/api/v1/loans', {
+      method: 'POST',
+      body: JSON.stringify({ item_id: item.id, quantity: 1, reason: reason.trim() }),
+    })
+      .then(() => setNotice('Talebin gönderildi! Yetkili onaylayınca zimmetlenir.'))
+      .catch((e) => setError(e instanceof Error ? e.message : 'Talep gönderilemedi.'))
+  }
+
+  return (
+    <div className="spaces-page">
+      <Reveal motion={motion}>
+        <section className="club-hero">
+          <div>
+            <p className="eyebrow">CZAL SOFTWARE · KULÜP ALANLARI</p>
+            <h1>Alanlar</h1>
+            <p className="muted">
+              Kulüpte ne var, neredeydi: bilgisayar odası, elektronik rafları ve çalışmaya hazır projeler.
+            </p>
+          </div>
+          <div className="club-counts">
+            <span><b>{items.length}</b> ekipman</span>
+            <span><b>{tabs[0]?.count ?? 0}</b> hazır proje</span>
+          </div>
+        </section>
+      </Reveal>
+
+      <Reveal motion={motion}>
+        <div className="space-tabs" role="tablist" aria-label="Kulüp alanları">
+          {tabs.map((t) => (
+            <button
+              key={t.key} role="tab" aria-selected={tab === t.key}
+              className={tab === t.key ? 'selected' : ''}
+              onClick={() => { setTab(t.key); setQuery('') }}
+            >
+              <span aria-hidden="true">{t.icon}</span> {t.label}
+              {t.count > 0 && <em>{t.count}</em>}
+            </button>
+          ))}
+          {tabs.length === 0 && <p className="hint">Alan tanımı yüklenemedi.</p>}
+        </div>
+      </Reveal>
+
+      {tab === 'projects' && (
+        <Reveal motion={motion}>
+          <div className="panel">
+            <div className="panel-head">
+              <div>
+                <h2>🚀 Hazır projeler</h2>
+                <p className="muted">
+                  Kulüpte bitmiş çalışmalar ve kod arşivi — yeni üyeler bunları kopyalayıp geliştirebilir.
+                </p>
+              </div>
+            </div>
+            <div className="project-grid">
+              {projects.filter((p) => p.status === 'done').map((p) => (
+                <article key={`plan-${p.id}`} className="project-card">
+                  {p.image_url && (
+                    <img src={p.image_url} alt="" loading="lazy"
+                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
+                  )}
+                  <div>
+                    <span className="status available">✅ Tamamlandı</span>
+                    <h3>{p.title}</h3>
+                    <p>{p.summary}</p>
+                    {p.content && <details><summary>Nasıl yapıldı?</summary><p>{p.content}</p></details>}
+                  </div>
+                </article>
+              ))}
+              {codes.map((c) => (
+                <article key={`code-${c.id}`} className="project-card">
+                  <div>
+                    <span className="status in_use">
+                      {c.language || 'kod'}{c.version ? ` · v${c.version}` : ''}
+                    </span>
+                    <h3>{c.title}</h3>
+                    <p>{c.description}</p>
+                    {c.repository_url && (
+                      <a href={c.repository_url} target="_blank" rel="noreferrer noopener">Depoyu aç →</a>
+                    )}
+                  </div>
+                </article>
+              ))}
+              {projects.filter((p) => p.status === 'done').length === 0 && codes.length === 0 && (
+                <p className="empty">
+                  <span className="empty-illustration" aria-hidden="true">🚀</span>
+                  Henüz hazır proje yok. Yönetim panelinden plan veya kod arşivi ekleyebilirsin.
+                </p>
+              )}
+            </div>
+          </div>
+        </Reveal>
+      )}
+
+
+      {active && (
+        <Reveal motion={motion}>
+          <div className="panel">
+            <div className="panel-head">
+              <div>
+                <h2>{kindIcon[active.kind]} {active.name}</h2>
+                <p className="muted">
+                  {active.slots > 1 ? `${active.slots} raf` : 'tek raf'} · {itemsAt(active.id).length} ekipman
+                </p>
+              </div>
+              <div className="toolbar">
+                <input
+                  placeholder="Bu alanda ara…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {shelves.length > 0 && (
+              <div className="shelf-row">
+                {shelves.map((bucket, i) => (
+                  <div key={i} className={`shelf ${bucket.length ? 'full' : ''}`}>
+                    <strong>Raf {i + 1}</strong>
+                    {bucket.length === 0
+                      ? <small className="muted">Boş</small>
+                      : bucket.map((it) => <small key={it.id}>• {it.name}</small>)}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-grid">
+              {inTab.map((item) => {
+                const specs = parseSpecs(item.specs)
+                return (
+                  <article key={item.id} className="space-card">
+                    {item.image_url && (
+                      <img src={item.image_url} alt="" loading="lazy"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
+                    )}
+                    <div className="space-card-body">
+                      <strong>{item.name}</strong>
+                      <small>{item.serial_number || 'seri no yok'} · {item.quantity} adet</small>
+                      <span className={`status ${item.status}`}>
+                        {statusText[item.status] ?? item.status}
+                      </span>
+                      {specs.length > 0 && (
+                        <ul className="specs-list">
+                          {specs.map((s) => <li key={s.key}><b>{s.key.toUpperCase()}</b> {s.value}</li>)}
+                        </ul>
+                      )}
+                    </div>
+                    <div className="row-actions">
+                      {item.quantity > 0 && item.status === 'available' ? (
+                        <button onClick={() => requestLoan(item)}>🎒 Ödünç iste</button>
+                      ) : (
+                        <small className="muted">
+                          {item.quantity === 0 ? 'Stokta yok' : 'Şu an ödünç alınamaz'}
+                        </small>
+                      )}
+                    </div>
+                  </article>
+                )
+              })}
+              {inTab.length === 0 && (
+                <p className="empty">
+                  <span className="empty-illustration" aria-hidden="true">{kindIcon[active.kind]}</span>
+                  {itemsAt(active.id).length === 0
+                    ? 'Bu alana henüz ekipman atanmamış. Yönetim panelinden ürünü bu konuma ata.'
+                    : 'Aramana uyan ekipman yok.'}
+                </p>
+              )}
+            </div>
+          </div>
+        </Reveal>
+      )}
+
+      {tab !== 'projects' && !active && (
+        <p className="empty">
+          <span className="empty-illustration" aria-hidden="true">🧭</span>
+          Bir alan seç.
+        </p>
+      )}
+    </div>
+  )
+}
+

@@ -1,0 +1,17 @@
+{
+  "name": "CZAL Software Kulüp",
+  "short_name": "Kulüp Kulüp",
+  "description": "Kulüp stok kasası, zimmet, ekip panosu ve anlık sohbet.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#10160f",
+  "theme_color": "#16211c",
+  "lang": "tr",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icon-512.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-512.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
  * Aşağı kaydırdıkça kutu kutu beliren animasyon.
@@ -72,3 +72,118 @@ export function useCountdown(target?: string | number | null) {
   }, [target])
   return label
 }
+
+
+/** İnternet bağlantısı var mı? (üstte turuncu şerit için) */
+export function useOnline() {
+  const [online, setOnline] = useState(
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  )
+  useEffect(() => {
+    const up = () => setOnline(true)
+    const down = () => setOnline(false)
+    window.addEventListener('online', up)
+    window.addEventListener('offline', down)
+    return () => {
+      window.removeEventListener('online', up)
+      window.removeEventListener('offline', down)
+    }
+  }, [])
+  return online
+}
+
+/** "2 dk önce" / "3 sa önce" biçiminde göreli zaman. */
+export function useRelativeTime(stamp?: number | null, everyMs = 20000) {
+  const [, force] = useState(0)
+  useEffect(() => {
+    if (!stamp) return
+    const id = window.setInterval(() => force((n) => n + 1), everyMs)
+    return () => window.clearInterval(id)
+  }, [stamp, everyMs])
+  if (!stamp) return '—'
+  const diff = Date.now() - stamp
+  if (diff < 15000) return 'az önce'
+  const min = Math.floor(diff / 60000)
+  if (min < 60) return `${min} dk önce`
+  const hour = Math.floor(min / 60)
+  if (hour < 24) return `${hour} sa önce`
+  const day = Math.floor(hour / 24)
+  return `${day} gün önce`
+}
+
+/**
+ * Klavye kısayolları.
+ * - `/` : arama kutusuna odaklanır
+ * - `Ctrl/Cmd + K` : hızlı menüyü açar
+ * - `Esc` : hızlı menü / aramayı kapatır
+ */
+export function useHotkeys(handlers: {
+  focusSearch?: () => void
+  toggleMenu?: () => void
+  close?: () => void
+}) {
+  const saved = useRef(handlers)
+  saved.current = handlers
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      const typing = !!el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
+      const meta = e.ctrlKey || e.metaKey
+
+      if (meta && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        saved.current.toggleMenu?.()
+        return
+      }
+      if (e.key === '/' && !typing) {
+        e.preventDefault()
+        saved.current.focusSearch?.()
+        return
+      }
+      if (e.key === 'Escape') saved.current.close?.()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+}
+
+/** Tarayıcı bildirimi izni ister (kullanıcı etkileşiminde çağrılmalı). */
+export function useBrowserNotifications() {
+  const [supported, setSupported] = useState(false)
+  const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('default')
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return
+    setSupported(true)
+    setPermission(Notification.permission)
+  }, [])
+
+  const ask = useCallback(async () => {
+    if (!('Notification' in window)) return 'unsupported' as const
+    const result = await Notification.requestPermission()
+    setPermission(result)
+    return result
+  }, [])
+
+  const notify = useCallback((title: string, body: string, tag?: string) => {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return
+    try {
+      new Notification(title, { body, tag, icon: '/icon-512.svg', badge: '/favicon.svg' })
+    } catch { /* bildirim gösterilemezse sessiz geç */ }
+  }, [])
+
+  return { supported, permission, ask, notify }
+}
+
+/** localStorage tabanlı son görülen sekme hatırlama. */
+export function useLastView(view: string, views: string[]) {
+  const [last, setLast] = useState<string | null>(() => localStorage.getItem('last_view'))
+  useEffect(() => {
+    if (views.includes(view)) {
+      localStorage.setItem('last_view', view)
+      setLast(view)
+    }
+  }, [view, views])
+  return last
+}
+

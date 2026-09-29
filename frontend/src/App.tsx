@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { ChatWidget, LoansPanel, MaintenancePanel, RoomMap, Reveal, StatsBoard } from './Modules'
+import { ChatWidget, LoansPanel, MaintenancePanel, Reveal, StatsBoard } from './Modules'
+import { ClubSpaces } from './ClubSpaces'
+import { LastUpdated, NotificationCenter } from './Notifications'
+import { useHotkeys, useLastView } from './hooks'
 import './App.css'
 
 type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
-type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number; specs?: string | null }
+type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number; category_id?: number | null; specs?: string | null }
 type Category = { id: number; name: string; description: string | null }
 type Assignment = { id: number; item_id: number; user_id: number; quantity: number; returned_quantity: number; returned_at: string | null; due_date?: string | null }
 /** Herkese acik, hassas veri icermeyen uye dizini girdisi. */
@@ -75,7 +78,7 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [view, setView] = useState<'overview' | 'inventory' | 'club' | 'team' | 'board' | 'plans' | 'members' | 'loans' | 'maintenance' | 'map' | 'admin' | 'settings'>('overview')
+  const [view, setView] = useState<'overview' | 'resume' | 'inventory' | 'club' | 'team' | 'board' | 'plans' | 'members' | 'loans' | 'maintenance' | 'map' | 'admin' | 'settings'>('overview')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('theme') as 'light' | 'dark') || 'light')
   const [me, setMe] = useState<any | null>(null)
   // Cikis yapmadan siteye donmek icin: token varken PublicHome gosterilir.
@@ -153,6 +156,23 @@ export default function App() {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
+
+  // Son veri çekiliş zamanı (üst bar damgası) + elle yenileme durumu.
+  const [lastSync, setLastSync] = useState<number | null>(null)
+  const [syncing, setSyncing] = useState(false)
+  const searchRef = useRef<HTMLInputElement | null>(null)
+
+  // Klavye kısayolları: "/" aramaya, "Ctrl/Cmd+K" hızlı menü, "Esc" kapat, "R" yenile.
+  useHotkeys({
+    focusSearch: () => { go('inventory'); window.setTimeout(() => searchRef.current?.focus(), 60) },
+    toggleMenu: () => setNavOpen((v) => !v),
+    close: () => { setNavOpen(false); setSelectedItem(null); setEditItem(null); setQrItem(null) },
+  })
+
+  function refreshNow() {
+    setSyncing(true)
+    void loadPrivateData().finally(() => setSyncing(false))
+  }
 
   const [selectedItem, setSelectedItem] = useState<Item | null>(null)
   const [assignUserId, setAssignUserId] = useState('')
@@ -253,6 +273,7 @@ export default function App() {
       setPlans(pln as Plan[])
       setDirectory(dir as DirectoryEntry[])
       setLowStock(low as Item[])
+      setLastSync(Date.now())
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Veriler yüklenemedi.')
     }
@@ -596,10 +617,29 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     link.click()
   }
 
-  const visibleItems = useMemo(
-    () => items.filter((i) => i.name.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR'))),
-    [items, search],
-  )
+  // Envanter arama: ad, seri no ve kategori; sıralama seçenekleri.
+  const [categoryFilter, setCategoryFilter] = useState('all')
+  const [sortBy, setSortBy] = useState<'name' | 'stock' | 'low' | 'new'>('name')
+  const visibleItems = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase('tr-TR')
+    const catName = (id?: number | null) =>
+      categories.find((c) => c.id === id)?.name.toLocaleLowerCase('tr-TR') ?? ''
+    const list = items.filter((i) => {
+      const matchQuery = !q
+        || i.name.toLocaleLowerCase('tr-TR').includes(q)
+        || (i.serial_number ?? '').toLocaleLowerCase('tr-TR').includes(q)
+        || catName(i.category_id).includes(q)
+      const matchCat = categoryFilter === 'all'
+        || String(i.category_id ?? '') === categoryFilter
+      return matchQuery && matchCat
+    })
+    const sorted = [...list]
+    if (sortBy === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name, 'tr'))
+    if (sortBy === 'stock') sorted.sort((a, b) => b.quantity - a.quantity)
+    if (sortBy === 'low') sorted.sort((a, b) => (a.quantity - a.min_quantity) - (b.quantity - b.min_quantity))
+    if (sortBy === 'new') sorted.sort((a, b) => b.id - a.id)
+    return sorted
+  }, [items, categories, search, categoryFilter, sortBy])
   const activeAssignments = assignments.filter((a) => !a.returned_at)
   // Dusuk stok listesi backend'den gelir (/items/low-stock); bos donerse
   // istemci tarafi filtre yedek olarak kullanilir.
@@ -607,6 +647,10 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     ? lowStock
     : items.filter((i) => i.quantity <= i.min_quantity)
   const staff = isStaff(me?.role)
+  const lastView = useLastView(view, [
+    'overview', 'inventory', 'plans', 'board', 'club', 'members',
+    'loans', 'maintenance', 'map', 'admin', 'team', 'settings',
+  ])
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
   const myActive = activeAssignments.filter((a) => a.user_id === me?.id)
   const userName = (id: number) => {
@@ -772,11 +816,12 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         <div className="nav-group">
           <p className="nav-label">Çalışma alanı</p>
           <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => go('overview')}>◈ Genel görünüm</button>
+          <button className={view === 'resume' ? 'active nav-item' : 'nav-item'} onClick={() => go('resume')}>⏱️ Son görülen</button>
           <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => go('inventory')}>□ Envanter</button>
           <button className={view === 'plans' ? 'active nav-item' : 'nav-item'} onClick={() => go('plans')}>📅 Planlar</button>
           <button className={view === 'board' ? 'active nav-item' : 'nav-item'} onClick={() => go('board')}>🤝 Ekip panosu</button>
           <button className={view === 'loans' ? 'active nav-item' : 'nav-item'} onClick={() => go('loans')}>🎒 Ödünç talepleri</button>
-          <button className={view === 'map' ? 'active nav-item' : 'nav-item'} onClick={() => go('map')}>🗺️ Oda haritası</button>
+          <button className={view === 'map' ? 'active nav-item' : 'nav-item'} onClick={() => go('map')}>🧭 Kulüp alanları</button>
         </div>
         <div className="nav-group">
           <p className="nav-label">Kulüp</p>
@@ -822,10 +867,15 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           </button>
           <div className="topbar-title">
             <p className="eyebrow">CZAL SOFTWARE · ORDEXA STUDIOS</p>
-            <h2>{view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : view === 'club' ? 'Kulüp akışı' : view === 'team' ? 'Ekip rehberi' : view === 'members' ? 'Üyeler' : view === 'loans' ? 'Ödünç talepleri' : view === 'maintenance' ? 'Bakım & arıza' : view === 'map' ? 'Oda haritası' : view === 'plans' ? 'Planlar' : view === 'board' ? 'Ekip panosu' : 'Genel görünüm'}</h2>
+            <h2>{view === 'resume' ? 'Son görülen' : view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : view === 'club' ? 'Kulüp akışı' : view === 'team' ? 'Ekip rehberi' : view === 'members' ? 'Üyeler' : view === 'loans' ? 'Ödünç talepleri' : view === 'maintenance' ? 'Bakım & arıza' : view === 'map' ? 'Kulüp alanları' : view === 'plans' ? 'Planlar' : view === 'board' ? 'Ekip panosu' : 'Genel görünüm'}</h2>
           </div>
           <div className="topbar-actions">
+            <LastUpdated stamp={lastSync} onRefresh={refreshNow} busy={syncing} />
             <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
+            <NotificationCenter
+              request={request} items={items} assignments={assignments}
+              staff={staff} go={go}
+            />
             <button className="theme-toggle top" aria-label="Tema değiştir" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙' : '☀️'}</button>
           </div>
         </header>
@@ -851,6 +901,11 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <ClubFeed feed={feed} staff={staff} request={request} />
         ) : view === 'team' ? (
           <TeamDirectory members={activeMembers} me={me} />
+        ) : view === 'resume' ? (
+          <ResumePanel
+            items={items} assignments={assignments} users={users} me={me}
+            lastView={lastView} onJump={go}
+          />
         ) : view === 'members' ? (
           <MembersPage directory={directory} me={me} />
         ) : view === 'loans' ? (
@@ -864,7 +919,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             setNotice={setNotice} setError={setError}
           />
         ) : view === 'map' ? (
-          <RoomMap
+          <ClubSpaces
             request={request} items={items} staff={staff} motion={motion === 'on'}
             setNotice={setNotice} setError={setError}
           />
@@ -900,8 +955,23 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   <p className="muted">{staff ? 'Ara, stok gir, düzenle veya zimmetle.' : 'Ara ve durumunu gör.'}</p>
                 </div>
                 <div className="toolbar">
-                <input placeholder="Ürün, seri no veya kategori ara…" value={search} onChange={(e) => setSearch(e.target.value)} />
-                <button onClick={() => setQrItem(visibleItems[0] ?? null)} disabled={visibleItems.length === 0}>▣ QR etiket</button>
+                <input
+                  ref={searchRef}
+                  placeholder="Ürün, seri no veya kategori ara…  (/)"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Kategori filtresi">
+                  <option value="all">Tüm kategoriler</option>
+                  {categories.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+                </select>
+                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sıralama">
+                  <option value="name">A → Z</option>
+                  <option value="stock">Stoğa göre (çok → az)</option>
+                  <option value="low">Eksik olandan başla</option>
+                  <option value="new">En yeni eklenen</option>
+                </select>
+                <button onClick={() => setQrItem(visibleItems[0] ?? null)} disabled={visibleItems.length === 0}>▣ QR</button>
               </div>
               </div>
               <div className="table-wrap">
@@ -910,7 +980,13 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   <tbody>
                     {visibleItems.map((i) => (
                       <tr key={i.id}>
-                        <td><strong>{i.name}</strong><small>{i.serial_number ?? 'Seri numarası yok'}</small></td>
+                        <td>
+                          <strong>{i.name}</strong>
+                          <small>{i.serial_number ?? 'Seri numarası yok'}</small>
+                          <small className="cat-tag">
+                            {categories.find((c) => c.id === (i as any).category_id)?.name ?? 'Kategorisiz'}
+                          </small>
+                        </td>
                         <td><span className={`status ${i.status}`}>{statusLabels[i.status]}</span></td>
                         <td className={i.quantity <= i.min_quantity ? 'stock-cell low' : 'stock-cell'}>{i.quantity} <small>/ min. {i.min_quantity}</small></td>
                         {staff && (
@@ -1114,7 +1190,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <p className="hint">Bu kodu telefondan okutarak ürün sayfasına ve hızlı zimmet ekranına ulaş.</p>
             <div className="qr-holder">
               <QRCodeSVG
-                value={qrItem.serial_number || `KLUP-${qrItem.id}`}
+                value={`KLUP|${qrItem.serial_number || qrItem.id}|${qrItem.name}`}
                 size={200}
                 level="M"
                 includeMargin
@@ -1184,6 +1260,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
 
       {/* Yüzen sohbet: 7 günlük, kulüp geneli + ekip odaları */}
       <ChatWidget request={request} me={me} staff={staff} />
+      <PwaInstallHint />
     </main>
   )
 }
@@ -1335,6 +1412,131 @@ function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
             {query ? `"${query}" için eşleşen üye yok.` : (me ? 'Üye kayıtları henüz oluşturulmadı — admin üyeleri eklediğinde burada görünecek.' : 'Üye listesi mevcut değil.')}
           </p>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** PWA yükleme istemi (Chrome/Android): siteyi ana ekrana eklemeyi önerir. */
+function PwaInstallHint() {
+  const [deferred, setDeferred] = useState<any>(null)
+  const [dismissed, setDismissed] = useState(
+    () => localStorage.getItem('pwa_hint_dismissed') === '1',
+  )
+  useEffect(() => {
+    const onPrompt = (e: Event) => {
+      e.preventDefault()
+      setDeferred(e)
+    }
+    window.addEventListener('beforeinstallprompt', onPrompt)
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt)
+  }, [])
+  if (!deferred || dismissed) return null
+  return (
+    <div className="pwa-hint">
+      <span>📲 Siteyi telefonuna ekle — çevrimdışı da açılsın.</span>
+      <button className="primary-button" onClick={async () => {
+        deferred.prompt()
+        await deferred.userChoice
+        setDeferred(null)
+      }}>Yükle</button>
+      <button
+        aria-label="Kapat"
+        onClick={() => { localStorage.setItem('pwa_hint_dismissed', '1'); setDismissed(true) }}
+      >×</button>
+    </div>
+  )
+}
+
+/** Son görülen: üye kaldığı yerden devam etsin. */
+function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
+  items: Item[]; assignments: Assignment[]; users: any[]; me: any
+  lastView: string | null
+  onJump: (v: any) => void
+}) {
+  const itemName = (id: number) => items.find((i) => i.id === id)?.name ?? `Ürün #${id}`
+  const myOpen = assignments.filter((a) => !a.returned_at && a.user_id === me?.id)
+  const othersOpen = assignments.filter((a) => !a.returned_at && a.user_id !== me?.id)
+  const today = new Date().toISOString().slice(0, 10)
+  const viewNames: Record<string, string> = {
+    inventory: '□ Envanter', plans: '📅 Planlar', board: '🤝 Ekip panosu',
+    club: '📣 Kulüp akışı', members: '🪪 Üyeler', loans: '🎒 Ödünç talepleri',
+    maintenance: '🔧 Bakım', map: '🧭 Kulüp alanları', admin: '⚙ Yönetim paneli',
+    team: '👥 Ekip rehberi', settings: '👤 Ayarlar',
+  }
+  const lateOnes = othersOpen.filter((a) => a.due_date && a.due_date < today)
+  return (
+    <div className="resume-page">
+      <Reveal motion={true}>
+        <section className="club-hero">
+          <div>
+            <p className="eyebrow">CZAL SOFTWARE · KALDIIĞIN YERDEN</p>
+            <h1>Son görülen</h1>
+            <p className="muted">Sende ne var, kulüpte ne bekliyor? Tek ekrandan devam et.</p>
+          </div>
+        </section>
+      </Reveal>
+
+      <div className="resume-grid">
+        <Reveal motion={true}>
+          <div className="panel">
+            <div className="panel-head">
+              <div><h2>🎒 Sende duranlar</h2><p className="muted">{myOpen.length} zimmet</p></div>
+            </div>
+            <div className="admin-list">
+              {myOpen.map((a) => (
+                <article key={a.id}>
+                  <span>
+                    <strong>{itemName(a.item_id)}</strong> · {a.quantity - (a.returned_quantity ?? 0)} adet
+                    {a.due_date && (
+                      <small className={a.due_date < today ? 'danger-text' : 'muted'}>
+                        {' '}· iade {a.due_date}
+                      </small>
+                    )}
+                  </span>
+                </article>
+              ))}
+              {myOpen.length === 0 && <p className="empty">Üzerinde zimmetli ekipman yok.</p>}
+            </div>
+          </div>
+        </Reveal>
+
+        <Reveal motion={true}>
+          <div className="panel">
+            <div className="panel-head">
+              <div><h2>⏳ Gecikenler</h2><p className="muted">İade tarihi geçmiş zimmetler</p></div>
+            </div>
+            <div className="admin-list">
+              {lateOnes.map((a) => (
+                <article key={a.id} className="overdue">
+                  <span>
+                    <strong>{itemName(a.item_id)}</strong> ·{' '}
+                    {users.find((u) => u.id === a.user_id)?.full_name ?? `Üye #${a.user_id}`} · {a.due_date}
+                  </span>
+                </article>
+              ))}
+              {lateOnes.length === 0 && <p className="empty">Geciken zimmet yok 🎉</p>}
+            </div>
+          </div>
+        </Reveal>
+
+        <Reveal motion={true}>
+          <div className="panel">
+            <div className="panel-head">
+              <div><h2>🧭 Kaldığın yer</h2><p className="muted">Son açtığın sayfa</p></div>
+            </div>
+            <p className="hint">
+              {lastView && viewNames[lastView]
+                ? <>Son baktığın sayfa: <b>{viewNames[lastView]}</b></>
+                : 'Henüz sayfa geçmişi yok.'}
+            </p>
+            <div className="row-actions">
+              {Object.entries(viewNames).slice(0, 6).map(([key, label]) => (
+                <button key={key} onClick={() => onJump(key)}>{label}</button>
+              ))}
+            </div>
+          </div>
+        </Reveal>
       </div>
     </div>
   )

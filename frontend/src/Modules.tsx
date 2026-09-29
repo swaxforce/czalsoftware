@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useCountdown, usePolling, useReveal } from './hooks'
+import { useCountdown, usePolling, useReveal, useBrowserNotifications } from './hooks'
 
 /** App.tsx'ten gelen ortak istek imzası. */
 export type Request = (path: string, options?: RequestInit) => Promise<any>
@@ -82,6 +82,22 @@ export function ChatWidget({ request, me, staff }: {
   useEffect(() => { void loadMessages(roomId, open) }, [roomId, open])
   // Kapalıyken de 20 sn'de bir yeni mesaj var mı diye bak.
   usePolling(() => loadMessages(roomId, false), 20000, !open && !!me)
+
+  // Yeni mesaj geldiğinde tarayıcı bildirimi (izin verilmişse ve panel kapalıyken).
+  const { permission, notify } = useBrowserNotifications()
+  useEffect(() => {
+    if (permission !== 'granted' || open) return
+    const latest = messages[messages.length - 1]
+    if (!latest || latest.user_id === me?.id) return
+    const stamp = new Date(latest.created_at).getTime()
+    if (stamp <= seenAt.current) return
+    seenAt.current = stamp
+    notify(
+      '💬 Yeni mesaj',
+      `${latest.user_name}: ${latest.content.slice(0, 80)}`,
+      `chat-${latest.id}`,
+    )
+  }, [messages, open, permission, notify, me])
 
   async function send(event: React.FormEvent) {
     event.preventDefault()
@@ -508,204 +524,6 @@ export function MaintenancePanel({ request, items, staff, motion, setNotice, set
           </div>
         </div>
       </Reveal>
-    </div>
-  )
-}
-
-
-
-// ═══════════════════════════════════════════════════════════════
-// 5) SVG oda & dolap haritası
-// ═══════════════════════════════════════════════════════════════
-export type Location = {
-  id: number; name: string; kind: 'room' | 'cabinet' | 'shelf' | 'bin'
-  parent_id: number | null; map_x: number | null; map_y: number | null
-  map_w: number; map_h: number; slots: number
-}
-const kindIcon: Record<Location['kind'], string> = {
-  room: '🪟', cabinet: '🚪', shelf: '📚', bin: '🗄️',
-}
-
-export function RoomMap({ request, items, staff, motion, setNotice, setError }: {
-  request: Request; items: any[]; staff: boolean; motion: boolean
-  setNotice: (m: string) => void; setError: (m: string) => void
-}) {
-  const [locations, setLocations] = useState<Location[]>([])
-  const [selected, setSelected] = useState<Location | null>(null)
-
-  async function load() {
-    try {
-      setLocations(await request('/api/v1/locations'))
-    } catch { setLocations([]) }
-  }
-  useEffect(() => { void load() }, [])
-
-  const placed = locations.filter((l) => l.map_x !== null && l.map_y !== null)
-  const unplaced = locations.filter((l) => l.map_x === null || l.map_y === null)
-  const itemsAt = (id: number) => items.filter((i) => i.location_id === id)
-
-  async function savePosition(loc: Location) {
-    const x = window.prompt('Harita X konumu (0-100):', String(loc.map_x ?? 10))
-    if (x === null) return
-    const y = window.prompt('Harita Y konumu (0-100):', String(loc.map_y ?? 10))
-    if (y === null) return
-    const slots = window.prompt('Kaç raf/göz var?', String(loc.slots)) ?? String(loc.slots)
-    try {
-      await request(`/api/v1/locations/${loc.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          name: loc.name, kind: loc.kind, parent_id: loc.parent_id,
-          map_x: Number(x), map_y: Number(y),
-          map_w: loc.map_w, map_h: loc.map_h, slots: Number(slots) || 1,
-        }),
-      })
-      setNotice(`${loc.name} haritaya yerleştirildi.`)
-      await load()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Konum kaydedilemedi.')
-    }
-  }
-
-
-  return (
-    <div className="map-page">
-      <Reveal motion={motion}>
-        <section className="club-hero">
-          <div>
-            <p className="eyebrow">CZAL SOFTWARE · KULÜP HARİTASI</p>
-            <h1>Oda & dolap haritası</h1>
-            <p className="muted">Ekipmanın hangi odada, hangi dolapta durduğu. Kutuyu seç, içindekileri gör.</p>
-          </div>
-          <div className="club-counts">
-            <span><b>{placed.length}</b> yerleştirilmiş</span>
-            <span><b>{unplaced.length}</b> harita dışı</span>
-          </div>
-        </section>
-      </Reveal>
-
-      <Reveal motion={motion}>
-        <div className="panel">
-          <div className="panel-head">
-            <div>
-              <h2>Kulüp planı</h2>
-              <p className="muted">Kutuyu tıkla → dolabın rafları ve içindeki ürünler</p>
-            </div>
-          </div>
-          <div className="room-svg">
-            <svg viewBox="0 0 100 70" role="img" aria-label="Kulüp oda haritası">
-              <defs>
-                <pattern id="mapgrid" width="5" height="5" patternUnits="userSpaceOnUse">
-                  <path d="M 5 0 L 0 0 0 5" fill="none" stroke="rgba(120,130,160,.25)" strokeWidth="0.2" />
-                </pattern>
-              </defs>
-              <rect x="0" y="0" width="100" height="70" fill="url(#mapgrid)" rx="2" />
-              {placed.map((l) => {
-                const count = itemsAt(l.id).length
-                const fill = l.kind === 'cabinet' ? 'rgba(107,138,253,.22)'
-                  : l.kind === 'shelf' ? 'rgba(52,211,153,.20)' : 'rgba(212,84,63,.18)'
-                const isSel = selected?.id === l.id
-                return (
-                  <g
-                    key={l.id} className={`map-node ${isSel ? 'selected' : ''}`}
-                    onClick={() => setSelected(l)} role="button" tabIndex={0}
-                    onKeyDown={(e) => { if (e.key === 'Enter') setSelected(l) }}
-                  >
-                    <rect
-                      x={l.map_x ?? 0} y={l.map_y ?? 0} width={l.map_w} height={l.map_h}
-                      rx="1.5" fill={fill} stroke={isSel ? '#6b8afd' : 'rgba(120,130,160,.6)'}
-                      strokeWidth={isSel ? 0.6 : 0.3}
-                    />
-                    <text x={(l.map_x ?? 0) + 1.5} y={(l.map_y ?? 0) + 4} fontSize="2.6" fill="currentColor">
-                      {kindIcon[l.kind]} {l.name.length > 16 ? `${l.name.slice(0, 16)}…` : l.name}
-                    </text>
-                    <text x={(l.map_x ?? 0) + 1.5} y={(l.map_y ?? 0) + 7.6} fontSize="2.2" fill="currentColor" opacity=".7">
-                      {count} ürün
-                    </text>
-                  </g>
-                )
-              })}
-              {placed.length === 0 && (
-                <text x="50" y="35" textAnchor="middle" fontSize="3" fill="currentColor" opacity=".6">
-                  Haritaya yerleştirilmiş oda yok
-                </text>
-              )}
-            </svg>
-          </div>
-        </div>
-      </Reveal>
-
-
-      {selected && (
-        <Reveal motion={motion}>
-          <div className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>{kindIcon[selected.kind]} {selected.name}</h2>
-                <p className="muted">{selected.slots} raf · {itemsAt(selected.id).length} ürün</p>
-              </div>
-              <div className="row-actions">
-                {staff && <button onClick={() => void savePosition(selected)}>📍 Konumunu düzenle</button>}
-                <button onClick={() => setSelected(null)}>Kapat</button>
-              </div>
-            </div>
-            {selected.slots > 1 && (
-              <div className="shelf-row">
-                {Array.from({ length: selected.slots }).map((_, i) => {
-                  const onShelf = itemsAt(selected.id).filter((_, idx) => idx % selected.slots === i)
-                  return (
-                    <div key={i} className={`shelf ${onShelf.length ? 'full' : ''}`}>
-                      <strong>Raf {i + 1}</strong>
-                      {onShelf.length === 0
-                        ? <small className="muted">Boş</small>
-                        : onShelf.map((it) => <small key={it.id}>• {it.name}</small>)}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-            <div className="admin-list">
-              {itemsAt(selected.id).map((i) => (
-                <article key={i.id}>
-                  <span><strong>{i.name}</strong> · {i.quantity} adet · {i.serial_number || 'seri yok'}</span>
-                </article>
-              ))}
-              {itemsAt(selected.id).length === 0 && <p className="empty">Bu konumda kayıtlı ürün yok.</p>}
-            </div>
-          </div>
-        </Reveal>
-      )}
-
-      {unplaced.length > 0 && (
-        <Reveal motion={motion}>
-          <div className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>Harita dışı konumlar</h2>
-                <p className="muted">Haritaya yerleştirmek için tıkla</p>
-              </div>
-            </div>
-            <div className="member-grid">
-              {unplaced.map((l) => (
-                <article key={l.id} className="member-card">
-                  <span className="avatar">{kindIcon[l.kind]}</span>
-                  <div>
-                    <strong>{l.name}</strong>
-                    <small>{itemsAt(l.id).length} ürün · {l.slots} raf</small>
-                  </div>
-                  {staff && <button onClick={() => void savePosition(l)}>Yerleştir</button>}
-                </article>
-              ))}
-            </div>
-          </div>
-        </Reveal>
-      )}
-
-      {locations.length === 0 && (
-        <p className="empty">
-          <span className="empty-illustration" aria-hidden="true">🗺️</span>
-          Henüz oda/dolap tanımı yok.
-        </p>
-      )}
     </div>
   )
 }

@@ -227,15 +227,15 @@ async def seed_club_demo() -> None:
                         map_x=4, map_y=6, map_w=40, map_h=58,
                     ),
                     Location(
-                        name="Elektronik Dolabı", kind=LocationKind.CABINET,
+                        name="Elektronik", kind=LocationKind.CABINET,
                         map_x=48, map_y=6, map_w=22, map_h=36, slots=4,
                     ),
                     Location(
-                        name="Proje Rafı", kind=LocationKind.SHELF,
+                        name="Hazır Projeler", kind=LocationKind.SHELF,
                         map_x=74, map_y=6, map_w=22, map_h=36, slots=3,
                     ),
                     Location(
-                        name="Sarf Malzeme Kutuları", kind=LocationKind.BIN,
+                        name="Sarf Malzemeler", kind=LocationKind.BIN,
                         map_x=48, map_y=48, map_w=48, map_h=16, slots=2,
                     ),
                 ])
