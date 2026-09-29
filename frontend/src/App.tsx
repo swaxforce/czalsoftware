@@ -125,6 +125,34 @@ export default function App() {
   const [lowStock, setLowStock] = useState<Item[]>([])
   const [qrItem, setQrItem] = useState<Item | null>(null)
   const [assignDueDate, setAssignDueDate] = useState('')
+  // Mobilde kayan menü (hamburger) açık mı?
+  const [navOpen, setNavOpen] = useState(false)
+
+  /** Sayfa değiştirir ve mobil menüyü kapatır. */
+  function go(next: typeof view) {
+    setView(next)
+    setNavOpen(false)
+  }
+
+  // Mobil menü açıkken arka plan kaymasın; Esc ile kapansın.
+  useEffect(() => {
+    if (!navOpen) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = previous
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [navOpen])
+
+  // Geniş ekrana dönünce menüyü kilitli bırakma.
+  useEffect(() => {
+    const onResize = () => { if (window.innerWidth > 900) setNavOpen(false) }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
 
   const [selectedItem, setSelectedItem] = useState<Item | null>(null)
   const [assignUserId, setAssignUserId] = useState('')
@@ -732,35 +760,41 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
 
   return (
     <main className="app-shell">
-      <nav className="sidebar">
-        <span className="brand-badge small"><span className="brand-mark">OX</span></span>
+      {/* Mobil: menü açıkken arkayı karart */}
+      {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
+
+      <nav className={navOpen ? 'sidebar open' : 'sidebar'} aria-label="Ana menü">
+        <div className="sidebar-head">
+          <span className="brand-badge small"><span className="brand-mark">OX</span></span>
+          <button className="nav-close" onClick={() => setNavOpen(false)} aria-label="Menüyü kapat">×</button>
+        </div>
         <p className="nav-label">CZAL SOFTWARE</p>
         <div className="nav-group">
           <p className="nav-label">Çalışma alanı</p>
-          <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => setView('overview')}>◈ Genel görünüm</button>
-          <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => setView('inventory')}>□ Envanter</button>
-          <button className={view === 'plans' ? 'active nav-item' : 'nav-item'} onClick={() => setView('plans')}>📅 Planlar</button>
-          <button className={view === 'board' ? 'active nav-item' : 'nav-item'} onClick={() => setView('board')}>🤝 Ekip panosu</button>
-          <button className={view === 'loans' ? 'active nav-item' : 'nav-item'} onClick={() => setView('loans')}>🎒 Ödünç talepleri</button>
-          <button className={view === 'map' ? 'active nav-item' : 'nav-item'} onClick={() => setView('map')}>🗺️ Oda haritası</button>
+          <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => go('overview')}>◈ Genel görünüm</button>
+          <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => go('inventory')}>□ Envanter</button>
+          <button className={view === 'plans' ? 'active nav-item' : 'nav-item'} onClick={() => go('plans')}>📅 Planlar</button>
+          <button className={view === 'board' ? 'active nav-item' : 'nav-item'} onClick={() => go('board')}>🤝 Ekip panosu</button>
+          <button className={view === 'loans' ? 'active nav-item' : 'nav-item'} onClick={() => go('loans')}>🎒 Ödünç talepleri</button>
+          <button className={view === 'map' ? 'active nav-item' : 'nav-item'} onClick={() => go('map')}>🗺️ Oda haritası</button>
         </div>
         <div className="nav-group">
           <p className="nav-label">Kulüp</p>
-          <button className={view === 'club' ? 'active nav-item' : 'nav-item'} onClick={() => setView('club')}>📣 Kulüp akışı</button>
-          <button className={view === 'team' ? 'active nav-item' : 'nav-item'} onClick={() => setView('team')}>👥 Ekip rehberi</button>
-          <button className={view === 'members' ? 'active nav-item' : 'nav-item'} onClick={() => setView('members')}>🪪 Üyeler</button>
-          <button className={view === 'maintenance' ? 'active nav-item' : 'nav-item'} onClick={() => setView('maintenance')}>🔧 Bakım</button>
+          <button className={view === 'club' ? 'active nav-item' : 'nav-item'} onClick={() => go('club')}>📣 Kulüp akışı</button>
+          <button className={view === 'team' ? 'active nav-item' : 'nav-item'} onClick={() => go('team')}>👥 Ekip rehberi</button>
+          <button className={view === 'members' ? 'active nav-item' : 'nav-item'} onClick={() => go('members')}>🪪 Üyeler</button>
+          <button className={view === 'maintenance' ? 'active nav-item' : 'nav-item'} onClick={() => go('maintenance')}>🔧 Bakım</button>
         </div>
         {isStaff(me?.role) && (
           <div className="nav-group">
             <p className="nav-label">Yönetim</p>
-            <button className={view === 'admin' ? 'active nav-item' : 'nav-item'} onClick={() => setView('admin')}>⚙ Yönetim paneli</button>
+            <button className={view === 'admin' ? 'active nav-item' : 'nav-item'} onClick={() => go('admin')}>⚙ Yönetim paneli</button>
           </div>
         )}
         <div className="nav-group bottom">
           <p className="nav-label">Hesap</p>
-          <button className={view === 'settings' ? 'active nav-item' : 'nav-item'} onClick={() => setView('settings')}>👤 Ayarlar</button>
-          <button className="nav-item" onClick={() => setShowPublic(true)}>🌐 Siteyi gör</button>
+          <button className={view === 'settings' ? 'active nav-item' : 'nav-item'} onClick={() => go('settings')}>👤 Ayarlar</button>
+          <button className="nav-item" onClick={() => { setShowPublic(true); setNavOpen(false) }}>🌐 Siteyi gör</button>
           <button className="nav-item theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙 Koyu tema' : '☀️ Açık tema'}</button>
           <button className="nav-item" onClick={logout}>↪ Çıkış yap</button>
         </div>
@@ -777,7 +811,16 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
 
       <section className="content">
         <header className="topbar">
-          <div>
+          {/* Mobil hamburger: kayan menüyü açar (geniş ekranda gizli) */}
+          <button
+            className="menu-toggle"
+            onClick={() => setNavOpen(true)}
+            aria-label="Menüyü aç"
+            aria-expanded={navOpen}
+          >
+            <span /><span /><span />
+          </button>
+          <div className="topbar-title">
             <p className="eyebrow">CZAL SOFTWARE · ORDEXA STUDIOS</p>
             <h2>{view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : view === 'club' ? 'Kulüp akışı' : view === 'team' ? 'Ekip rehberi' : view === 'members' ? 'Üyeler' : view === 'loans' ? 'Ödünç talepleri' : view === 'maintenance' ? 'Bakım & arıza' : view === 'map' ? 'Oda haritası' : view === 'plans' ? 'Planlar' : view === 'board' ? 'Ekip panosu' : 'Genel görünüm'}</h2>
           </div>

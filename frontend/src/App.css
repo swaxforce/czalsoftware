@@ -412,6 +412,45 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 }
 .nav-item.theme-toggle { border-color: rgba(255, 255, 255, .16); }
 
+/* ── Mobil kayan menü (hamburger) ─────────────────────────────────────── */
+/* iPhone home bar'ının üstünde kalmak için güvenli alan payı */
+:root { --safe-b: env(safe-area-inset-bottom, 0px); }
+.menu-toggle {
+  display: none;                 /* geniş ekranda gizli */
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  width: 42px; height: 42px;
+  flex: 0 0 42px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.menu-toggle span {
+  display: block; height: 2px; width: 100%;
+  background: var(--ink);
+  border-radius: 2px;
+}
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nav-close {
+  display: none;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .06);
+  color: var(--nav-ink);
+  width: 34px; height: 34px;
+  border-radius: 10px;
+  font-size: 20px; line-height: 1;
+  cursor: pointer;
+}
+.nav-backdrop {
+  position: fixed; inset: 0; z-index: 70;
+  background: rgba(10, 14, 25, .55);
+  backdrop-filter: blur(2px);
+  animation: fadeIn .2s ease;
+}
+
 .user-chip {
   display: flex;
   align-items: center;
@@ -941,25 +980,43 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
 
 @media (max-width: 900px) {
   .app-shell { flex-direction: column; }
+
+  /* Sidebar artık ekran dışında bekler; hamburger ile sağdan değil,
+     soldan kayarak gelir. Önceki hâli yatay kaydırmalıydı (dar ekranda
+     menüye ulaşmak zordu). */
   .sidebar {
-    position: static;
-    width: 100%;
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 80;
+    width: min(84vw, 300px);
     flex: none;
     min-height: 0;
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-    overflow-x: auto;
+    height: 100dvh;
+    overflow-y: auto;
+    padding: 18px 16px 28px;
+    gap: 18px;
+    transform: translateX(-100%);
+    transition: transform .28s cubic-bezier(.2, .8, .3, 1);
+    box-shadow: 0 0 60px rgba(0, 0, 0, .35);
   }
-  .nav-group { display: flex; gap: 6px; align-items: center; }
-  .nav-group.bottom { margin-top: 0; }
-  .nav-label { display: none; }
-  .nav-item { width: auto; white-space: nowrap; }
-  .user-chip { margin-left: auto; }
-  .content { padding: 22px 18px 48px; }
-  .topbar { flex-direction: column; align-items: flex-start; }
+  .sidebar.open { transform: translateX(0); }
+  .nav-close { display: block; }
+  .menu-toggle { display: flex; }
+
+  .nav-group { display: grid; gap: 6px; }
+  .nav-group.bottom { margin-top: 14px; }
+  .nav-label { display: block; }
+  .nav-item { width: 100%; white-space: normal; padding: 13px 14px; font-size: 15px; }
+  .user-chip { margin-left: 0; }
+
+  .content { padding: 18px 14px calc(60px + var(--safe-b, 0px)); }
+  .topbar { flex-direction: row; align-items: center; gap: 12px; }
+  .topbar-title { flex: 1; min-width: 0; }
   .welcome-row { align-items: flex-start; }
   .toolbar input { min-width: 0; }
+  .toolbar { flex-wrap: wrap; }
+  .table-wrap { -webkit-overflow-scrolling: touch; }
+  th, td { padding: 11px 14px; }
 }
 
 @media (max-width: 640px) {
@@ -1453,7 +1510,7 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 
 /* ══ Yüzen sohbet ═════════════════════════════════════════════════ */
 .chat-fab {
-  position: fixed; right: 22px; bottom: 22px; z-index: 60;
+  position: fixed; right: 22px; bottom: calc(22px + var(--safe-b, 0px)); z-index: 60;
   width: 54px; height: 54px; border-radius: 50%;
   border: none; cursor: pointer; font-size: 22px;
   background: linear-gradient(135deg, #6b8afd, #9d6bff);
@@ -1563,7 +1620,7 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 
 @media (max-width: 720px) {
   .chat-panel { right: 12px; left: 12px; width: auto; bottom: 80px; }
-  .chat-fab { right: 14px; bottom: 14px; }
+  .chat-fab { right: 14px; bottom: calc(14px + var(--safe-b, 0px)); }
   .bar-row { grid-template-columns: 90px 1fr; }
   .room-svg svg { min-height: 220px; }
 }
