@@ -2,6 +2,8 @@
 __pycache__/
 *.py[cod]
 *$py.class
+# Geçici derleme/analiz çıktıları (tsc --noEmit > tsc-out.txt)
+tsc-out.txt
 .pytest_cache/
 .coverage
 htmlcov/
