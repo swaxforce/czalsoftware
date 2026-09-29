@@ -214,6 +214,56 @@ async def seed_club_demo() -> None:
                         status=TaskStatus.IN_PROGRESS,
                     ),
                 ])
+            # Oda/dolap haritası: haritaya yerlestirilmis ornek konumlar.
+            from app.models.location import Location, LocationKind
+
+            loc_count = (
+                await session.execute(select(func.count()).select_from(Location))
+            ).scalar_one()
+            if loc_count == 0:
+                session.add_all([
+                    Location(
+                        name="Bilgisayar Odası", kind=LocationKind.ROOM,
+                        map_x=4, map_y=6, map_w=40, map_h=58,
+                    ),
+                    Location(
+                        name="Elektronik Dolabı", kind=LocationKind.CABINET,
+                        map_x=48, map_y=6, map_w=22, map_h=36, slots=4,
+                    ),
+                    Location(
+                        name="Proje Rafı", kind=LocationKind.SHELF,
+                        map_x=74, map_y=6, map_w=22, map_h=36, slots=3,
+                    ),
+                    Location(
+                        name="Sarf Malzeme Kutuları", kind=LocationKind.BIN,
+                        map_x=48, map_y=48, map_w=48, map_h=16, slots=2,
+                    ),
+                ])
+
+            # Kulup sohbeti ornek mesaji (7 gun sonra otomatik silinir).
+            from app.models.chat import ChatMessage
+            from app.models.user import User
+
+            chat_count = (
+                await session.execute(select(func.count()).select_from(ChatMessage))
+            ).scalar_one()
+            if chat_count == 0:
+                admin_row = (
+                    await session.execute(
+                        select(User).where(User.role == "admin").order_by(User.id).limit(1)
+                    )
+                ).scalar_one_or_none()
+                if admin_row is not None:
+                    session.add_all([
+                        ChatMessage(
+                            user_id=admin_row.id, team_id=None,
+                            content="Hoş geldiniz! Sohbet 7 gün sonra kendiliğinden silinir.",
+                        ),
+                        ChatMessage(
+                            user_id=admin_row.id, team_id=None,
+                            content="Ekip sohbetlerine soldaki menüden geçebilirsiniz.",
+                        ),
+                    ])
             await session.commit()
     except Exception as exc:  # pragma: no cover - demo ici, akrilik kirar
         logger.warning("Demo icerik seed atlandi: %s", exc)
@@ -224,3 +274,4 @@ if __name__ == "__main__":  # pragma: no cover - elle calistirma kolayligi
 
     logging.basicConfig(level=logging.INFO)
     asyncio.run(ensure_bootstrap_admin())
+    asyncio.run(seed_club_demo())

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
+import { ChatWidget, LoansPanel, MaintenancePanel, RoomMap, Reveal, StatsBoard } from './Modules'
 import './App.css'
 
 type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
-type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number }
+type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number; specs?: string | null }
 type Category = { id: number; name: string; description: string | null }
 type Assignment = { id: number; item_id: number; user_id: number; quantity: number; returned_quantity: number; returned_at: string | null; due_date?: string | null }
 /** Herkese acik, hassas veri icermeyen uye dizini girdisi. */
@@ -74,7 +75,7 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [view, setView] = useState<'overview' | 'inventory' | 'club' | 'team' | 'board' | 'plans' | 'members' | 'admin' | 'settings'>('overview')
+  const [view, setView] = useState<'overview' | 'inventory' | 'club' | 'team' | 'board' | 'plans' | 'members' | 'loans' | 'maintenance' | 'map' | 'admin' | 'settings'>('overview')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('theme') as 'light' | 'dark') || 'light')
   const [me, setMe] = useState<any | null>(null)
   // Cikis yapmadan siteye donmek icin: token varken PublicHome gosterilir.
@@ -130,7 +131,7 @@ export default function App() {
   const [assignQty, setAssignQty] = useState('1')
   const [showAssignModal, setShowAssignModal] = useState(false)
   const [editItem, setEditItem] = useState<Item | null>(null)
-  const [editForm, setEditForm] = useState({ name: '', min_quantity: 0, status: 'available', image_url: '' })
+  const [editForm, setEditForm] = useState({ name: '', min_quantity: 0, status: 'available', image_url: '', specs: '' })
 
   const headers = (json = false) => ({
     Authorization: `Bearer ${token ?? ''}`,
@@ -464,7 +465,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     setEditItem(item)
     setEditForm({
       name: item.name, min_quantity: item.min_quantity,
-      status: item.status, image_url: item.image_url ?? '',
+      status: item.status, image_url: item.image_url ?? '', specs: item.specs ?? '',
     })
   }
 
@@ -481,6 +482,12 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           status: editForm.status,
           // Bos birakilan gorsel linki kaldirilir; dosya yukleme yok, sadece URL.
           image_url: editForm.image_url.trim() || null,
+          // Specs JSON olmali; gecersizse null (bos) gonderilir.
+          specs: (() => {
+            const raw = editForm.specs.trim()
+            if (!raw) return null
+            try { JSON.parse(raw); return raw } catch { return null }
+          })(),
         }),
       })
       setNotice('Ürün güncellendi.')
@@ -734,12 +741,15 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => setView('inventory')}>□ Envanter</button>
           <button className={view === 'plans' ? 'active nav-item' : 'nav-item'} onClick={() => setView('plans')}>📅 Planlar</button>
           <button className={view === 'board' ? 'active nav-item' : 'nav-item'} onClick={() => setView('board')}>🤝 Ekip panosu</button>
+          <button className={view === 'loans' ? 'active nav-item' : 'nav-item'} onClick={() => setView('loans')}>🎒 Ödünç talepleri</button>
+          <button className={view === 'map' ? 'active nav-item' : 'nav-item'} onClick={() => setView('map')}>🗺️ Oda haritası</button>
         </div>
         <div className="nav-group">
           <p className="nav-label">Kulüp</p>
           <button className={view === 'club' ? 'active nav-item' : 'nav-item'} onClick={() => setView('club')}>📣 Kulüp akışı</button>
           <button className={view === 'team' ? 'active nav-item' : 'nav-item'} onClick={() => setView('team')}>👥 Ekip rehberi</button>
           <button className={view === 'members' ? 'active nav-item' : 'nav-item'} onClick={() => setView('members')}>🪪 Üyeler</button>
+          <button className={view === 'maintenance' ? 'active nav-item' : 'nav-item'} onClick={() => setView('maintenance')}>🔧 Bakım</button>
         </div>
         {isStaff(me?.role) && (
           <div className="nav-group">
@@ -769,7 +779,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         <header className="topbar">
           <div>
             <p className="eyebrow">CZAL SOFTWARE · ORDEXA STUDIOS</p>
-            <h2>{view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : view === 'club' ? 'Kulüp akışı' : view === 'team' ? 'Ekip rehberi' : view === 'members' ? 'Üyeler' : view === 'plans' ? 'Planlar' : view === 'board' ? 'Ekip panosu' : 'Genel görünüm'}</h2>
+            <h2>{view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : view === 'club' ? 'Kulüp akışı' : view === 'team' ? 'Ekip rehberi' : view === 'members' ? 'Üyeler' : view === 'loans' ? 'Ödünç talepleri' : view === 'maintenance' ? 'Bakım & arıza' : view === 'map' ? 'Oda haritası' : view === 'plans' ? 'Planlar' : view === 'board' ? 'Ekip panosu' : 'Genel görünüm'}</h2>
           </div>
           <div className="topbar-actions">
             <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
@@ -800,6 +810,21 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <TeamDirectory members={activeMembers} me={me} />
         ) : view === 'members' ? (
           <MembersPage directory={directory} me={me} />
+        ) : view === 'loans' ? (
+          <LoansPanel
+            request={request} staff={staff} me={me} motion={motion === 'on'}
+            setNotice={setNotice} setError={setError}
+          />
+        ) : view === 'maintenance' ? (
+          <MaintenancePanel
+            request={request} items={items} staff={staff} motion={motion === 'on'}
+            setNotice={setNotice} setError={setError}
+          />
+        ) : view === 'map' ? (
+          <RoomMap
+            request={request} items={items} staff={staff} motion={motion === 'on'}
+            setNotice={setNotice} setError={setError}
+          />
         ) : view === 'plans' ? (
           <PlansPage plans={plans} staff={staff} />
         ) : view === 'board' ? (
@@ -928,6 +953,10 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               <article className={`pulse ${lowStockItems.length ? 'warn' : ''}`}><b>{lowStockItems.length}</b><span>düşük stok</span></article>
               <article className="pulse"><b>{activeMembers.length}</b><span>etkin üye</span></article>
             </section>
+
+            <Reveal motion={motion === 'on'}>
+              <StatsBoard request={request} motion={motion === 'on'} />
+            </Reveal>
 
             <div className="split">
               <section className="panel">
@@ -1080,6 +1109,28 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   placeholder="https://…/urun-gorseli.jpg"
                 />
               </label>
+              <label>Teknik özellikler (JSON)
+                <input
+                  value={editForm.specs}
+                  onChange={(e) => setEditForm({ ...editForm, specs: e.target.value })}
+                  placeholder='{"cpu":"i5-12400","ram":"16GB","gpu":"RTX 3060"}'
+                />
+              </label>
+              {editForm.specs.trim().startsWith('{') && (() => {
+                try {
+                  const parsed = JSON.parse(editForm.specs) as Record<string, string>
+                  return (
+                    <p className="hint specs-preview">
+                      {Object.entries(parsed).map(([k, v]) => (
+                        <span key={k}><b>{k.toUpperCase()}</b> {String(v)}</span>
+                      ))}
+                    </p>
+                  )
+                } catch {
+                  return <p className="hint warning">⚠️ JSON geçerli değil; kaydederken boş olur.</p>
+                }
+              })()}
+              <p className="hint">💻 Bilgisayar/kamera gibi ürünler için CPU, RAM, GPU, disk gibi bilgileri JSON olarak yaz.</p>
               <p className="hint">🖼️ Görsel internetten link olarak eklenir — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılırsa kaldırılır.</p>
               <p className="hint">🔢 Stok sayısı bu formda <b>güncellenmez</b>: miktar yalnızca “Stok gir” / “Çıkış” hareketleriyle değişir ve her değişim kayda geçer. Şu anki miktar: <b>{editItem.quantity}</b> adet.</p>
               <button className="primary-button">Kaydet</button>
@@ -1087,6 +1138,9 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           </div>
         </div>
       )}
+
+      {/* Yüzen sohbet: 7 günlük, kulüp geneli + ekip odaları */}
+      <ChatWidget request={request} me={me} staff={staff} />
     </main>
   )
 }

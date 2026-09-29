@@ -164,6 +164,65 @@ async def main() -> int:
             codes.append(r.status_code)
         check("Giris hiz siniri 429 donduruyor", 429 in codes, f"kodlar: {codes}")
 
+        # 8) Yeni modüller: sohbet, ödünç talebi, bakım, istatistik
+        sent = await client.post(
+            "/api/v1/chat/messages", json={"content": "Sohbet çalışıyor mu?"}, headers=junior_headers
+        )
+        check("Sohbet mesaji gonderiliyor", sent.status_code == 201, sent.text[:120])
+        msgs = await client.get("/api/v1/chat/messages", headers=junior_headers)
+        check("Sohbet mesaji listeleniyor", any(
+            m["content"] == "Sohbet çalışıyor mu?" for m in msgs.json()
+        ))
+        rooms = await client.get("/api/v1/chat/rooms", headers=junior_headers)
+        check("Sohbet odalari listeleniyor", rooms.status_code == 200
+              and any(r["team_id"] is None for r in rooms.json()))
+        check("Junior sohbet temizleyemez",
+              (await client.delete("/api/v1/chat/messages", headers=junior_headers)).status_code == 403)
+
+        # Ödünç talebi → onay
+        loan = await client.post(
+            "/api/v1/loans",
+            json={"item_id": item_id, "quantity": 1, "reason": "Duman testi"},
+            headers=junior_headers,
+        )
+        check("Odunc talebi acilabiliyor", loan.status_code == 201, loan.text[:120])
+        loan_id = loan.json()["id"]
+        pending = await client.get("/api/v1/loans?status=pending", headers=admin_headers)
+        check("Staff bekleyen talebi goruyor",
+              any(row["id"] == loan_id for row in pending.json()))
+        approved = await client.post(
+            f"/api/v1/loans/{loan_id}/approve", json={"note": "onay"}, headers=admin_headers
+        )
+        check("Odunc talebi onaylanip zimmet olustu",
+              approved.status_code == 200 and approved.json()["assignment_id"] is not None,
+              approved.text[:160])
+
+        # Bakım: arıza aç → ürün bakımda → çöz → kullanılabilir
+        log = await client.post(
+            "/api/v1/maintenance",
+            json={"item_id": item_id, "description": "Duman testi arızası", "resolved": False},
+            headers=admin_headers,
+        )
+        check("Ariza kaydi aciliyor", log.status_code == 201, log.text[:120])
+        status_after = (await client.get(
+            f"/api/v1/items/{item_id}", headers=admin_headers
+        )).json()["status"]
+        check("Ariza urunu bakima aliyor", status_after == "maintenance", status_after)
+        resolved = await client.post(
+            f"/api/v1/maintenance/{log.json()['id']}/resolve", headers=admin_headers
+        )
+        check("Bakim kapatiliyor", resolved.status_code == 200, resolved.text[:120])
+
+        # İstatistik
+        stats = await client.get("/api/v1/stats/overview", headers=junior_headers)
+        check("Istatistik ucu donuyor", stats.status_code == 200, stats.text[:160])
+        board = stats.json()
+        check("Istatistik grafik verisi var",
+              board["totals"]["members"] >= 2
+              and isinstance(board["by_category"], list)
+              and isinstance(board["monthly_movements"], list))
+
+
     print(f"\n{len(PASSED)}/{len(PASSED) + len(FAILED)} kontrol gecti.")
     if FAILED:
         print("Basarisiz:", ", ".join(FAILED))

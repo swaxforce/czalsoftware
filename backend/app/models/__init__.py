@@ -10,6 +10,9 @@ from app.models.equipment_assignment import EquipmentAssignment
 from app.models.club import (
     ClubPlan, PlanStatus, Team, TeamTask, TaskStatus, TeamMessage, MessageKind,
 )
+from app.models.chat import (
+    ChatMessage, ChatScope, LoanRequest, LoanStatus, MaintenanceLog, MaintenanceKind,
+)
 
 __all__ = [
 	"User", "UserRole", "Category", "Item", "ItemStatus", "Transaction",
@@ -19,4 +22,6 @@ __all__ = [
 	"EquipmentAssignment",
 	"ClubPlan", "PlanStatus", "Team", "TeamTask", "TaskStatus",
 	"TeamMessage", "MessageKind",
+	"ChatMessage", "ChatScope", "LoanRequest", "LoanStatus",
+	"MaintenanceLog", "MaintenanceKind",
 ]

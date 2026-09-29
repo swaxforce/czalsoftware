@@ -15,6 +15,11 @@ class ItemCreate(BaseModel):
     status: ItemStatus = ItemStatus.AVAILABLE
     holder_id: Optional[int] = None
     location_id: Optional[int] = None
+    specs: Optional[str] = Field(
+        None,
+        max_length=2000,
+        description='Teknik özellikler: {"cpu":"...","ram":"16GB","gpu":"..."} JSON metni',
+    )
     quantity: int = Field(0, ge=0)
     min_quantity: int = Field(0, ge=0)
 
@@ -32,6 +37,7 @@ class ItemUpdate(BaseModel):
     status: Optional[ItemStatus] = None
     holder_id: Optional[int] = None
     location_id: Optional[int] = None
+    specs: Optional[str] = Field(None, max_length=2000)
     min_quantity: Optional[int] = Field(None, ge=0)
 
 
@@ -44,6 +50,7 @@ class ItemRead(BaseModel):
     status: ItemStatus
     holder_id: Optional[int]
     location_id: Optional[int]
+    specs: Optional[str] = None
     quantity: int
     min_quantity: int
     created_at: datetime

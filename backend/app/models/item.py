@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import String, DateTime, Enum, ForeignKey, Integer, func
+from sqlalchemy import String, DateTime, Enum, ForeignKey, Integer, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, utcnow
 
@@ -25,6 +25,8 @@ class Item(Base):
     status: Mapped[ItemStatus] = mapped_column(Enum(ItemStatus), default=ItemStatus.AVAILABLE, nullable=False)
     holder_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
     location_id: Mapped[Optional[int]] = mapped_column(ForeignKey("locations.id"), nullable=True)
+    # Teknik özellikler (CPU/RAM/GPU...) — JSON metin olarak saklanır.
+    specs: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     quantity: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     min_quantity: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(

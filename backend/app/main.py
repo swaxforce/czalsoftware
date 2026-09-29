@@ -25,6 +25,7 @@ from app.api.v1.content import (
 from app.api.v1.club import plans_router, teams_router
 from app.api.v1.assignments import router as assignments_router, item_router as assignment_item_router
 from app.api.v1.exports import router as exports_router
+from app.api.v1.chat import router as chat_router
 
 
 settings = get_settings()
@@ -254,6 +255,7 @@ app.include_router(assignment_item_router, prefix="/api/v1")
 app.include_router(exports_router, prefix="/api/v1")
 app.include_router(plans_router, prefix="/api/v1")
 app.include_router(teams_router, prefix="/api/v1")
+app.include_router(chat_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["Health"])

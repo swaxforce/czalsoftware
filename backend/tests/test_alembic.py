@@ -13,8 +13,8 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    assert len(revisions) == 13
-    assert revisions[0].revision == "b2c3d4e5f607"
+    assert len(revisions) == 14
+    assert revisions[0].revision == "c3d4e5f6a7b9"
     role_revision = next(r for r in revisions if r.revision == "c3d4e5f6a7b8")
     assert "junior" in role_revision.doc and "senior" in role_revision.doc
     club_revision = next(r for r in revisions if r.revision == "a9f1e2d3c4b5")

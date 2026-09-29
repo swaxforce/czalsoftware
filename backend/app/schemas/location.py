@@ -10,6 +10,12 @@ class LocationCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     kind: LocationKind
     parent_id: Optional[int] = None
+    # SVG oda haritası: 0-100 yüzde koordinatlar.
+    map_x: Optional[int] = Field(None, ge=0, le=100)
+    map_y: Optional[int] = Field(None, ge=0, le=100)
+    map_w: int = Field(100, ge=5, le=100)
+    map_h: int = Field(100, ge=5, le=100)
+    slots: int = Field(1, ge=1, le=50)
 
 
 class LocationRead(BaseModel):
@@ -17,6 +23,11 @@ class LocationRead(BaseModel):
     name: str
     kind: LocationKind
     parent_id: Optional[int]
+    map_x: Optional[int] = None
+    map_y: Optional[int] = None
+    map_w: int = 100
+    map_h: int = 100
+    slots: int = 1
     created_at: datetime
 
     model_config = {"from_attributes": True}

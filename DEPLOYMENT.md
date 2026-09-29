@@ -54,6 +54,19 @@ CORS_ORIGINS=https://klup-frontend.keremberkboy2.workers.dev,http://localhost:51
 - Canlı güvenlik duman testi: `python -m scripts.verify_security` (geçici SQLite kullanır, siler)
 
 
+### Yeni modüller (chat, ödünç, bakım, harita)
+
+| Modül | Davranış |
+| --- | --- |
+| 💬 Sohbet | Kulüp geneli + her ekip için ayrı oda. Mesajlar **7 gün sonra otomatik silinir**. Ekip odasına yalnız o ekibe atanmış üyeler ve staff yazabilir. Admin her odayı temizleyebilir. |
+| 🎒 Ödünç talepleri | Üye stoktaki ürünü ister → senior/admin onaylar (onayda stok düşer, zimmet açılır) veya gerekçeyle reddeder. Üye kendi talebini iptal edebilir. |
+| 🔧 Bakım günlüğü | Arıza kaydı açılınca ürün "bakımda" durumuna geçer (zimmetlenemez). Bakım bitince ürün otomatik kullanılabilir olur. |
+| 🗺️ Oda haritası | Konumlar SVG haritaya yerleştirilir; dolap tıklanınca raflar ve içindeki ürünler görünür. |
+| 📊 Pano istatistikleri | Kategori dağılımı, en çok zimmetlenenler, aylık stok hareketi (harici grafik kütüphanesi yok). |
+| 📜 Kaydırma animasyonu | `IntersectionObserver` ile kutu kutu belirir; **Ayarlar > Animasyonlar** kapalıysa veya `prefers-reduced-motion` açıksa devre dışı. |
+
+İlk açılışta tablolar boşsa örnek içerik (3 plan, 2 ekip, 4 konum, 2 sohbet mesajı) otomatik eklenir.
+
 ### Kalıcı admin hesabı (bootstrap)
 
 Backend her açılışta, aşağıdaki env değerlerine göre admin hesabının var
