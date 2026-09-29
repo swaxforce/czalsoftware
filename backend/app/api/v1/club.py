@@ -184,6 +184,12 @@ async def update_task(
         raise HTTPException(status_code=404, detail="Görev bulunamadı")
     data = payload.model_dump(exclude_unset=True)
     if current_user.role.value not in _STAFF_ROLES:
+        # Üye yalnızca kendi atandığı görevin ilerleme/durumunu güncelleyebilir.
+        if task.assignee_id is None or task.assignee_id != current_user.id:
+            raise HTTPException(
+                status_code=403,
+                detail="Yalnızca bu göreve atanan üye ilerleme paylaşabilir",
+            )
         # Sadece ilerleme/durum; atama, süre, başlık staff'e ait.
         for key in ("title", "description", "assignee_id", "due_date"):
             data.pop(key, None)

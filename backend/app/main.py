@@ -10,6 +10,7 @@ from starlette.responses import JSONResponse
 
 from app.core import bootstrap
 from app.core.config import get_settings
+from app.core.ratelimit import limiter
 from app.db.session import engine
 from app.api.v1.auth import router as auth_router
 from app.api.v1.categories import router as categories_router
@@ -80,6 +81,18 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# ── Hız sınırı (slowapi) ──────────────────────────────────────────────────
+# /auth/login ve /auth/register IP başına sınırlıdır (bkz. auth.py'deki
+# @limiter.limit). Lokal SQLite testlerinde otomatik devre dışıdır.
+from slowapi.errors import RateLimitExceeded  # noqa: E402
+from slowapi import _rate_limit_exceeded_handler  # noqa: E402
+
+app.state.limiter = limiter
+app.add_exception_handler(
+    RateLimitExceeded,
+    _rate_limit_exceeded_handler,
+)
+
 # CORS Middleware
 # allow_origin_regex sayesinde Render uzerindeki CORS_ORIGINS env var'i eksik
 # kalsa bile Cloudflare Workers/Pages gibi yaygin platformlardan gelen
@@ -100,6 +113,22 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# Güvenlik başlıkları: tarayıcıya clickjacking'e karşı çerçeveye gömülmeyi
+# yasakla, MIME koklamayı kapat ve form verisini yalnızca aynı origin'e gönder.
+# Not: Cloudflare önünde de çalışır; CSP burada raporlama yapmadan uygulanır.
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    )
+    return response
 
 
 # ── Türkçe doğrulama mesajları ────────────────────────────────────────────
@@ -134,8 +163,8 @@ def _turkish_validation_messages(errors: list[dict]) -> list[str]:
             messages.append(f"“{label}” en fazla {ctx.get('max_length', '?')} karakter olmalı.")
         elif "email" in etype:
             messages.append("“E-posta” geçerli bir adres olmalı (örn. ad@ornek.com).")
-        elif "url" in etype:
-            messages.append(f"“{label}” geçerli bir bağlantı olmalı (https:// ile başlamalı).")
+        elif "url" in etype or (isinstance(ctx.get("error"), ValueError) and "url" in str(ctx.get("error")).lower()):
+            messages.append(f"“{label}” geçerli ve https:// ile başlayan bir bağlantı olmalı.")
         elif etype in ("value_error", "greater_than_equal", "less_than_equal",
                        "greater_than", "less_than", "int_parsing", "float_parsing"):
             messages.append(str(ctx.get("error") or err.get("msg") or f"“{label}” için girilen değer geçersiz."))
@@ -202,7 +231,9 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
     return JSONResponse(
         status_code=status_code,
-        content={"detail": detail, "error": exc_text[:300]},
+        # GUVENLIK: ic hata detayi (`error`) yanitta verilmez; logda kalir.
+        # Bilinmeyen bir istisnanin DB metnini herkese acmak bilgi sizintisidir.
+        content={"detail": detail},
         headers=headers,
     )
 
@@ -246,11 +277,13 @@ async def readiness_check():
             await conn.execute(text("SELECT 1"))
             await conn.execute(text("SELECT id FROM users LIMIT 1"))
     except Exception as exc:
+        # GUVENLIK: DB hata metni herkese acilmaz; logda kalir.
+        logger.warning("Readiness DB kontrolu basarisiz: %s", exc, exc_info=True)
         return JSONResponse(
             status_code=503,
             content={
                 "status": "not_ready",
-                "detail": f"Veritabani henuz hazir degil: {exc!s}"[:500],
+                "detail": "Veritabanı henüz hazır değil (migration sürüyor olabilir).",
                 "bootstrap_admin": bootstrap.LAST_STATUS,
             },
         )

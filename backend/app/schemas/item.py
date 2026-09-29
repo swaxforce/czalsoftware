@@ -4,12 +4,13 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 from app.models.item import ItemStatus
+from app.schemas.content import HttpsUrl
 
 
 class ItemCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
     serial_number: Optional[str] = Field(None, max_length=100)
-    image_url: Optional[str] = Field(None, max_length=2048)
+    image_url: Optional[HttpsUrl] = Field(None, max_length=2048)
     category_id: Optional[int] = None
     status: ItemStatus = ItemStatus.AVAILABLE
     holder_id: Optional[int] = None
@@ -19,14 +20,18 @@ class ItemCreate(BaseModel):
 
 
 class ItemUpdate(BaseModel):
+    """Parçalı güncelleme; stok miktarı buradan değiştirilemez.
+
+    Miktar değişimleri yalnızca stock-movements uçları üzerinden yapılır;
+    böylece her değişikliğin hareket kaydı (önce/sonra + sebep) olur.
+    """
     name: Optional[str] = Field(None, min_length=1, max_length=200)
     serial_number: Optional[str] = Field(None, max_length=100)
-    image_url: Optional[str] = Field(None, max_length=2048)
+    image_url: Optional[HttpsUrl] = Field(None, max_length=2048)
     category_id: Optional[int] = None
     status: Optional[ItemStatus] = None
     holder_id: Optional[int] = None
     location_id: Optional[int] = None
-    quantity: Optional[int] = Field(None, ge=0)
     min_quantity: Optional[int] = Field(None, ge=0)
 
 

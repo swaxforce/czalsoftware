@@ -1,7 +1,7 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List, Any
 from functools import lru_cache
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 import json
 
 
@@ -65,12 +65,18 @@ class Settings(BaseSettings):
         "https://klup-frontend.keremberkboy2.workers.dev",
     ]
     # CORS_ORIGINS listesini elle guncellemek zorunda kalmamak icin ek regex.
-    # Cloudflare Workers/Pages, Vercel, Netlify, Render ve localhost'un
-    # herhangi bir portundan gelen istekleri kabul eder.
+    # Yalnızca kulübün kendi Cloudflare adresi kabul edilir; herkese açık
+    # *.workers.dev / *.github.io kalıpları bilinçli olarak kaldırıldı.
     CORS_ORIGIN_REGEX: str = (
-        r"https://([a-z0-9-]+\.)*(workers\.dev|pages\.dev|vercel\.app|netlify\.app|onrender\.com|github\.io)"
+        r"https://klup-frontend\.keremberkboy2\.workers\.dev"
         r"|http://(localhost|127\.0\.0\.1)(:\d+)?"
     )
+    # Giris/kayit bruteforce denemelerine karsi IP basina sinir (slowapi).
+    # Lokal SQLite gelistirmesinde otomatik kapatilir (asagidaki validator).
+    RATE_LIMIT_ENABLED: bool = True
+    LOGIN_RATE_LIMIT: str = "30/minute"
+    REGISTER_RATE_LIMIT: str = "10/minute"
+
 
     # Kalici (bootstrap) admin hesabi. Varsayilan e-posta BOS tutulur;
     # gercek deger Render dashboard > Environment > BOOTSTRAP_ADMIN_EMAIL
@@ -95,6 +101,32 @@ class Settings(BaseSettings):
         case_sensitive=True,
         extra="ignore"
     )
+
+    @model_validator(mode="after")
+    def _uretimde_guvenli_varsayilanlari_reddet(self):
+        """Üretim dağıtımında zayıf SECRET_KEY ile açılışı engelle.
+
+        Lokal SQLite geliştirmede varsayılan SECRET_KEY'e izin verilir;
+        ama gerçek bir Postgres DATABASE_URL varken varsayılan SECRET_KEY
+        kalırsa uygulama açılmaz. Böylece güçsüz imzayla token üretilmez.
+        """
+        if "sqlite" not in (self.DATABASE_URL or ""):
+            if self.SECRET_KEY in (
+                "dev-secret-key-change-in-production",
+                "change-this-secret-before-production",
+                "secret",
+            ):
+                raise ValueError(
+                    "SECRET_KEY üretim ortamında değiştirilmelidir "
+                    "(Render dashboard > Environment)."
+                )
+        else:
+            # Lokal test/gelistirme: ayni IP'den yuzlerce login normaldir;
+            # hiz siniri yanlis alarm uretmesin diye kapatilir. Ortam degiskeni
+            # ile acikca istendiyse (model_fields_set) saygi gorulur.
+            if "RATE_LIMIT_ENABLED" not in self.model_fields_set:
+                self.RATE_LIMIT_ENABLED = False
+        return self
 
     _normalize_db = field_validator("DATABASE_URL", mode="before")(_normalize_db_url)
     _parse_cors_origins = field_validator("CORS_ORIGINS", mode="before")(_parse_cors)

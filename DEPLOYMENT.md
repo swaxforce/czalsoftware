@@ -27,11 +27,32 @@ backend, frontend adresini tanımıyor demektir. Çözüm:
 CORS_ORIGINS=https://klup-frontend.keremberkboy2.workers.dev,http://localhost:5173
 ```
 
-- Ek olarak backend, `CORS_ORIGIN_REGEX` sayesinde Cloudflare Workers/Pages
-  (`*.workers.dev`, `*.pages.dev`), Vercel, Netlify, Render ve localhost
-  adreslerini **otomatik** kabul eder; yani env var girilmese bile bu adresler çalışır.
+- Ek olarak backend, `CORS_ORIGIN_REGEX` sayesinde **yalnızca kendi** Cloudflare
+  adresini (`https://klup-frontend.keremberkboy2.workers.dev`) ve `localhost`
+  adreslerini kabul eder. Genel `*.workers.dev` / `*.github.io` kalıpları
+  bilerek kullanılmaz; başka bir domain eklemek isterseniz `CORS_ORIGINS`
+  env var'ına yazmanız yeterlidir.
 - CORS değişikliğinden sonra Render'da servisi **Manual Deploy > Deploy latest commit**
   ile yeniden başlatın (env var değişikliği tek başına eski süreci güncellemez).
+
+### Güvenlik (bu depoda uygulanan kurallar)
+
+| Konu | Durum |
+| --- | --- |
+| `SECRET_KEY` | Postgres'te varsayılan değerle **açılış reddedilir**; Render'dan `generateValue: true` gelir. |
+| Giriş/kayıt hız sınırı | `slowapi`: IP başına `LOGIN_RATE_LIMIT` (varsayılan 30/dk) ve `REGISTER_RATE_LIMIT` (10/dk). Lokal SQLite'da otomatik kapalı. |
+| Rol yükseltme | Senior rol/şifre/aktiflik değiştiremez, admin hesabına dokunamaz; son aktif admin pasifleştirilemez. |
+| Üye listesi | `GET /api/v1/exports/members.csv` yalnızca staff; hücreler Excel formül enjeksiyonuna karşı korunur. |
+| Üye dizini | `GET /api/v1/auth/directory` herkese açık ama **e-posta/telefon/kullanıcı adı içermez**. |
+| Stok bütünlüğü | `PUT /items/{id}` miktarı değiştiremez; miktar yalnızca `/stock-movements` ile oynanır. |
+| Denetim kaydı | Onay/red, rol değişikliği, pasifleştirme, zimmet ve iade `AuditLog`'a yazılır; ekranda **Yönetim > Denetim kaydı**. |
+| Hata sızıntısı | 500 yanıtlarında ve `/ready` çıktısında iç hata metni dışarı verilmez. |
+| Kapteyner | Backend `appuser`, frontend `nginx` kullanıcısı ile root olmadan çalışır. |
+| CI | `.github/workflows/ci.yml`: her push'ta `pytest` + `npm run build`. |
+
+- Testler: `cd backend && pip install -r requirements-dev.txt && python -m pytest -q`
+- Canlı güvenlik duman testi: `python -m scripts.verify_security` (geçici SQLite kullanır, siler)
+
 
 ### Kalıcı admin hesabı (bootstrap)
 

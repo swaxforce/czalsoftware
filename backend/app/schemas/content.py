@@ -1,14 +1,19 @@
 from datetime import date as DateType, datetime
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
+from typing import Annotated
+
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models.content import PublicationStatus
+
+
+HttpsUrl = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
 
 
 class PublicationBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     summary: str = Field(..., min_length=1, max_length=10000)
     content: str | None = Field(None, max_length=50000)
-    image_url: AnyHttpUrl | None = None
+    image_url: HttpsUrl | None = None
     date: DateType
     status: PublicationStatus = PublicationStatus.DRAFT
 
@@ -21,7 +26,7 @@ class PublicationUpdate(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=200)
     summary: str | None = Field(None, min_length=1, max_length=10000)
     content: str | None = Field(None, max_length=50000)
-    image_url: AnyHttpUrl | None = None
+    image_url: HttpsUrl | None = None
     date: DateType | None = None
     status: PublicationStatus | None = None
 

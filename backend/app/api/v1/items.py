@@ -21,6 +21,8 @@ router = APIRouter(prefix="/items", tags=["Items"])
 async def list_items(
     search: str | None = Query(None, min_length=1),
     category_id: int | None = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     _: object = Depends(get_current_active_user),
 ):
@@ -31,7 +33,7 @@ async def list_items(
         )
     if category_id is not None:
         query = query.where(Item.category_id == category_id)
-    result = await db.execute(query)
+    result = await db.execute(query.limit(limit).offset(offset))
     return result.scalars().all()
 
 

@@ -106,11 +106,13 @@ async def _create_movement(
 @router.get("", response_model=List[StockMovementRead])
 async def list_stock_movements(
     item_id: int | None = Query(None, ge=1),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(get_current_active_user),
 ):
     query = select(StockMovement).order_by(StockMovement.timestamp.desc(), StockMovement.id.desc())
     if item_id is not None:
         query = query.where(StockMovement.item_id == item_id)
-    result = await db.execute(query)
+    result = await db.execute(query.limit(limit).offset(offset))
     return result.scalars().all()

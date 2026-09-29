@@ -47,3 +47,11 @@ build/
 .tools/
 backend/.pytmp/
 backend/.tmp-python/
+
+# AI/editor ajan artiklari (repo icinde gerek yok)
+Modelfile
+opencode.json
+.freebuff/
+.claude/
+.cursor/
+

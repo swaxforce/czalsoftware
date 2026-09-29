@@ -122,7 +122,28 @@ async def test_team_board_tasks_and_messages():
         )
         assert junior_task.status_code == 403
 
-        # Junior ilerleme paylasir -> otomatik akis mesaji dusmeli.
+        # Gorev atanmadan ilerleme paylasilamaz (gorev henüz kimseye atanmamis).
+        # Bu kural "baska uzveye yardim" acigini kapatir.
+        unassigned = await client.patch(
+            f"/api/v1/teams/{team_id}/tasks/{task_id}",
+            json={"progress": 40},
+            headers=junior,
+        )
+        assert unassigned.status_code == 403
+
+        # Staff gorevi ujyeye atar -> artik o uye ilerleme paylaşabilir.
+        me = await client.get("/api/v1/auth/me", headers=junior)
+        assert me.status_code == 200
+        junior_id = me.json()["id"]
+        assign = await client.patch(
+            f"/api/v1/teams/{team_id}/tasks/{task_id}",
+            json={"assignee_id": junior_id},
+            headers=senior,
+        )
+        assert assign.status_code == 200, assign.text
+        assert assign.json()["assignee_id"] == junior_id
+
+        # Junior (atanan uye) ilerleme paylasir -> otomatik akis mesaji dusmeli.
         progress = await client.patch(
             f"/api/v1/teams/{team_id}/tasks/{task_id}",
             json={"progress": 40, "status": "in_progress"},

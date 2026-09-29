@@ -1385,6 +1385,57 @@ html[data-motion="off"] *::after {
 }
 .theme-row.compact button { padding: 4px 12px; font-size: 0.8rem; }
 
+/* ── Yeni modüller: üyeler, QR, düşük stok, denetim kaydı ─────────────── */
+.danger-text { color: var(--red, #d4543f); }
+
+.member-grid {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.member-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line, rgba(120, 130, 160, 0.25));
+  border-radius: 14px;
+  background: var(--surface, rgba(255, 255, 255, 0.6));
+  transition: transform .18s ease, border-color .18s ease;
+}
+.member-card:hover { transform: translateY(-2px); border-color: var(--line-strong, rgba(120, 130, 160, 0.5)); }
+.member-card.is-me { border-color: var(--accent, #6b8afd); }
+.member-card > div { flex: 1; min-width: 0; }
+.member-card strong { display: block; font-size: .95rem; }
+.member-card small { display: block; font-size: .78rem; color: var(--muted, #6b7280); }
+
+.qr-modal { text-align: center; }
+.qr-holder {
+  display: inline-flex; padding: 14px; margin: 10px 0;
+  background: #fff; border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .18);
+}
+.qr-value code {
+  font-size: .82rem; letter-spacing: .06em;
+  background: var(--line, rgba(120, 130, 160, .18));
+  padding: 3px 10px; border-radius: 999px;
+}
+.qr-modal .row-actions { justify-content: center; margin-top: 10px; }
+
+.low-stock-panel { border-color: rgba(212, 84, 63, .35); }
+.low-stock-panel h2 { color: var(--red, #d4543f); }
+.admin-list article.overdue { border-color: rgba(212, 84, 63, .5); }
+.admin-list article.overdue strong { color: var(--red, #d4543f); }
+
+.plans-filter { display: inline-flex; gap: 6px; }
+.plans-filter button.selected { background: var(--accent, #6b8afd); color: #fff; border-color: transparent; }
+
+.audit-view .hint { margin-bottom: 12px; }
+.audit-view table td { vertical-align: top; }
+.audit-view .status.available { white-space: nowrap; }
+
+@media (max-width: 720px) {
+  .member-grid { grid-template-columns: 1fr; }
+  .plans-filter { flex-wrap: wrap; }
+}
+
 /* Genel olarak ince dokunuşlar */
 table td small { display: block; opacity: 0.75; font-size: 0.76rem; margin-top: 2px; }
 .actions button { font-size: 0.78rem; padding: 4px 9px; }

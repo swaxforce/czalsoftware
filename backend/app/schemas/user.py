@@ -69,6 +69,21 @@ class UserRead(UserBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class DirectoryEntry(BaseModel):
+    """Aktif uye dizini girdisi.
+
+    Bilerek MINIMAL: e-posta, telefon ve kullanici adi gibi hassas alanlar
+    yer almaz. Junior da bu listeyi gorebilir (kim, hangi rolde).
+    """
+    id: int
+    full_name: str
+    team_role: Optional[str] = None
+    category: Optional[str] = None
+    role: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class UserReadWithTokens(UserRead):
     """Token ile birlikte kullanıcı yanıtı."""
     access_token: str

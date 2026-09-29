@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { QRCodeSVG } from 'qrcode.react'
 import './App.css'
 
 type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
 type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number }
 type Category = { id: number; name: string; description: string | null }
-type Assignment = { id: number; item_id: number; user_id: number; quantity: number; returned_quantity: number; returned_at: string | null }
+type Assignment = { id: number; item_id: number; user_id: number; quantity: number; returned_quantity: number; returned_at: string | null; due_date?: string | null }
+/** Herkese acik, hassas veri icermeyen uye dizini girdisi. */
+type DirectoryEntry = { id: number; full_name: string; team_role: string | null; category: string | null; role: Role }
 type Publication = { id: number; title: string; summary: string; content: string | null; image_url?: string | null; date: string; status?: 'draft' | 'published' | 'archived' }
 
 // Kulüp cesitlilik modülleri
@@ -14,7 +17,7 @@ type Team = { id: number; name: string; description: string | null }
 type TeamTask = { id: number; team_id: number; title: string; description: string | null; assignee_id: number | null; created_by: number | null; due_date: string | null; progress: number; status: 'open' | 'in_progress' | 'done' }
 type TeamMessage = { id: number; team_id: number; user_id: number | null; content: string; kind: 'message' | 'announcement'; created_at: string }
 
-type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'code' | 'users' | 'categories' | 'plans'
+type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'code' | 'users' | 'categories' | 'plans' | 'audit'
 
 type Role = 'admin' | 'senior' | 'junior'
 
@@ -71,7 +74,7 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [view, setView] = useState<'overview' | 'inventory' | 'club' | 'team' | 'board' | 'plans' | 'admin' | 'settings'>('overview')
+  const [view, setView] = useState<'overview' | 'inventory' | 'club' | 'team' | 'board' | 'plans' | 'members' | 'admin' | 'settings'>('overview')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('theme') as 'light' | 'dark') || 'light')
   const [me, setMe] = useState<any | null>(null)
   // Cikis yapmadan siteye donmek icin: token varken PublicHome gosterilir.
@@ -115,20 +118,52 @@ export default function App() {
   const [users, setUsers] = useState<any[]>([])
   const [plans, setPlans] = useState<Plan[]>([])
   const [search, setSearch] = useState('')
+  /** Her rol icin acik uye dizini (e-posta/telefon icermez). */
+  const [directory, setDirectory] = useState<DirectoryEntry[]>([])
+  /** /items/low-stock ucundan gelen minimumun altindaki urunler. */
+  const [lowStock, setLowStock] = useState<Item[]>([])
+  const [qrItem, setQrItem] = useState<Item | null>(null)
+  const [assignDueDate, setAssignDueDate] = useState('')
 
   const [selectedItem, setSelectedItem] = useState<Item | null>(null)
   const [assignUserId, setAssignUserId] = useState('')
   const [assignQty, setAssignQty] = useState('1')
   const [showAssignModal, setShowAssignModal] = useState(false)
   const [editItem, setEditItem] = useState<Item | null>(null)
-  const [editForm, setEditForm] = useState({ name: '', quantity: 0, min_quantity: 0, status: 'available', image_url: '' })
+  const [editForm, setEditForm] = useState({ name: '', min_quantity: 0, status: 'available', image_url: '' })
 
   const headers = (json = false) => ({
     Authorization: `Bearer ${token ?? ''}`,
     ...(json ? { 'Content-Type': 'application/json' } : {}),
   })
 
-  async function request(path: string, options: RequestInit = {}) {
+  /**
+   * Access token suresi dolduysa refresh token ile sessizce yeniler.
+   * Backend refresh ucu pasif hesabi reddettigi icin yeni token gelmezse
+   * false doner ve kullanici cikis yapar.
+   */
+  async function refreshSession(): Promise<boolean> {
+    const stored = localStorage.getItem('refresh_token')
+    if (!stored) return false
+    try {
+      const response = await fetch(`${API}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: stored }),
+      })
+      if (!response.ok) return false
+      const data = await response.json().catch(() => null)
+      if (!data?.access_token) return false
+      localStorage.setItem('access_token', data.access_token)
+      if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token)
+      setToken(data.access_token)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function request(path: string, options: RequestInit = {}, allowRefresh = true) {
     let response: Response
     try {
       response = await fetch(`${API}${path}`, {
@@ -139,8 +174,13 @@ export default function App() {
       throw new Error('Sunucuya ulaşılamadı. Backend yeni uyanıyor olabilir (30-60 sn bekleyip tekrar deneyin); internet bağlantınızı ve API adresini kontrol edin.')
     }
     if (response.status === 401) {
+      // 401 = access token gecersiz/suresi dolmus olabilir; bir kez yenile.
+      if (allowRefresh && (await refreshSession())) {
+        return request(path, options, false)
+      }
+      localStorage.removeItem('refresh_token')
       logout()
-      throw new Error('Oturum süresi doldu.')
+      throw new Error('Oturum süresi doldu. Lütfen tekrar giriş yap.')
     }
     if (!response.ok) {
       const body = await response.json().catch(() => null)
@@ -168,17 +208,22 @@ export default function App() {
       setMe(m)
       // Kulup icerigi her rol icin acik: junior da besleme gorebilsin.
       const canListUsers = m?.role === 'admin' || m?.role === 'senior'
-      const [ann, ach, usr, pln] = await Promise.all([
+      const [ann, ach, usr, pln, dir, low] = await Promise.all([
         request('/api/v1/announcements').catch(() => []),
         request('/api/v1/achievements').catch(() => []),
         canListUsers ? request('/api/v1/auth/users').catch(() => []) : Promise.resolve([]),
         request('/api/v1/plans').catch(() => []),
+        // Uye dizini herkese acik (hassas veri icermeyen minimal liste).
+        request('/api/v1/auth/directory').catch(() => []),
+        request('/api/v1/items/low-stock').catch(() => []),
       ])
       const merged = [...(ann as Publication[]), ...(ach as Publication[])]
         .sort((x, y) => String(y.date).localeCompare(String(x.date)))
       setFeed(merged)
       setUsers(usr as any[])
       setPlans(pln as Plan[])
+      setDirectory(dir as DirectoryEntry[])
+      setLowStock(low as Item[])
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Veriler yüklenemedi.')
     }
@@ -188,6 +233,7 @@ export default function App() {
 
   function logout() {
     localStorage.removeItem('access_token')
+    localStorage.removeItem('refresh_token')
     setToken(null)
     setItems([])
     setCategories([])
@@ -195,6 +241,9 @@ export default function App() {
     setFeed([])
     setUsers([])
     setPlans([])
+    setDirectory([])
+    setLowStock([])
+    setQrItem(null)
     setMe(null)
     setView('overview')
     setShowPublic(false)
@@ -288,6 +337,8 @@ export default function App() {
         throw new Error(response.status === 403 ? msg : msg)
       }
       localStorage.setItem('access_token', body.access_token)
+      // Refresh token saklanir: access token dolunca oturum duser.
+      if (body.refresh_token) localStorage.setItem('refresh_token', body.refresh_token)
       setToken(body.access_token)
       setShowLogin(false)
       clearAuthForms()
@@ -361,22 +412,47 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     try {
       await request(`/api/v1/assignments/items/${selectedItem.id}`, {
         method: 'POST',
-        body: JSON.stringify({ user_id: Number(assignUserId), quantity: Number(assignQty) }),
+        body: JSON.stringify({
+          user_id: Number(assignUserId),
+          quantity: Number(assignQty),
+          // Bos birakiliyorsa gonderilmez (opsiyonel iade tarihi).
+          ...(assignDueDate ? { due_date: assignDueDate } : {}),
+        }),
       })
       setNotice('Zimmet kaydı oluşturuldu.')
       setShowAssignModal(false)
       setAssignUserId('')
       setAssignQty('1')
+      setAssignDueDate('')
       await loadPrivateData()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Zimmet işlemi başarısız.')
     }
   }
 
+  /** Kismi veya tam iade: kalan adet kadar dondurulur, kayit kapanir. */
   async function returnAssignment(a: Assignment) {
+    const outstanding = Math.max(1, a.quantity - (a.returned_quantity ?? 0))
+    const raw = window.prompt(
+      `“${itemById.get(a.item_id)?.name ?? 'Ürün'}” için ne kadar iade alınacak?\n` +
+      `Zimmet: ${a.quantity} adet · Kalan: ${outstanding} adet\n` +
+      `Tamamı için boş bırak (${outstanding}).`,
+      String(outstanding),
+    )
+    if (raw === null) return
+    const qty = raw.trim() === '' ? outstanding : Number(raw)
+    if (!Number.isInteger(qty) || qty <= 0 || qty > outstanding) {
+      setError(`1 ile ${outstanding} arasında bir tam sayı gir.`)
+      return
+    }
     try {
-      await request(`/api/v1/assignments/${a.id}/return`, { method: 'POST', body: JSON.stringify({}) })
-      setNotice('Ekipman iade alındı.')
+      await request(`/api/v1/assignments/${a.id}/return`, {
+        method: 'POST',
+        body: JSON.stringify(qty === outstanding ? {} : { quantity: qty }),
+      })
+      setNotice(qty === outstanding
+        ? 'Ekipman tam olarak iade alındı ✅'
+        : `Kısmi iade alındı: ${qty} adet (${outstanding - qty} adet hâlâ üyede).`)
       await loadPrivateData()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'İade işlemi başarısız.')
@@ -387,7 +463,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
   function openEdit(item: Item) {
     setEditItem(item)
     setEditForm({
-      name: item.name, quantity: item.quantity, min_quantity: item.min_quantity,
+      name: item.name, min_quantity: item.min_quantity,
       status: item.status, image_url: item.image_url ?? '',
     })
   }
@@ -400,7 +476,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         method: 'PUT',
         body: JSON.stringify({
           name: editForm.name,
-          quantity: Number(editForm.quantity),
+          // Miktar burada GONDERILMEZ: stok yalnizca hareket kaydiyla oynar.
           min_quantity: Number(editForm.min_quantity),
           status: editForm.status,
           // Bos birakilan gorsel linki kaldirilir; dosya yukleme yok, sadece URL.
@@ -490,7 +566,11 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     [items, search],
   )
   const activeAssignments = assignments.filter((a) => !a.returned_at)
-  const lowStockItems = items.filter((i) => i.quantity <= i.min_quantity)
+  // Dusuk stok listesi backend'den gelir (/items/low-stock); bos donerse
+  // istemci tarafi filtre yedek olarak kullanilir.
+  const lowStockItems = lowStock.length
+    ? lowStock
+    : items.filter((i) => i.quantity <= i.min_quantity)
   const staff = isStaff(me?.role)
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
   const myActive = activeAssignments.filter((a) => a.user_id === me?.id)
@@ -659,6 +739,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <p className="nav-label">Kulüp</p>
           <button className={view === 'club' ? 'active nav-item' : 'nav-item'} onClick={() => setView('club')}>📣 Kulüp akışı</button>
           <button className={view === 'team' ? 'active nav-item' : 'nav-item'} onClick={() => setView('team')}>👥 Ekip rehberi</button>
+          <button className={view === 'members' ? 'active nav-item' : 'nav-item'} onClick={() => setView('members')}>🪪 Üyeler</button>
         </div>
         {isStaff(me?.role) && (
           <div className="nav-group">
@@ -688,7 +769,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         <header className="topbar">
           <div>
             <p className="eyebrow">CZAL SOFTWARE · ORDEXA STUDIOS</p>
-            <h2>{view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : view === 'club' ? 'Kulüp akışı' : view === 'team' ? 'Ekip rehberi' : view === 'plans' ? 'Planlar' : view === 'board' ? 'Ekip panosu' : 'Genel görünüm'}</h2>
+            <h2>{view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : view === 'club' ? 'Kulüp akışı' : view === 'team' ? 'Ekip rehberi' : view === 'members' ? 'Üyeler' : view === 'plans' ? 'Planlar' : view === 'board' ? 'Ekip panosu' : 'Genel görünüm'}</h2>
           </div>
           <div className="topbar-actions">
             <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
@@ -717,6 +798,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <ClubFeed feed={feed} staff={staff} request={request} />
         ) : view === 'team' ? (
           <TeamDirectory members={activeMembers} me={me} />
+        ) : view === 'members' ? (
+          <MembersPage directory={directory} me={me} />
         ) : view === 'plans' ? (
           <PlansPage plans={plans} staff={staff} />
         ) : view === 'board' ? (
@@ -748,7 +831,10 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   <h2>Envanter</h2>
                   <p className="muted">{staff ? 'Ara, stok gir, düzenle veya zimmetle.' : 'Ara ve durumunu gör.'}</p>
                 </div>
-                <div className="toolbar"><input placeholder="Ürün ara…" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+                <div className="toolbar">
+                <input placeholder="Ürün, seri no veya kategori ara…" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <button onClick={() => setQrItem(visibleItems[0] ?? null)} disabled={visibleItems.length === 0}>▣ QR etiket</button>
+              </div>
               </div>
               <div className="table-wrap">
                 <table>
@@ -765,6 +851,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                             <button onClick={() => void restock(i)}>Stok gir</button>
                             <button onClick={() => void consume(i)}>Çıkış</button>
                             <button onClick={() => openEdit(i)}>Düzenle</button>
+                            <button onClick={() => setQrItem(i)} title="QR etiket">▣</button>
                             {me?.role === 'admin' && (
                               <button className="danger-button" onClick={() => void deleteItem(i)}>Sil</button>
                             )}
@@ -778,14 +865,49 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               </div>
             </div>
 
+            {lowStockItems.length > 0 && (
+              <div className="panel low-stock-panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>⚠️ Düşük stok uyarısı</h2>
+                    <p className="muted">Minimum stok seviyesinin altında kalan ürünler — yeni alış gerekiyor.</p>
+                  </div>
+                  {staff && <span className="role-badge senior">Toplam {lowStockItems.reduce((s, i) => s + (i.min_quantity - i.quantity), 0)} eksik adet</span>}
+                </div>
+                <div className="admin-list">
+                  {lowStockItems.map((i) => (
+                    <article key={`low-${i.id}`}>
+                      <span>
+                        <strong>{i.name}</strong> · {i.serial_number || 'seri no yok'} ·
+                        <b className="danger-text"> {i.quantity} / min. {i.min_quantity}</b>
+                      </span>
+                      {staff && <button onClick={() => void restock(i)}>Stok gir</button>}
+                    </article>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <h2 className="section-title">Aktif zimmetler</h2>
             <div className="admin-list">
-              {activeAssignments.map((a) => (
-                <article key={a.id}>
-                  <span><strong>{itemById.get(a.item_id)?.name ?? `Ürün #${a.item_id}`}</strong> · {userName(a.user_id)} · {a.quantity} adet</span>
-                  {staff && <button onClick={() => void returnAssignment(a)}>İade al</button>}
-                </article>
-              ))}
+              {activeAssignments.map((a) => {
+                const remaining = a.quantity - (a.returned_quantity ?? 0)
+                const overdue = Boolean(a.due_date) && new Date(`${a.due_date}T23:59:59`) < new Date()
+                return (
+                  <article key={a.id} className={overdue ? 'overdue' : ''}>
+                    <span>
+                      <strong>{itemById.get(a.item_id)?.name ?? `Ürün #${a.item_id}`}</strong> · {userName(a.user_id)} ·{' '}
+                      {a.returned_quantity ? `${remaining} / ${a.quantity} adet` : `${a.quantity} adet`}
+                      {a.due_date && (
+                        <small className={overdue ? 'danger-text' : 'muted'}>
+                          {' '}· {overdue ? '⏰ gecikti: ' : '📅 iade: '}{a.due_date}
+                        </small>
+                      )}
+                    </span>
+                    {staff && <button onClick={() => void returnAssignment(a)}>İade al</button>}
+                  </article>
+                )
+              })}
               {activeAssignments.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🎒</span>Şu anda aktif zimmet yok — tüm ekipmanlar rafta. 👍</p>}
             </div>
           </>
@@ -902,8 +1024,38 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               </label>
               {users.length === 0 && <p className="hint">Üye listesi boş görünüyor — önce yönetim panelinden kullanıcı ekleyin.</p>}
               <label>Miktar<input type="number" min="1" max={selectedItem.quantity} value={assignQty} onChange={(e) => setAssignQty(e.target.value)} required /></label>
+              <label>Son iade tarihi (opsiyonel)
+                <input type="date" value={assignDueDate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setAssignDueDate(e.target.value)} />
+              </label>
+              <p className="hint">📅 Son iade tarihi verirsen gecikme olduğunda panelde kırmızı uyarı çıkar.</p>
               <button className="primary-button">Kaydet</button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {qrItem && (
+        <div className="modal-backdrop" onClick={() => setQrItem(null)}>
+          <div className="modal qr-modal" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setQrItem(null)}>×</button>
+            <h2>QR etiket</h2>
+            <p className="hint">Bu kodu telefondan okutarak ürün sayfasına ve hızlı zimmet ekranına ulaş.</p>
+            <div className="qr-holder">
+              <QRCodeSVG
+                value={qrItem.serial_number || `KLUP-${qrItem.id}`}
+                size={200}
+                level="M"
+                includeMargin
+                bgColor="#ffffff"
+                fgColor="#0f172a"
+              />
+            </div>
+            <p className="qr-value"><code>{qrItem.serial_number || `KLUP-${qrItem.id}`}</code></p>
+            <p className="muted"><strong>{qrItem.name}</strong> · {qrItem.quantity} adet · {statusLabels[qrItem.status]}</p>
+            <div className="row-actions">
+              <button onClick={() => window.print()}>🖨️ Yazdır</button>
+              <button onClick={() => { setSelectedItem(qrItem); setShowAssignModal(true); setQrItem(null) }}>Zimmetle</button>
+            </div>
           </div>
         </div>
       )}
@@ -915,7 +1067,6 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <h2>Ürünü düzenle</h2>
             <form onSubmit={saveItem}>
               <label>Ürün adı<input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required /></label>
-              <label>Stok miktarı<input type="number" min="0" value={editForm.quantity} onChange={(e) => setEditForm({ ...editForm, quantity: Number(e.target.value) })} required /></label>
               <label>Minimum stok<input type="number" min="0" value={editForm.min_quantity} onChange={(e) => setEditForm({ ...editForm, min_quantity: Number(e.target.value) })} required /></label>
               <label>Durum
                 <select value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
@@ -930,7 +1081,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                 />
               </label>
               <p className="hint">🖼️ Görsel internetten link olarak eklenir — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılırsa kaldırılır.</p>
-              <p className="hint">Not: Buradan stok sayısını değiştirmek hareket kaydı oluşturmaz; kayıtlı artış için “Stok gir”, azaltma için “Çıkış” butonunu kullan.</p>
+              <p className="hint">🔢 Stok sayısı bu formda <b>güncellenmez</b>: miktar yalnızca “Stok gir” / “Çıkış” hareketleriyle değişir ve her değişim kayda geçer. Şu anki miktar: <b>{editItem.quantity}</b> adet.</p>
               <button className="primary-button">Kaydet</button>
             </form>
           </div>
@@ -1085,6 +1236,87 @@ function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
           <p className="empty">
             <span className="empty-illustration" aria-hidden="true">👥</span>
             {query ? `"${query}" için eşleşen üye yok.` : (me ? 'Üye kayıtları henüz oluşturulmadı — admin üyeleri eklediğinde burada görünecek.' : 'Üye listesi mevcut değil.')}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Üyeler: her rolün görebildiği, hassas veri içermeyen üye dizini.
+ * E-posta/telefon bilerek gösterilmez (veri sızıntısını önlemek için).
+ */
+function MembersPage({ directory, me }: { directory: DirectoryEntry[]; me: any | null }) {
+  const [query, setQuery] = useState('')
+  const [roleFilter, setRoleFilter] = useState<'all' | Role>('all')
+  const categoryLabels: Record<string, string> = {
+    student: 'Öğrenci', alumni: 'Mezun', teacher: 'Öğretmen', other: 'Diğer',
+  }
+  const filtered = useMemo(() => directory.filter((m) => {
+    const q = query.trim().toLocaleLowerCase('tr-TR')
+    const matchQuery = !q
+      || m.full_name.toLocaleLowerCase('tr-TR').includes(q)
+      || (m.team_role ?? '').toLocaleLowerCase('tr-TR').includes(q)
+    const matchRole = roleFilter === 'all' || m.role === roleFilter
+    return matchQuery && matchRole
+  }), [directory, query, roleFilter])
+  const counts = useMemo(() => ({
+    total: directory.length,
+    staff: directory.filter((m) => m.role !== 'junior').length,
+  }), [directory])
+
+  return (
+    <div className="members-page">
+      <section className="club-hero">
+        <div>
+          <p className="eyebrow">CZAL SOFTWARE · KULÜP NÜFUSU</p>
+          <h1>Üyeler</h1>
+          <p className="muted">Kulüpteki onaylı üyeler, görevleri ve rolleri. E-posta ve telefon bilgileri gizli tutulur.</p>
+        </div>
+        <div className="club-counts">
+          <span><b>{counts.total}</b> üye</span>
+          <span><b>{counts.staff}</b> yetkili</span>
+        </div>
+      </section>
+
+      <div className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Üye listesi</h2>
+            <p className="muted">{filtered.length} kişi gösteriliyor.</p>
+          </div>
+          <div className="toolbar">
+            <input placeholder="İsim veya görev ara…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | Role)} aria-label="Rol filtresi">
+              <option value="all">Tüm roller</option>
+              <option value="admin">Admin</option>
+              <option value="senior">Senior</option>
+              <option value="junior">Junior</option>
+            </select>
+          </div>
+        </div>
+        <div className="member-grid">
+          {filtered.map((m) => (
+            <article key={m.id} className={`member-card ${m.id === me?.id ? 'is-me' : ''}`}>
+              <span className="avatar">{initials(m.full_name)}</span>
+              <div>
+                <strong>{m.full_name}{m.id === me?.id ? ' (sen)' : ''}</strong>
+                <small>{m.team_role || roleName(m.role)}</small>
+                <small className="muted">
+                  {m.category ? categoryLabels[m.category] ?? m.category : 'Üyelik tipi yok'} · {roleName(m.role)}
+                </small>
+              </div>
+              <span className={`role-badge ${m.role}`}>{roleName(m.role)}</span>
+            </article>
+          ))}
+        </div>
+        {filtered.length === 0 && (
+          <p className="empty">
+            <span className="empty-illustration" aria-hidden="true">🪪</span>
+            {directory.length === 0
+              ? 'Henüz onaylı üye yok. Başvurular yönetim panelinden onaylandıkça burada görünecek.'
+              : 'Aramana uyan üye yok. Farklı bir kelime dene.'}
           </p>
         )}
       </div>
@@ -1465,7 +1697,41 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
 
 /** Planlar: kulüp etkinlikleri, aylık hedefler ve yol haritası. */
 
+/** Planlari iCal (.ics) olarak disa aktarir; takvim uygulamasina eklenir. */
+function downloadIcs(plans: Plan[]) {
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z'
+  const day = (d: string) => d.replace(/-/g, '')
+  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
+  const events = plans.filter((p) => p.start_date || p.end_date).map((p) => {
+    // Tum gun etkinligi: [baslangic, bitis+1] araligi DTEND haric tutulur.
+    const start = day(p.start_date ?? p.end_date ?? '')
+    const end = day(p.end_date ?? p.start_date ?? '')
+    return [
+      'BEGIN:VEVENT',
+      `UID:plan-${p.id}@klup`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${start}`,
+      `DTEND;VALUE=DATE:${day(new Date(new Date(end).getTime() + 86400000).toISOString().slice(0, 10))}`,
+      `SUMMARY:${esc(p.title)}`,
+      `DESCRIPTION:${esc([p.summary, p.content].filter(Boolean).join(' — '))}`,
+      `STATUS:${p.status === 'done' ? 'COMPLETED' : p.status === 'active' ? 'CONFIRMED' : 'TENTATIVE'}`,
+      'END:VEVENT',
+    ].join('\r\n')
+  })
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CZAL SOFTWARE//Kulup Planlari//TR',
+    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR'].join('\r\n')
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'kulup-planlari.ics'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 function PlansPage({ plans, staff }: { plans: Plan[]; staff: boolean }) {
+  const [filter, setFilter] = useState<'all' | Plan['status']>('all')
+  const shown = filter === 'all' ? plans : plans.filter((p) => p.status === filter)
   const meta: Record<Plan['status'], { label: string; cls: string }> = {
     planned: { label: '📅 Planlandı', cls: 'planned' },
     active: { label: '▶️ Devam ediyor', cls: 'active' },
@@ -1485,11 +1751,23 @@ function PlansPage({ plans, staff }: { plans: Plan[]; staff: boolean }) {
           <h1>Planlar & etkinlikler</h1>
           <p className="muted">Bu ay ne yapıyoruz, sırada ne var? Kulübün güncel planları ve etkinlik takvimi.</p>
         </div>
-        <div className="club-counts"><span><b>{plans.length}</b> plan</span></div>
+        <div className="club-counts">
+          <span><b>{plans.length}</b> plan</span>
+          <div className="export-buttons">
+            <div className="plans-filter">
+              {(['all', 'planned', 'active', 'done'] as const).map((s) => (
+                <button key={s} className={filter === s ? 'selected' : ''} onClick={() => setFilter(s)}>
+                  {s === 'all' ? 'Tümü' : planStatusLabels[s].replace(/^\S+\s/, '')}
+                </button>
+              ))}
+            </div>
+            <button onClick={() => downloadIcs(plans)} disabled={plans.length === 0}>⤓ Takvime ekle (.ics)</button>
+          </div>
+        </div>
       </section>
 
       <div className="plans-grid">
-        {plans.map((p) => {
+        {shown.map((p) => {
           const m = meta[p.status] ?? meta.planned
           return (
             <article className={`plan-card ${p.status}`} key={p.id}>
@@ -1514,11 +1792,13 @@ function PlansPage({ plans, staff }: { plans: Plan[]; staff: boolean }) {
             </article>
           )
         })}
-        {plans.length === 0 && (
+        {shown.length === 0 && (
           <p className="empty">
             <span className="empty-illustration" aria-hidden="true">📅</span>
-            Henüz plan eklenmemiş.
-            {staff ? ' Yönetim panelindeki “Planlar” sekmesinden ilk planı ekleyebilirsin.' : ' Yeni planlar burada görünecek.'}
+            {plans.length === 0
+              ? <>Henüz plan eklenmemiş.
+                {staff ? ' Yönetim panelindeki “Planlar” sekmesinden ilk planı ekleyebilirsin.' : ' Yeni planlar burada görünecek.'}</>
+              : 'Bu durumda plan yok. Filtreyi değiştirip tüm planlara bakabilirsin.'}
           </p>
         )}
       </div>
@@ -1819,6 +2099,78 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
 }
 
 type AdminProps = { request: (path: string, options?: RequestInit) => Promise<any>; categories: Category[]; onExport: (kind: 'members' | 'categories') => void }
+
+const auditActionLabels: Record<string, string> = {
+  'user.approved': '✅ Üye onaylandı',
+  'user.rejected': '⛔ Başvuru reddedildi',
+  'user.role_changed': '🛡️ Rol değişti',
+  'user.deactivated': '🔒 Hesap pasifleştirildi',
+  'item.created': '➕ Ürün eklendi',
+  'item.updated': '✏️ Ürün güncellendi',
+  'item.deleted': '🗑️ Ürün silindi',
+  'stock.in': '📥 Stok girişi',
+  'stock.out': '📤 Stok çıkışı',
+  'stock.adjustment': '🔧 Stok düzeltme',
+  'assignment.created': '🎒 Zimmet oluşturuldu',
+  'assignment.returned': '↩️ İade alındı',
+  'category.created': '🗂️ Kategori eklendi',
+  'category.updated': '🗂️ Kategori güncellendi',
+  'category.deleted': '🗂️ Kategori silindi',
+}
+
+/** Denetim kaydi ekrani: kim, ne zaman, ne yapti (staff-only). */
+function AuditLogView({ rows }: { rows: any[] }) {
+  const [query, setQuery] = useState('')
+  const [action, setAction] = useState('all')
+  const [actor, setActor] = useState('all')
+  const actions = useMemo(() => Array.from(new Set(rows.map((r) => r.action))).sort(), [rows])
+  const actorName = (id: number | null) => (id ? `#${id}` : 'sistem')
+  const filtered = rows.filter((r) => {
+    const q = query.trim().toLocaleLowerCase('tr-TR')
+    const detail = JSON.stringify(r.details ?? {}).toLocaleLowerCase('tr-TR')
+    const matchQuery = !q || (auditActionLabels[r.action] ?? r.action).toLocaleLowerCase('tr-TR').includes(q)
+      || String(r.entity_type ?? '').toLocaleLowerCase('tr-TR').includes(q) || detail.includes(q)
+    const matchAction = action === 'all' || r.action === action
+    const matchActor = actor === 'all' || String(r.user_id) === actor
+    return matchQuery && matchAction && matchActor
+  })
+  const actors = useMemo(() => Array.from(new Set(rows.map((r) => r.user_id).filter(Boolean))).sort() as number[], [rows])
+  return (
+    <div className="audit-view">
+      <p className="hint">🧾 Kim, ne zaman, ne yaptı? Stok hareketleri, zimmet/iade, üye onayları ve rol değişiklikleri burada izlenir. Kayıtlar silinemez; sadece staff (admin/senior) görebilir.</p>
+      <div className="panel-head">
+        <div className="toolbar">
+          <input placeholder="İşlem veya nesne ara…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <select value={action} onChange={(e) => setAction(e.target.value)} aria-label="İşlem filtresi">
+            <option value="all">Tüm işlemler</option>
+            {actions.map((a) => <option key={a} value={a}>{auditActionLabels[a] ?? a}</option>)}
+          </select>
+          <select value={actor} onChange={(e) => setActor(e.target.value)} aria-label="Kullanıcı filtresi">
+            <option value="all">Tüm kullanıcılar</option>
+            {actors.map((a) => <option key={a} value={String(a)}>{actorName(a)}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>TARİH</th><th>KİŞİ</th><th>İŞLEM</th><th>NESNE</th><th>DETAY</th></tr></thead>
+          <tbody>
+            {filtered.map((r) => (
+              <tr key={r.id}>
+                <td><small>{new Date(r.timestamp).toLocaleString('tr-TR')}</small></td>
+                <td>{actorName(r.user_id)}</td>
+                <td><span className="status available">{auditActionLabels[r.action] ?? r.action}</span></td>
+                <td><small>{r.entity_type}{r.entity_id ? ` #${r.entity_id}` : ''}</small></td>
+                <td><small className="muted">{r.details ? Object.entries(r.details).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—'}</small></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {filtered.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🧾</span>Filtreye uyan denetim kaydı yok.</p>}
+      </div>
+    </div>
+  )
+}
 function AdminPanel({ request, categories, onExport }: AdminProps) {
   const [tab, setTab] = useState<AdminTab>('approvals')
   const [rows, setRows] = useState<any[]>([])
@@ -1849,6 +2201,7 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
   useEffect(() => { setForm(defaults()) }, [tab])
   useEffect(() => {
     if (tab === 'approvals') { void request('/api/v1/auth/users/pending').then(setRows).catch(() => setRows([])); return }
+    if (tab === 'audit') { void request('/api/v1/audit-logs?limit=200').then(setRows).catch(() => setRows([])); return }
     const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].list
     void request(path).then(setRows).catch(() => setRows([]))
   }, [tab])
@@ -1884,12 +2237,21 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
     tab === 'code' ? ['title', 'description', 'repository_url', 'language', 'version', 'published'] :
     ['username', 'email', 'role', 'category', 'team_role', 'project_association', 'active']
 
-  const tabPath = (t: AdminTab) => t === 'categories' ? '/api/v1/categories' : t === 'approvals' ? '/api/v1/auth/users/pending' : cfg[t].list
-  const writePath = (t: Exclude<AdminTab, 'approvals'>) => t === 'categories' ? '/api/v1/categories' : cfg[t].write
+  // 'approvals' ve 'audit' yazma akışı yoktur; onlar kendi ekranlarını çizer.
+  type WriteableTab = Exclude<AdminTab, 'approvals' | 'audit'>
+  const tabPath = (t: AdminTab): string => {
+    switch (t) {
+      case 'categories': return '/api/v1/categories'
+      case 'approvals': return '/api/v1/auth/users/pending'
+      case 'audit': return '/api/v1/audit-logs'
+      default: return cfg[t].list
+    }
+  }
+  const writePath = (t: WriteableTab) => (t === 'categories' ? '/api/v1/categories' : cfg[t].write)
 
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (tab === 'approvals') return
+    if (tab === 'approvals' || tab === 'audit') return
     setSaving(true)
     setFeedback('')
     try {
@@ -1927,7 +2289,7 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
   }
 
   async function remove(id: number) {
-    if (tab === 'approvals') return
+    if (tab === 'approvals' || tab === 'audit') return
     // Silme kritik: iki adimli yazili onay (admin onayi).
     if (!window.confirm('⚠️ Bu kayıt silinecek. Silme işlemi ADMIN ONAYI gerektirir ve geri alınamaz. Devam edilsin mi?')) return
     const typed = window.prompt('Onayı için "SİL" yaz:')
@@ -1962,7 +2324,7 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
         </div>
       </div>
       <div className="admin-tabs">
-        {Object.entries({ approvals: '✅ Onaylar', plans: '📅 Planlar', announcements: '📢 Duyurular', achievements: '🏆 Başarılar', code: 'Kod arşivi', users: '👥 Kullanıcılar', categories: 'Kategoriler' })
+        {Object.entries({ approvals: '✅ Onaylar', plans: '📅 Planlar', announcements: '📢 Duyurular', achievements: '🏆 Başarılar', code: 'Kod arşivi', users: '👥 Kullanıcılar', categories: 'Kategoriler', audit: '🧾 Denetim kaydı' })
           .map(([key, label]) => <button className={tab === key ? 'selected' : ''} key={key} onClick={() => { setTab(key as AdminTab); setEditing(null) }}>{label}</button>)}
       </div>
       {feedback && (
@@ -1971,7 +2333,9 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
           <button onClick={() => setFeedback('')}>×</button>
         </p>
       )}
-      {tab === 'approvals' ? (
+      {tab === 'audit' ? (
+        <AuditLogView rows={rows} />
+      ) : tab === 'approvals' ? (
         <div className="admin-list">
           {rows.length === 0 && <p className="empty">Onay bekleyen başvuru yok. 🎉</p>}
           {rows.map((row: any) => (

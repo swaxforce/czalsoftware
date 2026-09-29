@@ -5,7 +5,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user
+from app.api.deps import get_current_active_user, require_admin_or_yetkili
 from app.db.session import get_db
 from app.models.category import Category
 from app.models.equipment_assignment import EquipmentAssignment
@@ -20,8 +20,8 @@ async def _csv_response(headers: list[str], rows: list[list[object]], filename: 
     stream = io.StringIO(newline="")
     stream.write("\ufeff")  # Excel detects UTF-8 Turkish text reliably.
     writer = csv.writer(stream)
-    writer.writerow(headers)
-    writer.writerows(rows)
+    writer.writerow([_csv_cell(h) for h in headers])
+    writer.writerows([[_csv_cell(v) for v in row] for row in rows])
     stream.seek(0)
     return StreamingResponse(
         iter([stream.getvalue().encode("utf-8")]), media_type="text/csv; charset=utf-8",
@@ -29,12 +29,26 @@ async def _csv_response(headers: list[str], rows: list[list[object]], filename: 
     )
 
 
+def _csv_cell(value: object) -> object:
+    """Excel formül enjeksiyonuna karşı koruma.
+
+    Hücre metni =, +, - ya da @ ile başlıyorsa başına tek tırnak eklenir;
+    böylece indirilen CSV Excel'de formül olarak çalışmaz.
+    """
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@"):
+        return "'" + value
+    return value
+
+
 @router.get("/{dataset}.csv")
 async def export_dataset(
     dataset: str,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_active_user),
 ):
+    if dataset == "members" and current_user.role.value not in ("admin", "senior"):
+        # Üye listesinde e-posta gibi hassas alanlar var; junior indiremez.
+        raise HTTPException(status_code=403, detail="Üye listesini indirme yetkin yok")
     if dataset == "inventory":
         values = (await db.execute(select(Item).order_by(Item.id))).scalars().all()
         return await _csv_response(["ID", "Ad", "Seri No", "Durum", "Miktar", "Minimum", "Kategori", "Konum"],

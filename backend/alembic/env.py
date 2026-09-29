@@ -39,9 +39,15 @@ def _normalize_sync_url(url: str) -> str:
 INI_DEFAULT_URL = "postgresql+psycopg://postgres:postgres@localhost:5432/klup_envanter"
 current_url = config.get_main_option("sqlalchemy.url")
 env_db_url = os.getenv("DATABASE_URL")
-if env_db_url:
+if current_url and current_url != INI_DEFAULT_URL:
+    # Cagiran taraf ACIK bir URL verdi (orn. testler set_main_option ile
+    # postgres adresi verir). Bu deger korunur; DATABASE_URL ortam
+    # degiskeni onu ezmez. Aksi halde SQLite ile calisan CI'da offline
+    # SQL uretimi SQLite'a düşüp hatalı dialect ile calisir.
+    pass
+elif env_db_url:
     config.set_main_option("sqlalchemy.url", _normalize_sync_url(env_db_url))
-elif not current_url or current_url == INI_DEFAULT_URL:
+else:
     config.set_main_option("sqlalchemy.url", _normalize_sync_url(settings.DATABASE_URL))
 
 if config.config_file_name is not None:

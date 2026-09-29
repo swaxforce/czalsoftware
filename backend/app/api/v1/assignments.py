@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, require_admin_or_yetkili
 from app.db.session import get_db
+from app.models.audit_log import AuditLog
 from app.models.equipment_assignment import EquipmentAssignment
 from app.models.item import Item, ItemStatus
 from app.models.user import User
@@ -21,6 +22,8 @@ async def list_assignments(
     item_id: int | None = Query(None, ge=1),
     user_id: int | None = Query(None, ge=1),
     active_only: bool = False,
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(get_current_active_user),
 ):
@@ -31,7 +34,7 @@ async def list_assignments(
         query = query.where(EquipmentAssignment.user_id == user_id)
     if active_only:
         query = query.where(EquipmentAssignment.returned_at.is_(None))
-    return (await db.execute(query)).scalars().all()
+    return (await db.execute(query.limit(limit).offset(offset))).scalars().all()
 
 
 @router.post("/items/{item_id}", response_model=AssignmentRead, status_code=status.HTTP_201_CREATED)
@@ -55,9 +58,15 @@ async def assign_item(
     item.status = ItemStatus.IN_USE if item.quantity == 0 else ItemStatus.AVAILABLE
     assignment = EquipmentAssignment(
         item_id=item.id, user_id=recipient.id, assigned_by_id=current_user.id,
-        quantity=payload.quantity, notes=payload.notes,
+        quantity=payload.quantity, notes=payload.notes, due_date=payload.due_date,
     )
     db.add(assignment)
+    await db.flush()
+    db.add(AuditLog(
+        user_id=current_user.id, action="assignment.created", entity_type="assignment",
+        entity_id=assignment.id,
+        details={"item_id": item.id, "user_id": recipient.id, "quantity": payload.quantity},
+    ))
     await db.commit()
     await db.refresh(assignment)
     return assignment
@@ -90,7 +99,7 @@ async def item_assignment_history(
 async def return_item(
     assignment_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_admin_or_yetkili),
+    current_user: User = Depends(require_admin_or_yetkili),
     payload: AssignmentReturn | None = None,
 ):
     """Zimmet iadesi. Govde gondermek zorunlu degil; gonderilmezse kalan
@@ -114,6 +123,11 @@ async def return_item(
     item.quantity += returned
     if item.status == ItemStatus.IN_USE and item.quantity > 0:
         item.status = ItemStatus.AVAILABLE
+    db.add(AuditLog(
+        user_id=current_user.id, action="assignment.returned", entity_type="assignment",
+        entity_id=assignment.id,
+        details={"item_id": item.id, "user_id": assignment.user_id, "returned": returned},
+    ))
     await db.commit()
     await db.refresh(assignment)
     return assignment

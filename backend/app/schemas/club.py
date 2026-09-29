@@ -5,6 +5,7 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.club import MessageKind, PlanStatus, TaskStatus
+from app.schemas.content import HttpsUrl
 
 
 # ── Planlar (etkinlik / yol haritası) ─────────────────────────────────────
@@ -12,7 +13,7 @@ class PlanBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     summary: str = Field(..., min_length=1, max_length=10000)
     content: Optional[str] = Field(None, max_length=50000)
-    image_url: Optional[str] = Field(None, max_length=2048)
+    image_url: Optional[HttpsUrl] = Field(None, max_length=2048)
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     status: PlanStatus = PlanStatus.PLANNED
@@ -26,7 +27,7 @@ class PlanUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=200)
     summary: Optional[str] = Field(None, min_length=1, max_length=10000)
     content: Optional[str] = Field(None, max_length=50000)
-    image_url: Optional[str] = Field(None, max_length=2048)
+    image_url: Optional[HttpsUrl] = Field(None, max_length=2048)
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     status: Optional[PlanStatus] = None

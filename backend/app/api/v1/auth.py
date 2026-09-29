@@ -1,11 +1,12 @@
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError, OperationalError
 
+from app.core.ratelimit import limiter
 from app.core.security import (
     verify_password,
     get_password_hash,
@@ -18,10 +19,11 @@ from app.core.security import (
 )
 from app.core.config import get_settings
 from app.db.session import get_db
+from app.models.audit_log import AuditLog
 from app.models.user import User, UserRole
 from app.schemas.auth import Token, TokenData, RefreshTokenRequest
-from app.schemas.user import UserCreate, UserRead, UserReadWithTokens, UserUpdate
-from app.api.deps import get_current_active_user, require_admin_or_yetkili
+from app.schemas.user import DirectoryEntry, UserCreate, UserRead, UserReadWithTokens, UserUpdate
+from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
 
 settings = get_settings()
 
@@ -29,7 +31,8 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
+@limiter.limit(settings.REGISTER_RATE_LIMIT)
+async def register(request: Request, user_data: UserCreate, db: AsyncSession = Depends(get_db)):
     """
     Yeni üyelik başvurusu. Herkes junior + pasif (onay bekliyor) olarak açılır.
     Admin onaylayınca (active=true) giriş yapabilir. Token DÖNMEZ.
@@ -111,7 +114,8 @@ async def register(user_data: UserCreate, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/login", response_model=Token)
-async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)):
+@limiter.limit(settings.LOGIN_RATE_LIMIT)
+async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)):
     """
     Kullanıcı girişi (OAuth2 compatible).
     - **username**: Kullanıcı adı veya e-posta (büyük/küçük harf duyarsız)
@@ -170,6 +174,22 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSessi
     )
 
 
+def _token_user_response(user: User) -> dict:
+    """Access ve refresh token yükünü tek yerden üretir."""
+    payload = {
+        "sub": user.username,
+        "user_id": user.id,
+        "username": user.username,
+        "role": user.role.value,
+    }
+    return {
+        "access_token": create_access_token(data=payload),
+        "refresh_token": create_refresh_token(data=payload),
+        "token_type": "bearer",
+        "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    }
+
+
 @router.post("/refresh", response_model=Token)
 async def refresh_token(request: RefreshTokenRequest, db: AsyncSession = Depends(get_db)):
     """
@@ -208,20 +228,15 @@ async def refresh_token(request: RefreshTokenRequest, db: AsyncSession = Depends
             detail="Kullanıcı bulunamadı",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if not user.active:
+        # Hesabı kapatılan/pasifleşen kullanıcı refresh ile geri dönemez.
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Hesabın pasif; giriş için yöneticiyle iletişime geç",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
-    access_token = create_access_token(
-        data={"sub": user.username, "user_id": user.id, "username": user.username, "role": user.role.value}
-    )
-    new_refresh_token = create_refresh_token(
-        data={"sub": user.username, "user_id": user.id, "username": user.username, "role": user.role.value}
-    )
-
-    return Token(
-        access_token=access_token,
-        refresh_token=new_refresh_token,
-        token_type="bearer",
-        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
-    )
+    return Token(**_token_user_response(user))
 
 
 @router.get("/password-strength")
@@ -274,13 +289,17 @@ async def list_pending_users(
 async def approve_user(
     user_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_admin_or_yetkili),
+    current_user: User = Depends(require_admin_or_yetkili),
 ):
     """Üyelik başvurusunu onayla (active=true yap)."""
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
     user.active = True
+    db.add(AuditLog(
+        user_id=current_user.id, action="user.approved", entity_type="user",
+        entity_id=user.id, details={"username": user.username},
+    ))
     await db.commit()
     await db.refresh(user)
     return user
@@ -290,14 +309,44 @@ async def approve_user(
 async def reject_user(
     user_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_admin_or_yetkili),
+    current_user: User = Depends(require_admin_or_yetkili),
 ):
     """Üyelik başvurusunu reddet (kaydı sil)."""
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    db.add(AuditLog(
+        user_id=current_user.id, action="user.rejected", entity_type="user",
+        entity_id=user.id, details={"username": user.username},
+    ))
     await db.delete(user)
     await db.commit()
+
+
+@router.get("/directory", response_model=list[DirectoryEntry])
+async def member_directory(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_active_user),
+):
+    """Aktif uyelerin dizini (her rol icin acik, hassas veri icermez).
+
+    Amac: "Kimler var?" sorusu panelde kalsin; e-posta/telefon sizmaz.
+    """
+    result = await db.execute(
+        select(User)
+        .where(User.active == True)  # noqa: E712
+        .order_by(User.full_name, User.username)
+    )
+    return [
+        {
+            "id": u.id,
+            "full_name": u.full_name or u.username,
+            "team_role": u.team_role,
+            "category": u.category.value if u.category else None,
+            "role": u.role.value,
+        }
+        for u in result.scalars().all()
+    ]
 
 
 @router.get("/users", response_model=list[UserRead])
@@ -372,7 +421,7 @@ async def update_user(
     user_id: int,
     payload: UserUpdate,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_admin_or_yetkili),
+    current_user: User = Depends(require_admin_or_yetkili),
 ):
     user = await db.get(User, user_id)
     if user is None:
@@ -380,13 +429,50 @@ async def update_user(
     # Parçalı güncelleme: formdan boş ("") gelen alanlar validator'de None'a
     # çevrildi; None olan alanlara dokunulmaz ("boş bırak → değiştirme").
     data = payload.model_dump(exclude_unset=True, exclude_none=True)
+    is_admin = current_user.role == UserRole.ADMIN
     password = data.pop("password", None)
+    requested_role = data.get("role")
+    requested_active = data.get("active")
+    if not is_admin:
+        # Senior kendi yetkisini yükseltemesin, hesap kapatamasın ve
+        # admin/senior hesaplarına dokunamasın.
+        if user.role != UserRole.JUNIOR or user.id == current_user.id:
+            raise HTTPException(status_code=403, detail="Bu hesabı güncelleme yetkin yok")
+        if requested_role not in (None, UserRole.JUNIOR):
+            raise HTTPException(status_code=403, detail="Rol değişikliği yalnızca admin tarafından yapılır")
+        if requested_active is not None:
+            raise HTTPException(status_code=403, detail="Aktiflik değişikliği yalnızca admin tarafından yapılır")
+        if password:
+            raise HTTPException(status_code=403, detail="Şifre değişikliği yalnızca admin tarafından yapılır")
+        data.pop("role", None)
+        data.pop("active", None)
+    role_changed = (
+        is_admin and "role" in data and data["role"] is not None and data["role"] != user.role
+    )
+    old_role = user.role
+    old_active = user.active
     for key, value in data.items():
         setattr(user, key, value)
     if password:
+        if not is_admin:
+            raise HTTPException(status_code=403, detail="Şifre değişikliği yalnızca admin tarafından yapılır")
         # NOT: "password" bir kolon değil; eskiden setattr ile sessizce
         # kayboluyordu (şifre hiç değişmiyordu). Artik hash'lenip yazılıyor.
         user.password_hash = get_password_hash(password)
+    if role_changed:
+        db.add(AuditLog(
+            user_id=current_user.id, action="user.role_changed", entity_type="user",
+            entity_id=user.id,
+            details={"username": user.username, "old_role": old_role.value, "new_role": user.role.value},
+        ))
+    if is_admin and requested_active is not None and requested_active != old_active:
+        # Pasifleştirme/aktivasyon da (PUT üzerinden) denetim kaydına düşmeli.
+        db.add(AuditLog(
+            user_id=current_user.id,
+            action="user.deactivated" if requested_active is False else "user.activated",
+            entity_type="user", entity_id=user.id,
+            details={"username": user.username, "active": requested_active},
+        ))
     await db.commit()
     await db.refresh(user)
     return user
@@ -399,11 +485,31 @@ async def delete_user(
     db: AsyncSession = Depends(get_db),
 ):
     if user_id == current_user.id:
-        raise HTTPException(status_code=400, detail="Kendi hesabınızı silemezsiniz")
+        raise HTTPException(status_code=400, detail="Kendi hesabınızı pasifleştiremezsiniz")
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    if current_user.role != UserRole.ADMIN and (
+        user.role != UserRole.JUNIOR or not user.active
+    ):
+        raise HTTPException(status_code=403, detail="Bu hesabı pasifleştirme yetkin yok")
+    if user.role == UserRole.ADMIN and user.active:
+        remaining_admins = (
+            await db.execute(
+                select(User).where(
+                    User.role == UserRole.ADMIN,
+                    User.active == True,  # noqa: E712
+                    User.id != user.id,
+                )
+            )
+        ).scalars().all()
+        if not remaining_admins:
+            raise HTTPException(status_code=400, detail="Son aktif admin pasifleştirilemez")
     user.active = False
+    db.add(AuditLog(
+        user_id=current_user.id, action="user.deactivated", entity_type="user",
+        entity_id=user.id, details={"username": user.username, "role": user.role.value},
+    ))
     await db.commit()
 
 
