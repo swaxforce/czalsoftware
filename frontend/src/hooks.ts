@@ -115,11 +115,15 @@ export function useRelativeTime(stamp?: number | null, everyMs = 20000) {
  * Klavye kısayolları.
  * - `/` : arama kutusuna odaklanır
  * - `Ctrl/Cmd + K` : hızlı menüyü açar
- * - `Esc` : hızlı menü / aramayı kapatır
+ * - `R` : verileri yeniler
+ * - `?` : kısayol yardımını açar
+ * - `Esc` : açık pencere / menü / aramayı kapatır
  */
 export function useHotkeys(handlers: {
   focusSearch?: () => void
   toggleMenu?: () => void
+  refresh?: () => void
+  help?: () => void
   close?: () => void
 }) {
   const saved = useRef(handlers)
@@ -135,11 +139,19 @@ export function useHotkeys(handlers: {
         saved.current.toggleMenu?.()
         return
       }
-      if (e.key === '/' && !typing) {
+      if (typing) {
+        // Yazarken Esc ile alandan çıkılır; diğer kısayollar yazıyı bozmaz.
+        if (e.key === 'Escape') (el as HTMLInputElement).blur()
+        return
+      }
+      if (e.key === '/') {
         e.preventDefault()
         saved.current.focusSearch?.()
         return
       }
+      // Shift+? her klavyede "?" üretir; "R" ile veri yenileme.
+      if (e.key === '?') { saved.current.help?.(); return }
+      if (e.key.toLowerCase() === 'r' && !meta && !e.altKey) { saved.current.refresh?.(); return }
       if (e.key === 'Escape') saved.current.close?.()
     }
     window.addEventListener('keydown', onKey)
@@ -168,7 +180,7 @@ export function useBrowserNotifications() {
   const notify = useCallback((title: string, body: string, tag?: string) => {
     if (!('Notification' in window) || Notification.permission !== 'granted') return
     try {
-      new Notification(title, { body, tag, icon: '/icon-512.svg', badge: '/favicon.svg' })
+      new Notification(title, { body, tag, icon: '/icon-192.png', badge: '/favicon.svg' })
     } catch { /* bildirim gösterilemezse sessiz geç */ }
   }, [])
 

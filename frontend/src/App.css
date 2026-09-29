@@ -1133,6 +1133,7 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
 .club-page, .team-page { display: grid; gap: 22px; }
 .club-hero {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 20px;
+  flex-wrap: wrap;
   padding: 24px 26px;
   border-radius: calc(var(--radius) + 6px);
   border: 1px solid var(--line);
@@ -1754,6 +1755,8 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px;
   padding: 1px 6px; background: var(--surface-soft); font-family: 'DM Mono', monospace;
 }
+/* Dokunmatik cihazda klavye kısayolu anlamsız: gizle. */
+@media (max-width: 900px), (hover: none) { .shortcut-hint { display: none; } }
 
 /* ══ Karanlık tema ince ayarları (kontrast) ═════════════════════════ */
 :root[data-theme='dark'] .status.available { color: #86e3a2; }
@@ -1761,6 +1764,85 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 :root[data-theme='dark'] .admin-list article.overdue strong { color: #ff8f7a; }
 :root[data-theme='dark'] .bar-fill { background: linear-gradient(90deg, #3f63e8, #7a4ae0); }
 :root[data-theme='dark'] .chat-msg.mine p { background: #33509c; }
+
+/* ══ Uygulama diyaloğu (native prompt/confirm yerine) ══════════════ */
+.dialog-backdrop {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px; background: var(--overlay);
+  backdrop-filter: blur(3px);
+  animation: fadeIn .18s ease both;
+}
+.dialog {
+  width: 100%; max-width: 430px; max-height: 86vh; overflow-y: auto;
+  display: grid; gap: 12px; padding: 22px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--card); color: var(--ink); box-shadow: var(--shadow-md);
+  animation: fadeInUp .2s ease both;
+}
+.dialog h3 { margin: 0; font-size: 18px; }
+.dialog.danger { border-top: 4px solid var(--red); }
+.dialog.specs-dialog { max-width: 640px; }
+.dialog-body { margin: 0; font-size: 14px; color: var(--ink-soft); }
+.dialog-field { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.dialog-hint { font-size: 12.5px; color: var(--muted); }
+.dialog-hint.warn { color: var(--red); font-weight: 600; }
+.dialog-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 4px; }
+.dialog-actions .primary-button { padding: 11px 20px; }
+.dialog .primary-button[disabled] { opacity: .45; cursor: not-allowed; }
+.shortcut-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.shortcut-list li { display: flex; align-items: center; gap: 12px; font-size: 13.5px; }
+.shortcut-list kbd {
+  flex: 0 0 108px; text-align: center;
+  border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 7px;
+  padding: 3px 8px; background: var(--surface-soft);
+  font: 500 12px/1.4 'DM Mono', monospace; color: var(--ink-soft);
+}
+
+/* ══ İskelet (ilk yükleme) ════════════════════════════════════════ */
+.skeleton-wrap { display: grid; gap: 14px; }
+.skeleton-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink-soft); }
+.skeleton-note {
+  margin: 0; padding: 11px 13px; border-radius: 12px; font-size: 12.5px;
+  background: var(--bg-soft); color: var(--muted); border: 1px dashed var(--line-strong);
+}
+.skeleton-grid { display: grid; gap: 13px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.skeleton-card {
+  display: grid; gap: 9px; padding: 15px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--card);
+}
+.skeleton-lines { display: grid; gap: 9px; padding: 15px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.sk {
+  height: 12px; border-radius: 999px; display: block;
+  background: linear-gradient(90deg, var(--bg-soft) 25%, var(--line) 50%, var(--bg-soft) 75%);
+  background-size: 240% 100%;
+  animation: sk-shimmer 1.25s linear infinite;
+}
+.sk-1 { height: 22px; width: 62%; }
+.sk-2 { width: 88%; }
+.sk-3 { width: 46%; }
+@keyframes sk-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+/* ══ Bildirim şeritleri (toast) ═══════════════════════════════════ */
+.toast { position: relative; overflow: hidden; align-items: center; }
+.toast p { margin: 0; flex: 1; line-height: 1.45; }
+.toast-icon {
+  flex: 0 0 22px; height: 22px; border-radius: 999px;
+  display: grid; place-items: center; font-size: 13px; font-weight: 800;
+  background: var(--bg-soft); color: var(--ink);
+}
+.toast.success .toast-icon { background: var(--lime); color: var(--lime-ink); }
+.toast.danger .toast-icon { background: var(--red); color: #fff; }
+.toast button { border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; border-radius: 8px; }
+.toast button:hover { color: var(--ink); }
+.toast-timer {
+  position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
+  background: var(--lime); transform-origin: left center;
+  animation: toast-life 5.2s linear forwards;
+}
+@keyframes toast-life { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .toast-timer { animation: none; transform: scaleX(1); } }
 
 /* ══ Mobil: tabloyu kart düzenine çevir (yatay kaydırma zorluğu) ═══ */
 @media (max-width: 600px) {
@@ -1771,10 +1853,28 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
     border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft);
   }
   .table-wrap td { border: none; padding: 4px 0; }
+  /* Sütun adı her hücrenin önünde görünür → kart hangi alan olduğu anlaşılır. */
+  .table-wrap td[data-label]::before {
+    content: attr(data-label);
+    display: block; margin-bottom: 2px;
+    font: 500 10px/1 'DM Mono', monospace; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--muted);
+  }
   .table-wrap td.actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+  .table-wrap td.actions::before { flex: 1 1 100%; }
   .table-wrap td.actions button { flex: 1 1 auto; }
   .last-updated > span { display: none; }
+  .result-count { display: none; }
 }
+
+/* Arama sonucu sayacı + filtre temizleme */
+.result-count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.result-count b { color: var(--ink); }
+.clear-filters {
+  border: 1px dashed var(--line-strong); background: none; color: var(--ink-soft);
+  border-radius: 999px; padding: 9px 15px; font-size: 13px; font-weight: 600;
+}
+.clear-filters:hover { border-style: solid; background: var(--bg-soft); }
 
 
 

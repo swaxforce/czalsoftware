@@ -30,6 +30,14 @@ export function NotificationCenter({ request, items, assignments, staff, go }: {
     void request('/api/v1/maintenance?only_open=true').then(setMaintenance).catch(() => setMaintenance([]))
   }, [request])
 
+  // Esc ile bildirim panelini kapat (modal davranışı ile tutarlı).
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
   const notices = useMemo<Notice[]>(() => {
     const out: Notice[] = []
     if (staff) {

@@ -5,8 +5,11 @@
  * - /assets/* (hash'li dosyalar) cache-first (sürüm değişince yeni ad gelir)
  * - API istekleri ASLA cache'lenmez (stok verisi bayatlamamalı)
  */
-const CACHE = 'klup-v1'
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icon-512.svg']
+const CACHE = 'klup-v2'
+const SHELL = [
+  '/', '/index.html', '/manifest.webmanifest', '/favicon.svg',
+  '/icon-192.png', '/icon-512.png',
+]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

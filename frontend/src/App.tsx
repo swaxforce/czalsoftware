@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { ChatWidget, LoansPanel, MaintenancePanel, Reveal, StatsBoard } from './Modules'
 import { ClubSpaces } from './ClubSpaces'
 import { LastUpdated, NotificationCenter } from './Notifications'
+import { ContentSkeleton, ShortcutHelp, ToastStack, useAsk } from './Dialogs'
 import { useHotkeys, useLastView } from './hooks'
 import './App.css'
 
@@ -44,6 +45,23 @@ const roleHints: Record<Role, string> = {
 }
 const roleName = (role?: string | null) => roleLabels[(role ?? 'junior') as Role] ?? role ?? 'Junior'
 const isStaff = (role?: string | null) => role === 'admin' || role === 'senior'
+
+/** Sekme başlığı + tarayıcı sekmesi adı: tek kaynaktan (uzun ternary zinciri yerine). */
+const viewTitles: Record<string, string> = {
+  overview: 'Genel görünüm',
+  resume: 'Kaldığım yer',
+  inventory: 'Envanter',
+  plans: 'Planlar',
+  board: 'Ekip panosu',
+  loans: 'Ödünç talepleri',
+  map: 'Kulüp alanları',
+  club: 'Kulüp akışı',
+  team: 'Ekip rehberi',
+  members: 'Üyeler',
+  maintenance: 'Bakım & arıza',
+  admin: 'Yönetim paneli',
+  settings: 'Ayarlar',
+}
 
 const fieldLabels: Record<string, string> = {
   username: 'Kullanıcı adı', email: 'E-posta', role: 'Rol', category: 'Üyelik tipi',
@@ -98,11 +116,6 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('autoplay', autoplay)
   }, [autoplay])
-  useEffect(() => {
-    if (!notice) return
-    const timer = window.setTimeout(() => setNotice(''), 5000)
-    return () => window.clearTimeout(timer)
-  }, [notice])
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
   const [regUsername, setRegUsername] = useState('')
   const [regEmail, setRegEmail] = useState('')
@@ -160,19 +173,74 @@ export default function App() {
   // Son veri çekiliş zamanı (üst bar damgası) + elle yenileme durumu.
   const [lastSync, setLastSync] = useState<number | null>(null)
   const [syncing, setSyncing] = useState(false)
+  /** refreshNow'un çift tıklama/kısayolla üst üste tetiklenmesini engeller. */
+  const syncingRef = useRef(false)
   const searchRef = useRef<HTMLInputElement | null>(null)
+  /** İlk veri geldi mi? Gelene kadar iskelet gösterilir (boş ekran yerine). */
+  const [booted, setBooted] = useState(false)
+  /** İlk yükleme uzun sürdüyse "sunucu uyanıyor" açıklaması göster. */
+  const [slowBoot, setSlowBoot] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const { askText, askConfirm, dialog } = useAsk()
 
-  // Klavye kısayolları: "/" aramaya, "Ctrl/Cmd+K" hızlı menü, "Esc" kapat, "R" yenile.
+  // Klavye kısayolları: "/" aramaya, "Ctrl/Cmd+K" menü, "R" yenile, "?" yardım, "Esc" kapat.
   useHotkeys({
     focusSearch: () => { go('inventory'); window.setTimeout(() => searchRef.current?.focus(), 60) },
     toggleMenu: () => setNavOpen((v) => !v),
-    close: () => { setNavOpen(false); setSelectedItem(null); setEditItem(null); setQrItem(null) },
+    refresh: () => refreshNow(),
+    help: () => setHelpOpen(true),
+    close: () => {
+      setNavOpen(false)
+      setHelpOpen(false)
+      setSelectedItem(null)
+      setEditItem(null)
+      setQrItem(null)
+    },
   })
 
   function refreshNow() {
+    if (syncingRef.current) return
+    syncingRef.current = true
     setSyncing(true)
-    void loadPrivateData().finally(() => setSyncing(false))
+    void loadPrivateData().finally(() => {
+      syncingRef.current = false
+      setSyncing(false)
+    })
   }
+
+  /** Çıkış artık doğrudan değil: yanlışlıkla oturum kapatmayı önleyen onay. */
+  async function confirmLogout() {
+    const ok = await askConfirm({
+      title: 'Çıkış yapılsın mı?',
+      body: 'Tekrar giriş yapman gerekecek. Stok ve zimmet kayıtları etkilenmez.',
+      confirmText: 'Çıkış yap',
+    })
+    if (ok) logout()
+  }
+
+  // Görünür sekmeye dönüldüğünde veri eskimişse sessizce tazele
+  // (telefonda uygulama arka planda kalınca stok/zimmet bayat kalıyordu).
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      if (!lastSync || Date.now() - lastSync > 60000) refreshNow()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+    // lastSync değişince dinleyici tazelenir; refreshNow ref ile korunur.
+  }, [lastSync, token])
+
+  // Tarayıcı sekme adı hangi sayfada olduğunu söylesin.
+  useEffect(() => {
+    document.title = `${viewTitles[view] ?? 'Panel'} · CZAL Kulüp`
+  }, [view])
+
+  // İlk yükleme uzarsa açıklama göster (kullanıcı "site bozuk" sanmasın).
+  useEffect(() => {
+    if (booted) { setSlowBoot(false); return }
+    const id = window.setTimeout(() => setSlowBoot(true), 4000)
+    return () => window.clearTimeout(id)
+  }, [booted])
 
   const [selectedItem, setSelectedItem] = useState<Item | null>(null)
   const [assignUserId, setAssignUserId] = useState('')
@@ -279,7 +347,13 @@ export default function App() {
     }
   }
 
-  useEffect(() => { void loadPrivateData() }, [token])
+  useEffect(() => {
+    if (!token) { setBooted(true); return }
+    // Yeni oturumda iskelet yeniden gösterilir.
+    setBooted(false)
+    void loadPrivateData().finally(() => setBooted(true))
+    // loadPrivateData token'a bağlı çalışır; kimlik değişince yeniden çekilir.
+  }, [token])
 
   function logout() {
     localStorage.removeItem('access_token')
@@ -483,12 +557,15 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
   /** Kismi veya tam iade: kalan adet kadar dondurulur, kayit kapanir. */
   async function returnAssignment(a: Assignment) {
     const outstanding = Math.max(1, a.quantity - (a.returned_quantity ?? 0))
-    const raw = window.prompt(
-      `“${itemById.get(a.item_id)?.name ?? 'Ürün'}” için ne kadar iade alınacak?\n` +
-      `Zimmet: ${a.quantity} adet · Kalan: ${outstanding} adet\n` +
-      `Tamamı için boş bırak (${outstanding}).`,
-      String(outstanding),
-    )
+    const raw = await askText({
+      title: `“${itemById.get(a.item_id)?.name ?? 'Ürün'}” iadesi`,
+      body: `Zimmet: ${a.quantity} adet · Kalan: ${outstanding} adet`,
+      label: 'İade edilecek adet',
+      defaultValue: String(outstanding),
+      inputMode: 'numeric',
+      hint: 'Tamamı için dokunmadan onayla.',
+      confirmText: 'İadeyi al',
+    })
     if (raw === null) return
     const qty = raw.trim() === '' ? outstanding : Number(raw)
     if (!Number.isInteger(qty) || qty <= 0 || qty > outstanding) {
@@ -553,11 +630,16 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       setError('Ürün silme yalnızca admin yetkisiyle yapılabilir.')
       return
     }
-    const confirmed = window.confirm(
-      `⚠️ “${item.name}” silinecek.\n\nBu işlem geri alınamaz ve ADMIN ONAYI gerektirir. Devam edilsin mi?`,
-    )
-    if (!confirmed) return
-    const typed = window.prompt('Onayı için Silme onayına "SİL" yaz:')
+    // Tek kutuda yazılı onay: iki ayrı native pencere yerine (SİL yazılmadan onay kapalı).
+    const typed = await askText({
+      title: `“${item.name}” silinsin mi?`,
+      body: 'Bu işlem geri alınamaz ve admin onayı gerektirir.',
+      tone: 'danger',
+      label: 'Onay metni',
+      requireText: 'SİL',
+      placeholder: 'SİL',
+      confirmText: 'Kalıcı olarak sil',
+    })
     if (typed !== 'SİL') {
       setNotice('Silme iptal edildi.')
       return
@@ -573,8 +655,15 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
 
   /** Hızlı stok girişi: sayıyı artırır ve hareket kaydı düşürür. */
   async function restock(item: Item) {
-    const raw = window.prompt(`“${item.name}” için kaç adet giriş yapılsın?`, '1')
-    if (!raw) return
+    const raw = await askText({
+      title: `“${item.name}” stok girişi`,
+      body: `Şu anki stok: ${item.quantity} adet · Minimum: ${item.min_quantity}`,
+      label: 'Eklenecek adet',
+      defaultValue: '1',
+      inputMode: 'numeric',
+      confirmText: 'Stok gir',
+    })
+    if (raw === null || raw.trim() === '') return
     const qty = Number(raw)
     if (!Number.isInteger(qty) || qty <= 0) { setError('Pozitif bir tam sayı gir.'); return }
     try {
@@ -591,19 +680,32 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
 
   /** Stok çıkışı: parça/film/sarf alınabilir — miktar azalır, hareket kaydı düşer. */
   async function consume(item: Item) {
-    const raw = window.prompt(
-      `“${item.name}” için kaç adet çıkış yapılsın? (stokta ${item.quantity} adet var)`, '1',
-    )
-    if (!raw) return
+    const raw = await askText({
+      title: `“${item.name}” stok çıkışı`,
+      body: `Stokta ${item.quantity} adet var. Çıkış sebebi kayda geçer.`,
+      label: 'Çıkacak adet',
+      defaultValue: '1',
+      inputMode: 'numeric',
+      confirmText: 'Devam',
+    })
+    if (raw === null || raw.trim() === '') return
     const qty = Number(raw)
     if (!Number.isInteger(qty) || qty <= 0) { setError('Pozitif bir tam sayı gir.'); return }
-    const reason = window.prompt('Çıkış sebebi (örn. parçalandı, harcandı, transfer edildi):', 'Stok çıkışı') || 'Stok çıkışı'
+    const reason = await askText({
+      title: 'Çıkış sebebi',
+      label: 'Sebep',
+      defaultValue: 'Stok çıkışı',
+      placeholder: 'örn. parçalandı, harcandı, transfer edildi',
+      confirmText: 'Çıkışı yap',
+    })
+    if (reason === null) return
+    const reasonText = reason.trim() || 'Stok çıkışı'
     try {
       await request('/api/v1/stock-movements', {
         method: 'POST',
-        body: JSON.stringify({ item_id: item.id, movement_type: 'stock_out', quantity: qty, reason }),
+        body: JSON.stringify({ item_id: item.id, movement_type: 'stock_out', quantity: qty, reason: reasonText }),
       })
-      setNotice(`${item.name}: -${qty} adet çıkış yapıldı (${reason}).`)
+      setNotice(`${item.name}: -${qty} adet çıkış yapıldı (${reasonText}).`)
       await loadPrivateData()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Stok çıkışı yapılamadı.')
@@ -816,7 +918,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         <div className="nav-group">
           <p className="nav-label">Çalışma alanı</p>
           <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => go('overview')}>◈ Genel görünüm</button>
-          <button className={view === 'resume' ? 'active nav-item' : 'nav-item'} onClick={() => go('resume')}>⏱️ Son görülen</button>
+          <button className={view === 'resume' ? 'active nav-item' : 'nav-item'} onClick={() => go('resume')}>⏱️ Kaldığım yer</button>
           <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => go('inventory')}>□ Envanter</button>
           <button className={view === 'plans' ? 'active nav-item' : 'nav-item'} onClick={() => go('plans')}>📅 Planlar</button>
           <button className={view === 'board' ? 'active nav-item' : 'nav-item'} onClick={() => go('board')}>🤝 Ekip panosu</button>
@@ -841,7 +943,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <button className={view === 'settings' ? 'active nav-item' : 'nav-item'} onClick={() => go('settings')}>👤 Ayarlar</button>
           <button className="nav-item" onClick={() => { setShowPublic(true); setNavOpen(false) }}>🌐 Siteyi gör</button>
           <button className="nav-item theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙 Koyu tema' : '☀️ Açık tema'}</button>
-          <button className="nav-item" onClick={logout}>↪ Çıkış yap</button>
+          <button className="nav-item" onClick={() => void confirmLogout()}>↪ Çıkış yap</button>
         </div>
         {me && (
           <div className="user-chip">
@@ -867,10 +969,16 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           </button>
           <div className="topbar-title">
             <p className="eyebrow">CZAL SOFTWARE · ORDEXA STUDIOS</p>
-            <h2>{view === 'resume' ? 'Son görülen' : view === 'admin' ? 'Yönetim paneli' : view === 'inventory' ? 'Envanter' : view === 'settings' ? 'Ayarlar' : view === 'club' ? 'Kulüp akışı' : view === 'team' ? 'Ekip rehberi' : view === 'members' ? 'Üyeler' : view === 'loans' ? 'Ödünç talepleri' : view === 'maintenance' ? 'Bakım & arıza' : view === 'map' ? 'Kulüp alanları' : view === 'plans' ? 'Planlar' : view === 'board' ? 'Ekip panosu' : 'Genel görünüm'}</h2>
+            <h2>{viewTitles[view] ?? 'Genel görünüm'}</h2>
           </div>
           <div className="topbar-actions">
             <LastUpdated stamp={lastSync} onRefresh={refreshNow} busy={syncing} />
+            <button
+              className="theme-toggle top"
+              aria-label="Klavye kısayolları"
+              title="Klavye kısayolları (?)"
+              onClick={() => setHelpOpen(true)}
+            >⌨️</button>
             <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
             <NotificationCenter
               request={request} items={items} assignments={assignments}
@@ -880,13 +988,18 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           </div>
         </header>
 
-        {(notice || error) && (
-          <div className="toast-stack">
-            {notice && <div className="toast success">{notice}<button onClick={() => setNotice('')}>×</button></div>}
-            {error && <div className="toast danger">{error}<button onClick={() => setError('')}>×</button></div>}
-          </div>
-        )}
+        <ToastStack
+          notice={notice}
+          error={error}
+          onDismissNotice={() => setNotice('')}
+          onDismissError={() => setError('')}
+        />
 
+        {/* İlk veri gelene kadar iskelet: boş ekran yerine "yükleniyor" hissi. */}
+        {!booted ? (
+          <ContentSkeleton slowHint={slowBoot} />
+        ) : (
+          <> 
         {view === 'settings' ? (
           <SettingsPanel
             me={me} request={request} setNotice={setNotice} setError={setError}
@@ -955,7 +1068,12 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   <p className="muted">{staff ? 'Ara, stok gir, düzenle veya zimmetle.' : 'Ara ve durumunu gör.'}</p>
                 </div>
                 <div className="toolbar">
-                <input
+                  <span className="result-count">
+                    {visibleItems.length === items.length
+                      ? <>toplam <b>{items.length}</b> ürün</>
+                      : <><b>{visibleItems.length}</b> / {items.length} ürün</>}
+                  </span>
+                  <input
                   ref={searchRef}
                   placeholder="Ürün, seri no veya kategori ara…  (/)"
                   value={search}
@@ -971,26 +1089,39 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   <option value="low">Eksik olandan başla</option>
                   <option value="new">En yeni eklenen</option>
                 </select>
+                {(search !== '' || categoryFilter !== 'all' || sortBy !== 'name') && (
+                  <button
+                    className="clear-filters"
+                    onClick={() => { setSearch(''); setCategoryFilter('all'); setSortBy('name') }}
+                    title="Arama ve filtreleri sıfırla"
+                  >✕ Filtreleri temizle</button>
+                )}
                 <button onClick={() => setQrItem(visibleItems[0] ?? null)} disabled={visibleItems.length === 0}>▣ QR</button>
               </div>
               </div>
+              {/* Kısayollar yalnızca masaüstünde anlamlı: mobilde gizli. */}
+              <p className="shortcut-hint">
+                <span><kbd>/</kbd> ara</span>
+                <span><kbd>R</kbd> yenile</span>
+                <span><kbd>?</kbd> tüm kısayollar</span>
+              </p>
               <div className="table-wrap">
                 <table>
                   <thead><tr><th>ÜRÜN</th><th>DURUM</th><th>STOK</th>{staff && <th>İŞLEMLER</th>}</tr></thead>
                   <tbody>
                     {visibleItems.map((i) => (
                       <tr key={i.id}>
-                        <td>
+                        <td data-label="Ürün">
                           <strong>{i.name}</strong>
                           <small>{i.serial_number ?? 'Seri numarası yok'}</small>
                           <small className="cat-tag">
                             {categories.find((c) => c.id === (i as any).category_id)?.name ?? 'Kategorisiz'}
                           </small>
                         </td>
-                        <td><span className={`status ${i.status}`}>{statusLabels[i.status]}</span></td>
-                        <td className={i.quantity <= i.min_quantity ? 'stock-cell low' : 'stock-cell'}>{i.quantity} <small>/ min. {i.min_quantity}</small></td>
+                        <td data-label="Durum"><span className={`status ${i.status}`}>{statusLabels[i.status]}</span></td>
+                        <td data-label="Stok" className={i.quantity <= i.min_quantity ? 'stock-cell low' : 'stock-cell'}>{i.quantity} <small>/ min. {i.min_quantity}</small></td>
                         {staff && (
-                          <td className="actions">
+                          <td data-label="İşlemler" className="actions">
                             <button onClick={() => { setSelectedItem(i); setShowAssignModal(true) }}>Zimmetle</button>
                             <button onClick={() => void restock(i)}>Stok gir</button>
                             <button onClick={() => void consume(i)}>Çıkış</button>
@@ -1005,7 +1136,22 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                     ))}
                   </tbody>
                 </table>
-                {visibleItems.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🔍</span>{search ? `"${search}" için sonuç bulunamadı. Arama terimini değiştir ya da yönetim panelinden ürün ekle.` : 'Henüz ürün eklenmemiş. Yönetim panelinden ilk ürünü ekle. 🧰'}</p>}
+                {visibleItems.length === 0 && (
+                  <div className="empty">
+                    <span className="empty-illustration" aria-hidden="true">🔍</span>
+                    {items.length === 0
+                      ? 'Henüz ürün eklenmemiş. Yönetim panelinden ilk ürünü ekle. 🧰'
+                      : (search
+                        ? `“${search}” için sonuç bulunamadı. Yazımı kontrol et veya filtreleri temizle.`
+                        : 'Bu kategoride ürün yok. Filtreyi değiştir ya da temizle.')}
+                    {items.length > 0 && (
+                      <button
+                        className="clear-filters"
+                        onClick={() => { setSearch(''); setCategoryFilter('all'); setSortBy('name') }}
+                      >✕ Filtreleri temizle</button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1154,7 +1300,12 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             </div>
           </div>
         )}
+          </>
+        )}
       </section>
+
+      <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
+      {dialog}
 
       {showAssignModal && selectedItem && (
         <div className="modal-backdrop">
@@ -1470,10 +1621,15 @@ function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
       <Reveal motion={true}>
         <section className="club-hero">
           <div>
-            <p className="eyebrow">CZAL SOFTWARE · KALDIIĞIN YERDEN</p>
-            <h1>Son görülen</h1>
+            <p className="eyebrow">CZAL SOFTWARE · DEVAM ET</p>
+            <h1>Kaldığın yer</h1>
             <p className="muted">Sende ne var, kulüpte ne bekliyor? Tek ekrandan devam et.</p>
           </div>
+          {lastView && viewNames[lastView] && (
+            <button className="primary-button" onClick={() => onJump(lastView)}>
+              ▶ {viewNames[lastView]} sayfasına dön
+            </button>
+          )}
         </section>
       </Reveal>
 
@@ -1648,7 +1804,7 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
   const [announce, setAnnounce] = useState(false)
   const [taskForm, setTaskForm] = useState({ title: '', description: '', due_date: '' })
   const [showTaskForm, setShowTaskForm] = useState(false)
-
+  const { askText, askConfirm, dialog } = useAsk()
   // request her render'da yenilenir; sonsuz donguyu onlemek icin ref.
   const requestRef = useRef(request)
   requestRef.current = request
@@ -1701,9 +1857,20 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
   }
 
   async function createTeam() {
-    const name = window.prompt('Yeni ekip adı (örn. Yazılım Ekibi, Turnuva Ekibi):')
+    const name = await askText({
+      title: 'Yeni ekip kur',
+      label: 'Ekip adı',
+      placeholder: 'örn. Yazılım Ekibi, Turnuva Ekibi',
+      confirmText: 'Devam',
+    })
     if (!name?.trim()) return
-    const description = window.prompt('Ekip açıklaması (opsiyonel):') || null
+    const description = await askText({
+      title: `“${name.trim()}” açıklaması`,
+      label: 'Açıklama (opsiyonel)',
+      placeholder: 'Ekibin ne yaptığını bir cümleyle yaz',
+      confirmText: 'Ekibi kur',
+    })
+    if (description === null) return
     try {
       const team = await request('/api/v1/teams', {
         method: 'POST',
@@ -1765,7 +1932,12 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
       setError('Görev silme yalnızca admin yetkisiyle yapılabilir.')
       return
     }
-    if (!window.confirm(`“${task.title}” görevi silinsin mi? (Admin onayı gerekir)`)) return
+    if (!(await askConfirm({
+      title: `“${task.title}” görevi silinsin mi?`,
+      body: 'Görev silme admin onayı gerektirir.',
+      tone: 'danger',
+      confirmText: 'Görevi sil',
+    }))) return
     try {
       await request(`/api/v1/teams/${task.team_id}/tasks/${task.id}`, { method: 'DELETE' })
       setNotice('Görev silindi.')
@@ -1990,6 +2162,8 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
           </section>
         </div>
       )}
+
+      {dialog}
     </div>
   )
 }
@@ -2456,11 +2630,11 @@ function AuditLogView({ rows }: { rows: any[] }) {
           <tbody>
             {filtered.map((r) => (
               <tr key={r.id}>
-                <td><small>{new Date(r.timestamp).toLocaleString('tr-TR')}</small></td>
-                <td>{actorName(r.user_id)}</td>
-                <td><span className="status available">{auditActionLabels[r.action] ?? r.action}</span></td>
-                <td><small>{r.entity_type}{r.entity_id ? ` #${r.entity_id}` : ''}</small></td>
-                <td><small className="muted">{r.details ? Object.entries(r.details).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—'}</small></td>
+                <td data-label="Tarih"><small>{new Date(r.timestamp).toLocaleString('tr-TR')}</small></td>
+                <td data-label="Kişi">{actorName(r.user_id)}</td>
+                <td data-label="İşlem"><span className="status available">{auditActionLabels[r.action] ?? r.action}</span></td>
+                <td data-label="Nesne"><small>{r.entity_type}{r.entity_id ? ` #${r.entity_id}` : ''}</small></td>
+                <td data-label="Detay"><small className="muted">{r.details ? Object.entries(r.details).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—'}</small></td>
               </tr>
             ))}
           </tbody>
@@ -2477,6 +2651,7 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
   const [form, setForm] = useState<Record<string, any>>({})
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState('')
+  const { askText, askConfirm, dialog } = useAsk()
 
   // list: rolleri/gizli taslaklari getiren yol, write: POST/PUT/DELETE'in gittigi yol.
   // (Backend'de POST /announcements/manage diye bir route yok; /manage sadece GET icin var.)
@@ -2518,7 +2693,12 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
   }
 
   async function reject(id: number) {
-    if (!window.confirm('Bu başvuruyu reddetmek istediğine emin misin?')) return
+    if (!(await askConfirm({
+      title: 'Başvuru reddedilsin mi?',
+      body: 'Kullanıcı bilgilendirilir ve hesap açılmaz.',
+      tone: 'danger',
+      confirmText: 'Reddet',
+    }))) return
     setFeedback('')
     try {
       await request(`/api/v1/auth/users/${id}/reject`, { method: 'POST' })
@@ -2589,9 +2769,16 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
 
   async function remove(id: number) {
     if (tab === 'approvals' || tab === 'audit') return
-    // Silme kritik: iki adimli yazili onay (admin onayi).
-    if (!window.confirm('⚠️ Bu kayıt silinecek. Silme işlemi ADMIN ONAYI gerektirir ve geri alınamaz. Devam edilsin mi?')) return
-    const typed = window.prompt('Onayı için "SİL" yaz:')
+    // Silme kritik: tek kutuda yazılı onay (admin onayı).
+    const typed = await askText({
+      title: 'Bu kayıt silinsin mi?',
+      body: 'Silme işlemi ADMIN ONAYI gerektirir ve geri alınamaz.',
+      tone: 'danger',
+      label: 'Onay metni',
+      requireText: 'SİL',
+      placeholder: 'SİL',
+      confirmText: 'Kalıcı olarak sil',
+    })
     if (typed !== 'SİL') {
       setFeedback('Silme iptal edildi.')
       return
@@ -2727,6 +2914,9 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
       </div>
       </>
       )}
+
+      {/* Onay diyaloğu: native confirm/prompt yerine tema uyumlu kutu */}
+      {dialog}
     </section>
   )
 }
