@@ -1875,6 +1875,8 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   border-radius: 999px; padding: 9px 15px; font-size: 13px; font-weight: 600;
 }
 .clear-filters:hover { border-style: solid; background: var(--bg-soft); }
+/* Boş durum metninin altında ortalanmış eylem butonu */
+.empty .clear-filters { display: block; margin: 12px auto 0; }
 
 
 
