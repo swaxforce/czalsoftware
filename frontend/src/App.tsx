@@ -2714,7 +2714,7 @@ function PublicHome({ onLogin, onEnter, loggedIn, autoplay }: {
         <p className="eyebrow">İLETİŞİM</p>
         <h2>Ordexa Studios <em>ile iletişime geç</em></h2>
         <p>Kulüp üyeliği, ekipman talepleri ve iş birliği için bize yazın. En kısa sürede dönüş yapıyoruz.</p>
-        <a className="primary-button contact-button" href="mailto:ordexastudios@gmail.com">ordexastudios@gmail.com</a>
+        <a className="primary-button contact-button" href="mailto:SWAXFORCE">SWAXFORCE</a>
         <p className="muted" style={{ marginTop: 18 }}>CZAL Software için Ordexa Studios tarafından geliştirildi · © 2026</p>
       </footer>
     </main>
