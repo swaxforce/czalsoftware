@@ -20,7 +20,9 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: '["https://klup-frontend.keremberkboy2.workers.dev","http://localhost:5173"]'
+        value: '["https://klup-frontend.keremberkboy2.workers.dev","https://czalsoftware.pages.dev","http://localhost:5173"]'
+      - key: FRONTEND_URL
+        value: 'https://czalsoftware.pages.dev'
       # Kalici admin hesabi.
       # Uygulama acilisinda yoksa olusturulur, varsa admin + active yapilir.
       # DIKKAT: E-posta ve sifreyi buraya yazmayin! Render dashboard >
@@ -36,6 +38,20 @@ services:
         sync: false
       - key: BOOTSTRAP_ADMIN_FULL_NAME
         value: 'Site Yöneticisi'
+  - type: web
+    name: klup-frontend
+    runtime: static
+    rootDir: frontend
+    plan: free
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        value: 'https://klup-envanter-api.onrender.com'
 
 databases:
   - name: klup-envanter-db
