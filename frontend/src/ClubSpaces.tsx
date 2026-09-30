@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Reveal, type Request } from './Modules'
+import { ShelfBoard } from './ShelfBoard'
+import { groupByShelf, parseShelfCode } from './shelf'
 import type { AskFormFn } from './Dialogs'
 
 export type SpaceLocation = {
@@ -50,13 +52,27 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
     void request('/api/v1/code-archive').then(setCodes).catch(() => setCodes([]))
   }, [request])
 
+  /**
+   * Raf kodlu konumlar (A3, B2 …) tek sekmede toplanır: her göz ayrı sekme
+   * olursa sekme şeridi kullanılamaz hale geliyordu. Raf düzeni ürünlerle
+   * senkron: aynı items + locations verisinden türetilir.
+   */
+  const shelfRows = useMemo(() => groupByShelf(items, locations), [items, locations])
+  const isShelfSlot = (l: SpaceLocation) => l.kind === 'shelf' && !!parseShelfCode(l.name)
+
   const tabs = useMemo(() => [
     { key: 'projects', label: 'Hazır projeler', icon: '🚀', count: codes.length + projects.filter((p) => p.status === 'done').length },
-    ...locations.map((l) => ({
+    ...(shelfRows.length > 0
+      ? [{
+        key: 'shelf', label: 'Raf sistemi', icon: '🗄️',
+        count: shelfRows.reduce((sum, r) => sum + r.count, 0),
+      }]
+      : []),
+    ...locations.filter((l) => !isShelfSlot(l)).map((l) => ({
       key: `loc-${l.id}`, label: l.name, icon: kindIcon[l.kind],
       count: items.filter((i) => i.location_id === l.id).length,
     })),
-  ], [locations, items, projects, codes])
+  ], [locations, items, projects, codes, shelfRows])
 
   useEffect(() => {
     if (!tab && tabs.length) setTab(tabs[0].key)
@@ -190,6 +206,26 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
       )}
 
 
+      {tab === 'shelf' && (
+        <Reveal motion={motion}>
+          <div className="panel">
+            <div className="panel-head">
+              <div>
+                <h2>🗄️ Raf sistemi</h2>
+                <p className="muted">
+                  {shelfRows.length} satır · ürün eklerken yazdığın raf kodlarından (A3, B2 …) otomatik oluşur.
+                </p>
+              </div>
+            </div>
+            <ShelfBoard
+              items={items}
+              locations={locations}
+              emptyHint={'Henüz raf kodu girilmemiş. Envanterde ürün eklerken “A3” gibi bir kod yaz — satır kendiliğinden oluşur.'}
+            />
+          </div>
+        </Reveal>
+      )}
+
       {active && (
         <Reveal motion={motion}>
           <div className="panel">
@@ -260,11 +296,11 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
                   <span className="empty-illustration" aria-hidden="true">{kindIcon[active.kind]}</span>
                   {itemsAt(active.id).length === 0
                     ? (staff
-                      ? 'Bu alana henüz ekipman atanmamış. “Ürün ekle” ile buraya ürün ekleyebilirsin.'
+                      ? 'Bu alana henüz ekipman atanmamış. Envanterdeki “Ürün ekle” panelinden raf koduyla ekleyebilirsin.'
                       : 'Bu alana henüz ekipman atanmamış. Ürün ekleme yetkisi senior ve admin rolünde.')
                     : 'Aramana uyan ekipman yok.'}
                   {itemsAt(active.id).length === 0 && staff && onAddItem && (
-                    <button className="primary-button small" onClick={onAddItem}>＋ Ürün ekle</button>
+                    <button className="primary-button small" onClick={onAddItem}>＋ Envanterde ürün ekle</button>
                   )}
                 </p>
               )}

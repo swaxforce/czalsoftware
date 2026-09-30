@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useBrowserNotifications, useRelativeTime } from './hooks'
+import { useBrowserNotifications, usePolling, useRelativeTime } from './hooks'
 import { type Request } from './Modules'
 
 export type Notice = {
@@ -13,22 +13,52 @@ export type Notice = {
 
 /**
  * Bildirim Merkezi — backend'de yeni tablo yok: mevcut veriden türetilir.
- * (bekleyen talep, geciken zimmet, düşük stok, yaklaşan bakım, açık arıza)
+ * (gelen sohbet mesajı, bekleyen talep, geciken zimmet, düşük stok, yaklaşan bakım, açık arıza)
  * Tarayıcı bildirimi isteği kullanıcı etkileşiminde sorulur.
+ *
+ * Zil rozeti: okunmamış mesaj varsa nabız gibi atar (mobilde de göze çarpar).
  */
-export function NotificationCenter({ request, items, assignments, staff, go }: {
+export function NotificationCenter({ request, items, assignments, staff, meId, go }: {
   request: Request; items: any[]; assignments: any[]; staff: boolean
+  /** Gelen mesajı "başkası yazdı" diye ayırmak için: benim kullanıcı id'im. */
+  meId?: number
   go: (view: 'loans' | 'inventory' | 'maintenance') => void
 }) {
   const [open, setOpen] = useState(false)
   const [loans, setLoans] = useState<any[]>([])
   const [maintenance, setMaintenance] = useState<any[]>([])
-  const { supported, permission, ask } = useBrowserNotifications()
+  /** Sohbet mesajları: "mesaj geldi" uyarısı en çok gözden kaçan şeydi. */
+  const [chat, setChat] = useState<any[]>([])
+  const [seenAt, setSeenAt] = useState(() => Number(localStorage.getItem('chat_seen_at') || 0))
+  const { supported, permission, ask, notify } = useBrowserNotifications()
 
   useEffect(() => {
     void request('/api/v1/loans?status=pending').then(setLoans).catch(() => setLoans([]))
     void request('/api/v1/maintenance?only_open=true').then(setMaintenance).catch(() => setMaintenance([]))
   }, [request])
+
+  /** Sohbet mesajlarını çeker (sohbet kapalıysa sessizce boş kalır). */
+  function loadChat() {
+    void request('/api/v1/chat/messages')
+      .then((data) => setChat(Array.isArray(data) ? data : []))
+      .catch(() => { /* sohbet kapalıysa sessiz geç */ })
+  }
+
+  // Sohbet: açılışta bir kez, sonra 30 saniyede bir (panel kapalıyken de).
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez yükle
+  useEffect(() => { loadChat() }, [])
+  usePolling(() => loadChat(), 30000)
+
+  /** Panel açılınca mesajlar "görüldü" sayılır (rozet sıfırlanır). */
+  function toggle() {
+    const next = !open
+    setOpen(next)
+    if (next) {
+      const now = Date.now()
+      setSeenAt(now)
+      localStorage.setItem('chat_seen_at', String(now))
+    }
+  }
 
   // Esc ile bildirim panelini kapat (modal davranışı ile tutarlı).
   useEffect(() => {
@@ -40,6 +70,18 @@ export function NotificationCenter({ request, items, assignments, staff, go }: {
 
   const notices = useMemo<Notice[]>(() => {
     const out: Notice[] = []
+    // Gelen mesajlar listenin başında: kim ne yazmış, hemen görünsün.
+    chat
+      .filter((m) => m.user_id !== meId)
+      .slice(-6)
+      .reverse()
+      .forEach((m) => out.push({
+        id: `chat-${m.id}`, icon: '💬', tone: 'info',
+        text: `${m.user_name}: ${String(m.content).slice(0, 70)}`,
+        hint: `Sohbet · ${new Date(m.created_at).toLocaleString('tr-TR', {
+          day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+        })}`,
+      }))
     if (staff) {
       loans.forEach((l) => out.push({
         id: `loan-${l.id}`, icon: '🎒', tone: 'info',
@@ -72,7 +114,20 @@ export function NotificationCenter({ request, items, assignments, staff, go }: {
         hint: m.description.slice(0, 60), to: 'maintenance',
       }))
     return out
-  }, [loans, assignments, items, maintenance, staff])
+  }, [loans, assignments, items, maintenance, staff, chat, meId])
+
+  /** Benden sonra gelen (okunmamış) mesajlar: zil bunlarla nabız atar. */
+  const freshChat = chat.filter((m) => m.user_id !== meId && new Date(m.created_at).getTime() > seenAt)
+
+  // Okunmamış mesaj varsa tarayıcı bildirimi (izin verilmişse).
+  useEffect(() => {
+    const latest = freshChat[0]
+    if (!latest || permission !== 'granted') return
+    notify('💬 Yeni mesaj', `${latest.user_name}: ${String(latest.content).slice(0, 80)}`, `chat-${latest.id}`)
+    // freshChat her yoklamada yeniden hesaplanır; en yeni mesaj görüldü sayılana
+    // kadar tekrar bildirim gitmemesi için bağımlılık yalnızca mesaj kimliği.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [freshChat[0]?.id, permission])
 
   const warnCount = notices.filter((n) => n.tone !== 'info').length
   // Bildirim hedefi güvenliğe alınır (beklenmeyen bir değer gelirse envantere düşer).
@@ -83,15 +138,16 @@ export function NotificationCenter({ request, items, assignments, staff, go }: {
   return (
     <div className="notice-center">
       <button
-        className={`notice-bell ${open ? 'is-open' : ''}`}
-        onClick={() => setOpen((v) => !v)}
+        className={`notice-bell ${open ? 'is-open' : ''} ${freshChat.length ? 'has-fresh' : ''}`}
+        onClick={toggle}
         aria-label="Bildirimler"
-        title="Bildirimler"
+        title={freshChat.length ? `${freshChat.length} yeni mesaj var` : 'Bildirimler'}
       >
         🔔
         {notices.length > 0 && (
           <span className={`notice-count ${warnCount ? 'warn' : ''}`}>{notices.length}</span>
         )}
+        {freshChat.length > 0 && <span className="notice-dot" aria-hidden="true" />}
       </button>
 
       {open && (
@@ -100,9 +156,19 @@ export function NotificationCenter({ request, items, assignments, staff, go }: {
           <div className="notice-panel" role="dialog" aria-label="Bildirim merkezi">
             <header>
               <strong>Bildirimler</strong>
-              <small>{notices.length} kayıt</small>
+              <small>
+                {notices.length} kayıt
+                {freshChat.length > 0 ? ` · ${freshChat.length} yeni mesaj` : ''}
+              </small>
               <button onClick={() => setOpen(false)} aria-label="Kapat">×</button>
             </header>
+
+            {freshChat.length > 0 && (
+              <div className="notice-fresh">
+                <p>💬 Sohbette senden sonra <b>{freshChat.length} mesaj</b> yazıldı. Sağ alttaki sohbet balonundan okuyabilirsin.</p>
+                <button onClick={() => setOpen(false)}>Tamam, okudum</button>
+              </div>
+            )}
 
             {supported && permission !== 'granted' && (
               <div className="notice-perm">
@@ -116,7 +182,7 @@ export function NotificationCenter({ request, items, assignments, staff, go }: {
                 <button
                   key={n.id}
                   className={`notice-row ${n.tone}`}
-                  onClick={() => { go(target(n.to)); setOpen(false) }}
+                  onClick={() => { if (n.to) go(target(n.to)); setOpen(false) }}
                 >
                   <span className="avatar tiny">{n.icon}</span>
                   <div>

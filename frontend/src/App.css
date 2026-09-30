@@ -424,6 +424,14 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   box-shadow: var(--shadow-sm);
 }
 .nav-item.theme-toggle { border-color: rgba(255, 255, 255, .16); }
+/* Menüde düşük stok sayacı: hatırlatıcı yalnızca sayfada kalmasın. */
+.nav-badge {
+  margin-left: auto; font-style: normal; font-size: .72rem; font-weight: 800;
+  min-width: 20px; padding: 2px 7px; border-radius: 999px; text-align: center;
+  background: rgba(255, 255, 255, .14); color: #fff;
+}
+.nav-badge.warn { background: var(--red); color: #fff; }
+.nav-item.active .nav-badge { background: rgba(27, 39, 30, .18); color: var(--lime-ink); }
 
 /* ── Mobil kayan menü (hamburger) ─────────────────────────────────────── */
 /* iPhone home bar'ının üstünde kalmak için güvenli alan payı */
@@ -1701,6 +1709,26 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   color: #08222a; font-size: 10px; line-height: 19px; font-weight: 800; text-align: center;
 }
 .notice-count.warn { background: var(--red); color: #fff; }
+/* Okunmamış mesaj varsa zil nabız atar: mobilde de göze çarpar. */
+.notice-bell.has-fresh { border-color: var(--lime); animation: bell-pulse 1.6s ease-in-out infinite; }
+.notice-dot {
+  position: absolute; bottom: -2px; left: -2px; width: 10px; height: 10px;
+  border-radius: 999px; background: var(--lime); border: 2px solid var(--card);
+}
+@keyframes bell-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(163, 230, 53, .55); }
+  50% { box-shadow: 0 0 0 7px rgba(163, 230, 53, 0); }
+}
+.notice-fresh {
+  margin: 10px 12px 0; padding: 10px 12px; border-radius: 12px;
+  background: var(--lime); color: var(--lime-ink);
+  display: grid; gap: 8px; font-size: .82rem;
+}
+.notice-fresh p { margin: 0; }
+.notice-fresh button {
+  justify-self: start; border: 0; cursor: pointer; padding: 7px 12px; border-radius: 999px;
+  background: rgba(27, 39, 30, .16); color: inherit; font-weight: 700;
+}
 .notice-backdrop { position: fixed; inset: 0; z-index: 64; }
 .notice-panel {
   position: absolute; right: 0; top: 50px; z-index: 65;
@@ -1839,6 +1867,76 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 .toast-timer {
   position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
   background: var(--lime); transform-origin: left center;
+
+/* ══ Raf düzeni (satır/göz) — envanter + kulüp alanları ortak ══════ */
+.shelf-board { display: grid; gap: 8px; }
+.shelf-line { border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
+.shelf-line.open { border-color: var(--line-strong); }
+.shelf-line-head {
+  width: 100%; display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border: 0; background: none; color: inherit;
+  cursor: pointer; font: inherit; text-align: left;
+}
+.shelf-line-head:hover { background: var(--bg-soft); }
+.shelf-tag {
+  flex: none; padding: 4px 10px; border-radius: 999px;
+  background: var(--lime); color: var(--lime-ink); font-weight: 800; font-size: .78rem;
+}
+.shelf-line-meta { color: var(--muted); font-size: .82rem; }
+.shelf-line-meta b { color: var(--ink); }
+.shelf-caret { margin-left: auto; color: var(--muted); font-size: .72rem; }
+.shelf-slots {
+  display: grid; gap: 10px; padding: 0 14px 14px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.shelf-slot {
+  min-width: 0; padding: 10px; border-radius: 12px; font-size: .8rem;
+  border: 1px solid var(--line); background: var(--surface-soft);
+  display: grid; gap: 3px; align-content: start;
+}
+.shelf-slot.empty { border-style: dashed; color: var(--muted); }
+.shelf-slot strong { font-size: .76rem; letter-spacing: .04em; color: var(--muted); }
+.shelf-slot small { display: flex; justify-content: space-between; gap: 8px; }
+.shelf-qty { color: var(--muted); font-style: normal; font-size: .72rem; white-space: nowrap; }
+
+/* ══ Ürün ekleme paneli (aç/kapa — üst barda sürekli düğme yok) ════ */
+.add-item { padding: 14px 16px; }
+.add-item-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.add-item-toggle {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 16px; border-radius: 999px; cursor: pointer;
+  border: 1px dashed var(--line-strong); background: var(--card); color: var(--ink);
+  font: 700 13.5px/1 'DM Sans', sans-serif;
+}
+.add-item-toggle:hover { border-color: var(--lime); }
+.add-item-toggle.active { background: var(--lime); border-style: solid; border-color: var(--lime); color: var(--lime-ink); }
+.add-item-body { display: grid; gap: 14px; margin-top: 14px; }
+.field-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field-grid .field.wide { grid-column: 1 / -1; }
+.field { display: grid; gap: 6px; font-size: .78rem; color: var(--muted); font-weight: 600; }
+.field input, .field select {
+  width: 100%; padding: 11px 13px; border-radius: 12px;
+  border: 1px solid var(--line-strong); background: var(--surface-soft); color: var(--ink);
+  font: 500 14px/1.4 'DM Sans', sans-serif;
+}
+.field input:focus, .field select:focus { outline: none; border-color: var(--lime); box-shadow: var(--ring); background: var(--card); }
+.segmented { display: flex; flex-wrap: wrap; gap: 6px; }
+.segmented button {
+  padding: 9px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--card); color: var(--ink);
+  font: 600 13px/1 'DM Sans', sans-serif;
+}
+.segmented button.selected { background: var(--lime); border-color: var(--lime); color: var(--lime-ink); }
+.segmented-hint { margin: 0; }
+.add-item-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.add-item-actions .hint { margin: 0; }
+
+/* ══ Mobil: yan menüdeki hedeflerin üstte tekrarı gizlenir ═════════ */
+@media (max-width: 900px) {
+  .quick-row.nav-dup { display: none; }
+  .field-grid { grid-template-columns: 1fr; }
+}
+
   animation: toast-life 5.2s linear forwards;
 }
 @keyframes toast-life { from { transform: scaleX(1); } to { transform: scaleX(0); } }
@@ -1933,12 +2031,8 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 .dialog .combo-list .combo-create.active { background: var(--lime); filter: brightness(1.05); }
 .dialog-hint.create-hint { color: var(--ink-soft); font-weight: 600; }
 
-/* Üst barda ana eylem: "Ürün ekle" her ekrandan görünür olsun. */
-.topbar-cta { padding: 9px 16px; font-size: 13.5px; white-space: nowrap; flex: none; }
-@media (max-width: 640px) {
-  .topbar-cta .cta-text { display: none; }
-  .topbar-cta { padding: 9px 13px; }
-}
+/* Üst bardaki ana eylem düğmesi kaldırıldı: ürün ekleme artık Envanter
+   ekranındaki aç/kapa panelde. */
 
 
 /* ══ Hızlı işlemler şeridi (ana ekran): özellikler göz önünde ═════ */

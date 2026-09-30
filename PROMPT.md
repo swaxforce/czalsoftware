@@ -94,7 +94,7 @@ ANA ÖZELLİKLER:
 
 &#x20;  \* Yedek Parça
 
-&#x20;  \* Sarf
+&#x20;  \* Sarf Malzeme (artık: Mekanik Eşya)
 
 &#x20;  \* Elektronik
 

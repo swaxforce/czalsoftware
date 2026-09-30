@@ -235,7 +235,7 @@ async def seed_club_demo() -> None:
                         map_x=74, map_y=6, map_w=22, map_h=36, slots=3,
                     ),
                     Location(
-                        name="Sarf Malzemeler", kind=LocationKind.BIN,
+                        name="Mekanik Eşya", kind=LocationKind.BIN,
                         map_x=48, map_y=48, map_w=48, map_h=16, slots=2,
                     ),
                 ])
@@ -267,6 +267,62 @@ async def seed_club_demo() -> None:
             await session.commit()
     except Exception as exc:  # pragma: no cover - demo ici, akrilik kirar
         logger.warning("Demo icerik seed atlandi: %s", exc)
+
+
+# ── Eski adları yeni adlara taşıyan veri düzeltmesi ─────────────────────
+# Kullanıcı isteği: "Sarf Malzemeleri" artık "Mekanik Eşya" (tornavida gibi
+# el aletleri). Veri kaybı olmasın diye tablo boşaltılmaz: yalnızca ad
+# güncellenir, ürünler yerinde kalır.
+LEGACY_RENAMES: dict[str, str] = {
+    "Sarf Malzemeleri": "Mekanik Eşya",
+    "Sarf Malzemeler": "Mekanik Eşya",
+    "Sarf Malzeme": "Mekanik Eşya",
+}
+
+
+async def migrate_legacy_names() -> None:
+    """Kategori ve konum adlarını yeni terminolojiye çevirir (idempotent).
+
+    - Kategori eski adla varsa ve yeni ad yoksa: adı güncellenir.
+    - İki kayıt da varsa (biri elle eklenmişse): ürünler yeni kayda taşınır,
+      eski kayıt silinir; böylece ürünler kategorisiz kalmaz.
+    Hata olursa yutulur; uygulama açılışı akmaz.
+    """
+    try:
+        from sqlalchemy import select, update
+
+        from app.models.category import Category
+        from app.models.item import Item
+        from app.models.location import Location
+
+        async with AsyncSessionLocal() as session:
+            for old, new in LEGACY_RENAMES.items():
+                # Aynı eski adla konum (kutu/sepet) kaydı varsa o da yeni adı alır.
+                location = (
+                    await session.execute(select(Location).where(Location.name == old))
+                ).scalar_one_or_none()
+                if location is not None:
+                    location.name = new
+
+                # Kategori adı: eski kayıt yoksa yapılacak bir şey yok.
+                old_row = (
+                    await session.execute(select(Category).where(Category.name == old))
+                ).scalar_one_or_none()
+                if old_row is None:
+                    continue
+                target = (
+                    await session.execute(select(Category).where(Category.name == new))
+                ).scalar_one_or_none()
+                if target is None:
+                    old_row.name = new
+                else:
+                    await session.execute(
+                        update(Item).where(Item.category_id == old_row.id).values(category_id=target.id)
+                    )
+                    await session.delete(old_row)
+            await session.commit()
+    except Exception as exc:  # pragma: no cover - veri duzeltmesi acilisi kirmasin
+        logger.warning("Eski isim duzeltmesi atlandi: %s", exc)
 
 
 if __name__ == "__main__":  # pragma: no cover - elle calistirma kolayligi

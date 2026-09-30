@@ -235,13 +235,9 @@ const loanStatus: Record<Loan['status'], { label: string }> = {
   cancelled: { label: '↩️ İptal' },
 }
 
-export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, onAddItem, onAddCategory, setNotice, setError }: {
+export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, setNotice, setError }: {
   request: Request; staff: boolean; me: any; motion: boolean
   askForm: AskFormFn; askConfirm: AskConfirmFn
-  /** Staff için: her ekranda görünen "ürün ekle" kısayolu (aynı pencerede form açılır). */
-  onAddItem?: () => void | Promise<void>
-  /** Staff için: ürün eklerken kategori aramaya gerek kalmasın diye kısayol. */
-  onAddCategory?: () => void
   setNotice: (m: string) => void; setError: (m: string) => void
 }) {
   const [loans, setLoans] = useState<Loan[]>([])
@@ -265,17 +261,6 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, on
   useEffect(() => { void load() }, [])
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez yükle
   useEffect(() => { void loadItems() }, [])
-
-  /**
-   * Ürün ekleme kısayolu: App'teki tek form açılır, kapanınca stok listesi
-   * bu ekranda da tazelenir (yoksa eklenen ürün "Stoktaki ürünler"de
-   * görünmez ve "eklenemedi" gibi algılanırdı).
-   */
-  async function addItem() {
-    if (!onAddItem) return
-    await onAddItem()
-    await Promise.all([loadItems(), load()])
-  }
 
   async function act(id: number, action: 'approve' | 'reject', userName: string) {
     const values = await askForm({
@@ -459,17 +444,6 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, on
               </p>
             </div>
             <div className="toolbar">
-              {/* Staff stok ekranını/panelleri aramasın: ekleme burada, tek adımda. */}
-              {staff && onAddItem && (
-                <button className="primary-button small" onClick={() => void addItem()}>
-                  ＋ Ürün ekle
-                </button>
-              )}
-              {staff && onAddCategory && (
-                <button onClick={() => void onAddCategory()} title="Ürünleri gruplamak için yeni kategori">
-                  🏷️ Kategori ekle
-                </button>
-              )}
               <input
                 placeholder="Ürün ara…"
                 value={itemQuery}
@@ -499,22 +473,20 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, on
               <p className="empty">
                 <span className="empty-illustration" aria-hidden="true">📦</span>
                 {items.length === 0
-                  ? (staff
-                    ? 'Stokta hiç ürün yok. Önce envantere ürün ekle: “Ürün ekle”.'
-                    : 'Stokta henüz ürün yok. Yetkili bir arkadaşın ürün eklemesi gerekiyor.')
+                  ? 'Stokta henüz ürün yok. Yetkili bir arkadaşın envantere ürün eklemesi gerekiyor.'
                   : (query ? 'Aramana uyan ürün yok.' : 'Şu an talep edilebilir stokta ürün yok.')}
               </p>
             )}
-            {available.length === 0 && items.length === 0 && staff && onAddItem && (
+            {available.length === 0 && items.length === 0 && (
               <p className="hint">
-                Stokta henüz ürün yok. Yukarıdaki <b>“＋ Ürün ekle”</b> düğmesiyle ilk ürünü
-                ekleyebilir, <b>“🏷️ Kategori ekle”</b> ile gruplarını hazırlayabilirsin.
+                Ürün ekleme <b>Envanter</b> ekranındaki <b>“Ürün ekle”</b> panelinde yapılır
+                (senior ve admin yetkisi). Buradan yalnızca talep oluşturulur.
               </p>
             )}
             {available.length === 0 && items.length > 0 && !query && staff && (
               <p className="hint">
-                Stoktaki tüm ürünler şu an başka üyelerde görünüyor — yeni ürün eklemek için yukarıdaki
-                <b> “＋ Ürün ekle”</b> düğmesini kullan.
+                Stoktaki tüm ürünler şu an başka üyelerde görünüyor — yeni ürün eklemek için
+                <b> Envanter</b> ekranındaki <b>“Ürün ekle”</b> panelini aç.
               </p>
             )}
           </div>

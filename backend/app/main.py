@@ -56,6 +56,9 @@ async def lifespan(app: FastAPI):
             await bootstrap.ensure_bootstrap_admin()
             # Tablolar bossa ornek plan/ekip ekler (ilk acilis ici demo icerik).
             await bootstrap.seed_club_demo()
+            # Eski adlari yeni terminolojiye tasir (or. "Sarf Malzemeleri" ->
+            # "Mekanik Esya"). Veri silinmez, yalnizca ad guncellenir.
+            await bootstrap.migrate_legacy_names()
             break
         except Exception:
             if attempt == max_attempts:
