@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_admin, get_current_active_user
+from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
+from app.models.audit_log import AuditLog
 from app.models.item import Item
+from app.models.user import User
 from app.db.session import get_db
 from app.models.category import Category
 from app.schemas.category import CategoryCreate, CategoryRead, CategoryUpdate
@@ -40,14 +42,21 @@ async def category_stats(
 async def create_category(
     payload: CategoryCreate,
     db: AsyncSession = Depends(get_db),
-    _: object = Depends(require_admin),
+    current_user: User = Depends(require_admin_or_yetkili),
 ):
+    # Kategori eklemek ürün eklemek kadar kritik değil (silinebilir/güncellenebilir),
+    # bu yüzden senior da ekleyebilir — ürün formunda "yeni kategori" yazabilmesi için.
     existing = await db.execute(select(Category).where(Category.name == payload.name))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Bu kategori adı zaten mevcut")
 
     category = Category(**payload.model_dump())
     db.add(category)
+    await db.flush()
+    db.add(AuditLog(
+        user_id=current_user.id, action="category.created", entity_type="category",
+        entity_id=category.id, details={"name": category.name},
+    ))
     await db.commit()
     await db.refresh(category)
     return category

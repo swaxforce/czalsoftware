@@ -1876,9 +1876,116 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 }
 .clear-filters:hover { border-style: solid; background: var(--bg-soft); }
 /* Boş durum metninin altında ortalanmış eylem butonu */
-.empty .clear-filters { display: block; margin: 12px auto 0; }
+.empty .clear-filters, .empty .primary-button { display: block; margin: 12px auto 0; }
 
 
 
 
+
+/* ══ Çok alanlı form diyaloğu (ürün ekleme, talep, arıza kaydı) ═══ */
+.dialog.form-dialog { max-width: 560px; }
+.dialog-grid {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dialog-grid .dialog-field.wide { grid-column: 1 / -1; }
+.dialog .dialog-field input,
+.dialog .dialog-field select,
+.dialog .dialog-field textarea {
+  width: 100%; padding: 11px 13px; border-radius: 12px;
+  border: 1px solid var(--line-strong); background: var(--surface-soft); color: var(--ink);
+  font: 500 14px/1.4 'DM Sans', sans-serif;
+  text-transform: none; letter-spacing: 0;
+}
+.dialog .dialog-field input:focus,
+.dialog .dialog-field select:focus,
+.dialog .dialog-field textarea:focus {
+  outline: none; border-color: var(--lime); box-shadow: var(--ring); background: var(--card);
+}
+.dialog .dialog-field textarea { resize: vertical; min-height: 76px; }
+@media (max-width: 560px) {
+  .dialog-grid { grid-template-columns: 1fr; }
+}
+
+/* ══ "Yaz & seç" alanı (kategori/konum): yaz → süz → seç, listede yoksa yeni ekle ═ */
+.combo-field { position: relative; }
+.combo { position: relative; }
+.combo-list {
+  position: absolute; z-index: 6; top: calc(100% + 5px); left: 0; right: 0;
+  margin: 0; padding: 5px; list-style: none;
+  max-height: 216px; overflow-y: auto;
+  display: grid; gap: 3px;
+  background: var(--card); border: 1px solid var(--line-strong);
+  border-radius: 12px; box-shadow: var(--shadow-md);
+}
+.dialog .combo-list button {
+  display: block; width: 100%; text-align: left; cursor: pointer;
+  padding: 9px 11px; border: 0; border-radius: 9px; background: transparent;
+  color: var(--ink); font: 500 13.5px/1.3 'DM Sans', sans-serif;
+  text-transform: none; letter-spacing: 0; box-shadow: none;
+}
+.dialog .combo-list button:hover,
+.dialog .combo-list button.active { background: var(--bg-soft); }
+.dialog .combo-list .combo-create {
+  background: var(--lime); color: var(--lime-ink); font-weight: 700;
+}
+.dialog .combo-list .combo-create:hover,
+.dialog .combo-list .combo-create.active { background: var(--lime); filter: brightness(1.05); }
+.dialog-hint.create-hint { color: var(--ink-soft); font-weight: 600; }
+
+/* Üst barda ana eylem: "Ürün ekle" her ekrandan görünür olsun. */
+.topbar-cta { padding: 9px 16px; font-size: 13.5px; white-space: nowrap; flex: none; }
+@media (max-width: 640px) {
+  .topbar-cta .cta-text { display: none; }
+  .topbar-cta { padding: 9px 13px; }
+}
+
+
+/* ══ Hızlı işlemler şeridi (ana ekran): özellikler göz önünde ═════ */
+.quick-actions { display: grid; gap: 12px; }
+.quick-actions-title {
+  margin: 0; font: 500 11px/1 'DM Mono', monospace; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--muted);
+}
+.quick-grid {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.quick-card {
+  display: grid; gap: 2px; justify-items: start; text-align: left;
+  padding: 16px 18px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  box-shadow: var(--shadow-sm);
+  transition: transform .15s ease, border-color .15s ease;
+}
+.quick-card:hover { transform: translateY(-2px); border-color: var(--line-strong); }
+.quick-card > span {
+  display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 7px;
+  border-radius: 10px; background: var(--bg-soft); font-size: 17px;
+}
+.quick-card strong { font-size: 14.5px; }
+.quick-card small { color: var(--muted); font-size: 12px; }
+.quick-card.accent { border-color: var(--lime); background: var(--lime); color: var(--lime-ink); }
+.quick-card.accent > span { background: rgba(27, 39, 30, .12); }
+.quick-card.accent small { color: rgba(27, 39, 30, .72); }
+
+/* ══ Ödünç talebi: stoktan ürün seçme kartları ════════════════════ */
+.request-grid {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+}
+.request-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--card); box-shadow: var(--shadow-sm);
+}
+.request-card strong { display: block; font-size: 14px; }
+.request-card small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.request-card .primary-button { white-space: nowrap; flex: none; }
+.hero-cta {
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--lime); color: var(--lime-ink); border: 0;
+  border-radius: 999px; padding: 11px 18px; font-weight: 700; font-size: 13.5px;
+}
+.hero-cta:hover { filter: brightness(1.04); }
 

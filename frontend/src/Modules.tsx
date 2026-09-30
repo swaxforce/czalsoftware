@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useCountdown, usePolling, useReveal, useBrowserNotifications } from './hooks'
+import type { AskConfirmFn, AskFormFn } from './Dialogs'
 
 /** App.tsx'ten gelen ortak istek imzası. */
 export type Request = (path: string, options?: RequestInit) => Promise<any>
@@ -38,8 +39,8 @@ type ChatRoom = {
   member_count: number; message_count: number; last_message_at: string | null
 }
 
-export function ChatWidget({ request, me, staff }: {
-  request: Request; me: any; staff: boolean
+export function ChatWidget({ request, me, staff, askConfirm }: {
+  request: Request; me: any; staff: boolean; askConfirm: AskConfirmFn
 }) {
   const [open, setOpen] = useState(false)
   const [rooms, setRooms] = useState<ChatRoom[]>([])
@@ -78,7 +79,9 @@ export function ChatWidget({ request, me, staff }: {
     }
   }
 
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez yükle
   useEffect(() => { void loadRooms() }, [])
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- roomId/open değişince yükle; loadMessages her render'da yeniden oluşur
   useEffect(() => { void loadMessages(roomId, open) }, [roomId, open])
   // Kapalıyken de 20 sn'de bir yeni mesaj var mı diye bak.
   usePolling(() => loadMessages(roomId, false), 20000, !open && !!me)
@@ -145,7 +148,13 @@ export function ChatWidget({ request, me, staff }: {
                 className="chat-clear"
                 title="Sohbeti temizle"
                 onClick={async () => {
-                  if (!window.confirm('Bu sohbet odasındaki mesajlar silinsin mi?')) return
+                  const ok = await askConfirm({
+                    title: 'Sohbet temizlensin mi?',
+                    body: 'Bu odadaki mesajlar silinir; diğer odalar etkilenmez.',
+                    tone: 'danger',
+                    confirmText: 'Temizle',
+                  })
+                  if (!ok) return
                   await request(
                     `/api/v1/chat/messages${roomId === null ? '' : `?team_id=${roomId}`}`,
                     { method: 'DELETE' },
@@ -226,29 +235,65 @@ const loanStatus: Record<Loan['status'], { label: string }> = {
   cancelled: { label: '↩️ İptal' },
 }
 
-export function LoansPanel({ request, staff, me, motion, setNotice, setError }: {
+export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, onAddItem, onAddCategory, setNotice, setError }: {
   request: Request; staff: boolean; me: any; motion: boolean
+  askForm: AskFormFn; askConfirm: AskConfirmFn
+  /** Staff için: her ekranda görünen "ürün ekle" kısayolu (aynı pencerede form açılır). */
+  onAddItem?: () => void | Promise<void>
+  /** Staff için: ürün eklerken kategori aramaya gerek kalmasın diye kısayol. */
+  onAddCategory?: () => void
   setNotice: (m: string) => void; setError: (m: string) => void
 }) {
   const [loans, setLoans] = useState<Loan[]>([])
   const [items, setItems] = useState<any[]>([])
   const [filter, setFilter] = useState<'all' | Loan['status']>('all')
+  const [itemQuery, setItemQuery] = useState('')
+  const [busyId, setBusyId] = useState<number | null>(null)
 
   async function load() {
     try {
       setLoans(await request('/api/v1/loans'))
     } catch { setLoans([]) }
   }
+  /** Ürün listesi HER rol için gerekli: üye stoktan talep oluşturuyor.
+   *  (Önceden yalnızca staff için çekiliyordu; üye her zaman "talep edilebilir
+   *   ürün yok" görüyordu ve hiç talepte bulunamıyordu.) */
+  async function loadItems() {
+    try { setItems(await request('/api/v1/items?limit=200')) } catch { setItems([]) }
+  }
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez yükle
   useEffect(() => { void load() }, [])
-  useEffect(() => {
-    if (!staff) return
-    void request('/api/v1/items?limit=200').then(setItems).catch(() => setItems([]))
-  }, [staff])
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez yükle
+  useEffect(() => { void loadItems() }, [])
+
+  /**
+   * Ürün ekleme kısayolu: App'teki tek form açılır, kapanınca stok listesi
+   * bu ekranda da tazelenir (yoksa eklenen ürün "Stoktaki ürünler"de
+   * görünmez ve "eklenemedi" gibi algılanırdı).
+   */
+  async function addItem() {
+    if (!onAddItem) return
+    await onAddItem()
+    await Promise.all([loadItems(), load()])
+  }
 
   async function act(id: number, action: 'approve' | 'reject', userName: string) {
-    const note = action === 'reject'
-      ? window.prompt(`${userName} için ret gerekçesi (isteğe bağlı):`, 'Stok uygun değil') ?? ''
-      : window.prompt('Onay notu (isteğe bağlı):', 'Kulüp içi kullanım') ?? ''
+    const values = await askForm({
+      title: action === 'approve' ? '✅ Talebi onayla' : '⛔ Talebi reddet',
+      body: action === 'approve'
+        ? `${userName} · Onaylanınca stok düşer ve zimmet kaydı oluşur.`
+        : `${userName} · Reddedilen talep stok ve zimmeti değiştirmez.`,
+      fields: [{
+        name: 'note',
+        label: 'Not (isteğe bağlı)',
+        placeholder: action === 'approve' ? 'Kulüp içi kullanım' : 'Stok uygun değil',
+        hint: 'Talep kartında görünür.',
+      }],
+      confirmText: action === 'approve' ? 'Onayla' : 'Reddet',
+      tone: action === 'approve' ? 'default' : 'danger',
+    })
+    if (values === null) return
+    const note = values.note.trim()
     try {
       await request(`/api/v1/loans/${id}/${action}`, {
         method: 'POST', body: JSON.stringify({ note: note || null }),
@@ -260,26 +305,67 @@ export function LoansPanel({ request, staff, me, motion, setNotice, setError }: 
     }
   }
 
+  /** Üye stoktan talep oluşturur: adet + gerekçe tek pencerede sorulur. */
   async function requestLoan(item: any) {
-    const reason = window.prompt(
-      `${item.name} için ne kadar ödünç istiyorsun ve neden?`, '1 adet — kulüp projesi',
-    ) ?? ''
-    if (!reason.trim()) return
+    const values = await askForm({
+      title: `🎒 ${item.name} için ödünç talebi`,
+      body: `Stokta ${item.quantity} adet var. Yetkili onaylayınca üzerine zimmetlenir.`,
+      confirmText: 'Talebi gönder',
+      fields: [
+        { name: 'quantity', label: 'Kaç adet?', type: 'number', min: 1, max: item.quantity, defaultValue: '1' },
+        {
+          name: 'reason', label: 'Ne için kullanacaksın?', required: true,
+          placeholder: 'örn. kulüp projesi / ders sunumu',
+          hint: 'Onaylayan yetkili bu gerekçeyi görür.',
+        },
+      ],
+    })
+    if (values === null) return
+    const quantity = Number(values.quantity || '1')
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > item.quantity) {
+      setError(`1 ile ${item.quantity} arasında bir adet gir.`)
+      return
+    }
+    setBusyId(item.id)
     try {
       await request('/api/v1/loans', {
         method: 'POST',
-        body: JSON.stringify({ item_id: item.id, quantity: 1, reason: reason.trim() }),
+        body: JSON.stringify({ item_id: item.id, quantity, reason: values.reason.trim() }),
       })
-      setNotice('Talebin gönderildi! Yetkili onayladığında zimmetlenir.')
+      setNotice('Talebin gönderildi! Yetkili onayladığında zimmetlenir. 🎒')
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Talep gönderilemedi.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  /** Bekleyen talebi geri çeker (stok/zimmet değişmez). */
+  async function cancelLoan(loan: Loan) {
+    const ok = await askConfirm({
+      title: 'Talep iptal edilsin mi?',
+      body: `“${loan.item_name} × ${loan.quantity}” talebi iptal edilecek. Dilediğin zaman yeniden talep açabilirsin.`,
+      tone: 'danger',
+      confirmText: 'Talebi iptal et',
+    })
+    if (!ok) return
+    try {
+      await request(`/api/v1/loans/${loan.id}/cancel`, { method: 'POST' })
+      setNotice('Talebin iptal edildi.')
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'İptal edilemedi.')
     }
   }
 
   const shown = filter === 'all' ? loans : loans.filter((l) => l.status === filter)
   const pending = loans.filter((l) => l.status === 'pending').length
-  const available = items.filter((i) => i.quantity > 0 && i.status === 'available')
+  const myPending = loans.filter((l) => l.status === 'pending' && l.user_id === me?.id).length
+  const query = itemQuery.trim().toLocaleLowerCase('tr-TR')
+  const available = items
+    .filter((i) => i.quantity > 0 && i.status === 'available')
+    .filter((i) => !query || String(i.name).toLocaleLowerCase('tr-TR').includes(query))
 
 
   return (
@@ -297,6 +383,7 @@ export function LoansPanel({ request, staff, me, motion, setNotice, setError }: 
           </div>
           <div className="club-counts">
             <span><b>{pending}</b> bekleyen</span>
+            <span><b>{myPending}</b> senin</span>
             <span><b>{loans.length}</b> toplam</span>
           </div>
         </section>
@@ -343,16 +430,8 @@ export function LoansPanel({ request, staff, me, motion, setNotice, setError }: 
                       <button className="danger-button" onClick={() => void act(l.id, 'reject', l.user_name)}>Reddet</button>
                     </>
                   )}
-                  {l.status === 'pending' && !staff && l.user_id === me?.id && (
-                    <button onClick={async () => {
-                      try {
-                        await request(`/api/v1/loans/${l.id}/cancel`, { method: 'POST' })
-                        setNotice('Talebin iptal edildi.')
-                        await load()
-                      } catch (e) {
-                        setError(e instanceof Error ? e.message : 'İptal edilemedi.')
-                      }
-                    }}>İptal</button>
+                  {l.status === 'pending' && (staff || l.user_id === me?.id) && (
+                    <button onClick={() => void cancelLoan(l)}>İptal</button>
                   )}
                 </div>
               </article>
@@ -369,27 +448,79 @@ export function LoansPanel({ request, staff, me, motion, setNotice, setError }: 
         </div>
       </Reveal>
 
+      {/* Stoktan talep oluşturma: üye de staff da burada talep açabilir. */}
       <Reveal motion={motion}>
         <div className="panel">
           <div className="panel-head">
             <div>
               <h2>Stoktaki ürünler</h2>
-              <p className="muted">Talep oluşturmak için ürüne dokun</p>
+              <p className="muted">
+                Talep oluşturmak için ürünün yanındaki <b>“Ödünç iste”</b> düğmesine bas.
+              </p>
+            </div>
+            <div className="toolbar">
+              {/* Staff stok ekranını/panelleri aramasın: ekleme burada, tek adımda. */}
+              {staff && onAddItem && (
+                <button className="primary-button small" onClick={() => void addItem()}>
+                  ＋ Ürün ekle
+                </button>
+              )}
+              {staff && onAddCategory && (
+                <button onClick={() => void onAddCategory()} title="Ürünleri gruplamak için yeni kategori">
+                  🏷️ Kategori ekle
+                </button>
+              )}
+              <input
+                placeholder="Ürün ara…"
+                value={itemQuery}
+                onChange={(e) => setItemQuery(e.target.value)}
+                aria-label="Stokta ürün ara"
+              />
+              <span className="result-count"><b>{available.length}</b> ürün talep edilebilir</span>
             </div>
           </div>
-          <div className="member-grid">
-            {available.slice(0, 12).map((i) => (
-              <article key={i.id} className="member-card">
-                <span className="avatar">{initialsOf(i.name)}</span>
+          <div className="request-grid">
+            {available.map((i) => (
+              <article key={i.id} className="request-card">
                 <div>
                   <strong>{i.name}</strong>
-                  <small>{i.quantity} adet stokta</small>
+                  <small>{i.serial_number || 'seri no yok'} · {i.quantity} adet hazır</small>
                 </div>
-                <button onClick={() => void requestLoan(i)}>Ödünç iste</button>
+                <button
+                  className="primary-button small"
+                  disabled={busyId === i.id}
+                  onClick={() => void requestLoan(i)}
+                >
+                  {busyId === i.id ? 'Gönderiliyor…' : '🎒 Ödünç iste'}
+                </button>
               </article>
             ))}
-            {available.length === 0 && <p className="empty">Şu an talep edilebilir stokta ürün yok.</p>}
+            {available.length === 0 && (
+              <p className="empty">
+                <span className="empty-illustration" aria-hidden="true">📦</span>
+                {items.length === 0
+                  ? (staff
+                    ? 'Stokta hiç ürün yok. Önce envantere ürün ekle: “Ürün ekle”.'
+                    : 'Stokta henüz ürün yok. Yetkili bir arkadaşın ürün eklemesi gerekiyor.')
+                  : (query ? 'Aramana uyan ürün yok.' : 'Şu an talep edilebilir stokta ürün yok.')}
+              </p>
+            )}
+            {available.length === 0 && items.length === 0 && staff && onAddItem && (
+              <p className="hint">
+                Stokta henüz ürün yok. Yukarıdaki <b>“＋ Ürün ekle”</b> düğmesiyle ilk ürünü
+                ekleyebilir, <b>“🏷️ Kategori ekle”</b> ile gruplarını hazırlayabilirsin.
+              </p>
+            )}
+            {available.length === 0 && items.length > 0 && !query && staff && (
+              <p className="hint">
+                Stoktaki tüm ürünler şu an başka üyelerde görünüyor — yeni ürün eklemek için yukarıdaki
+                <b> “＋ Ürün ekle”</b> düğmesini kullan.
+              </p>
+            )}
           </div>
+          <p className="hint">
+            📌 Onaylanan talep otomatik zimmete döner; stok düşer ve kayıt denetim günlüğüne işlenir.
+          </p>
         </div>
       </Reveal>
     </div>
@@ -412,8 +543,9 @@ const kindLabels: Record<Maintenance['kind'], string> = {
   repair: '🔧 Onarım', preventive: '🛡️ Periyodik', inspection: '🔍 Kontrol', cleaning: '🧹 Temizlik',
 }
 
-export function MaintenancePanel({ request, items, staff, motion, setNotice, setError }: {
+export function MaintenancePanel({ request, items, staff, motion, askForm, setNotice, setError }: {
   request: Request; items: any[]; staff: boolean; motion: boolean
+  askForm: AskFormFn
   setNotice: (m: string) => void; setError: (m: string) => void
 }) {
   const [logs, setLogs] = useState<Maintenance[]>([])
@@ -424,26 +556,55 @@ export function MaintenancePanel({ request, items, staff, motion, setNotice, set
       setLogs(await request(`/api/v1/maintenance${onlyOpen ? '?only_open=true' : ''}`))
     } catch { setLogs([]) }
   }
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- sadece filtre değişince yeniden çek
   useEffect(() => { void load() }, [onlyOpen])
 
   async function openLog() {
-    const itemId = window.prompt(
-      `Hangi ürün için arıza kaydı açılsın?\n${items.slice(0, 20).map((i, n) => `${n + 1}) ${i.name}`).join('\n')}`,
-    )
-    if (!itemId) return
-    const item = items[Number(itemId) - 1]
-    const description = window.prompt(`${item?.name ?? 'Ürün'} — arıza açıklaması:`, 'Ekran kartı arızalı') ?? ''
-    if (description.trim().length < 3) return
-    const dueDate = window.prompt('Bakım hatırlatıcı tarihi (YYYY-AA-GG, boş bırakılabilir):', '') ?? ''
+    const values = await askForm({
+      title: '🔧 Arıza / bakım kaydı aç',
+      body: 'Kayıt açıldığında ürün “bakımda” durumuna alınır ve ödünç verilemez.',
+      confirmText: 'Kaydı aç',
+      fields: [
+        {
+          name: 'item_id', label: 'Hangi ürün?', type: 'select', required: true,
+          options: items.map((i) => ({
+            value: String(i.id),
+            label: i.serial_number ? `${i.name} · ${i.serial_number}` : i.name,
+          })),
+          hint: items.length === 0 ? 'Envanterde ürün yok.' : undefined,
+        },
+        {
+          name: 'kind', label: 'Kayıt tipi', type: 'select', defaultValue: 'repair',
+          options: Object.entries(kindLabels).map(([value, label]) => ({ value, label })),
+        },
+        {
+          name: 'description', label: 'Arıza / iş açıklaması', type: 'textarea', required: true,
+          placeholder: 'örn. Ekran kartı görüntü vermiyor, yedek kartla değiştirildi',
+        },
+        { name: 'cost', label: 'Maliyet (₺)', type: 'number', min: 0, placeholder: '0', hint: 'Opsiyonel.' },
+        {
+          name: 'due_date', label: 'Sonraki bakım tarihi', type: 'date',
+          hint: 'Opsiyonel; yaklaşınca panelde uyarı çıkar.',
+        },
+      ],
+    })
+    if (values === null) return
+    const description = values.description.trim()
+    if (description.length < 3) { setError('Açıklama en az 3 karakter olmalı.'); return }
+    const cost = values.cost.trim()
     try {
       await request('/api/v1/maintenance', {
         method: 'POST',
         body: JSON.stringify({
-          item_id: item?.id, kind: 'repair', description: description.trim(),
-          resolved: false, due_date: dueDate.trim() || null,
+          item_id: Number(values.item_id),
+          kind: values.kind || 'repair',
+          description,
+          cost: cost ? Number(cost) : null,
+          resolved: false,
+          due_date: values.due_date || null,
         }),
       })
-      setNotice('Arıza kaydı açıldı; ürün "bakımda" durumuna alındı.')
+      setNotice('Arıza kaydı açıldı; ürün “bakımda” durumuna alındı. 🔧')
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Kayıt açılamadı.')

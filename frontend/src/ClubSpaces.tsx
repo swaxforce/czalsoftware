@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Reveal, type Request } from './Modules'
+import type { AskFormFn } from './Dialogs'
 
 export type SpaceLocation = {
   id: number; name: string; kind: 'room' | 'cabinet' | 'shelf' | 'bin'
@@ -30,8 +31,11 @@ export function parseSpecs(raw?: string | null): { key: string; value: string }[
  *  - Konum sekmeleri: Bilgisayar Odası, Elektronik, Raf, Kutu...
  * Eski SVG oda haritası yerine; ürün kartı + teknik özellik + tek tıkla ödünç talebi.
  */
-export function ClubSpaces({ request, items, motion, setNotice, setError }: {
+export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, setNotice, setError }: {
   request: Request; items: any[]; staff?: boolean; motion: boolean
+  askForm: AskFormFn
+  /** Staff için: boş alanda "ürün ekle" kısayolu. */
+  onAddItem?: () => void
   setNotice: (m: string) => void; setError: (m: string) => void
 }) {
   const [locations, setLocations] = useState<SpaceLocation[]>([])
@@ -69,17 +73,35 @@ export function ClubSpaces({ request, items, motion, setNotice, setError }: {
       itemsAt(active.id).filter((_, idx) => idx % active.slots === i))
     : []
 
-  function requestLoan(item: any) {
-    const reason = window.prompt(
-      `${item.name} için ödünç talebi — ne kadar ve neden?`, '1 adet — kulüp projesi',
-    ) ?? ''
-    if (!reason.trim()) return
-    void request('/api/v1/loans', {
-      method: 'POST',
-      body: JSON.stringify({ item_id: item.id, quantity: 1, reason: reason.trim() }),
+  /** Kart üzerinden ödünç talebi: adet + gerekçe tek pencerede. */
+  async function requestLoan(item: any) {
+    const values = await askForm({
+      title: `🎒 ${item.name} için ödünç talebi`,
+      body: `Bu alanda ${item.quantity} adet var. Yetkili onaylayınca üzerine zimmetlenir.`,
+      confirmText: 'Talebi gönder',
+      fields: [
+        { name: 'quantity', label: 'Kaç adet?', type: 'number', min: 1, max: item.quantity, defaultValue: '1' },
+        {
+          name: 'reason', label: 'Ne için kullanacaksın?', required: true,
+          placeholder: 'örn. kulüp projesi / ders sunumu',
+        },
+      ],
     })
-      .then(() => setNotice('Talebin gönderildi! Yetkili onaylayınca zimmetlenir.'))
-      .catch((e) => setError(e instanceof Error ? e.message : 'Talep gönderilemedi.'))
+    if (values === null) return
+    const quantity = Number(values.quantity || '1')
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > item.quantity) {
+      setError(`1 ile ${item.quantity} arasında bir adet gir.`)
+      return
+    }
+    try {
+      await request('/api/v1/loans', {
+        method: 'POST',
+        body: JSON.stringify({ item_id: item.id, quantity, reason: values.reason.trim() }),
+      })
+      setNotice('Talebin gönderildi! Yetkili onaylayınca zimmetlenir. 🎒')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Talep gönderilemedi.')
+    }
   }
 
   return (
@@ -237,8 +259,13 @@ export function ClubSpaces({ request, items, motion, setNotice, setError }: {
                 <p className="empty">
                   <span className="empty-illustration" aria-hidden="true">{kindIcon[active.kind]}</span>
                   {itemsAt(active.id).length === 0
-                    ? 'Bu alana henüz ekipman atanmamış. Yönetim panelinden ürünü bu konuma ata.'
+                    ? (staff
+                      ? 'Bu alana henüz ekipman atanmamış. “Ürün ekle” ile buraya ürün ekleyebilirsin.'
+                      : 'Bu alana henüz ekipman atanmamış. Ürün ekleme yetkisi senior ve admin rolünde.')
                     : 'Aramana uyan ekipman yok.'}
+                  {itemsAt(active.id).length === 0 && staff && onAddItem && (
+                    <button className="primary-button small" onClick={onAddItem}>＋ Ürün ekle</button>
+                  )}
                 </p>
               )}
             </div>

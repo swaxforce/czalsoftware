@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { ContentSkeleton, ShortcutHelp, ToastStack } from './Dialogs'
+import { ContentSkeleton, NEW_VALUE_PREFIX, ShortcutHelp, ToastStack, isNewValue, newValueText } from './Dialogs'
 
 describe('frontend smoke', () => {
   it('runs', () => expect(true).toBe(true))
@@ -46,6 +46,25 @@ describe('arayüz bileşenleri', () => {
     expect(html).toContain('Klavye kısayolları')
     expect(html).toContain('<kbd>')
     expect(html).toContain('role="dialog"')
+  })
+})
+
+/**
+ * "Yaz & seç" combo alani: kullanici listede olmayan bir kategori/konum yazdiginda
+ * deger `new:Ad` on ekiyle gelir; App bunu backend'e yazip id ile degistirir.
+ */
+describe('combo yeni deger kalinbi', () => {
+  it('new: on eki varsa yeni deger sayilir, normal secim sayilmaz', () => {
+    expect(isNewValue(NEW_VALUE_PREFIX + 'Osciloskop')).toBe(true)
+    expect(isNewValue('42')).toBe(false)
+    expect(isNewValue(undefined)).toBe(false)
+    expect(isNewValue('')).toBe(false)
+  })
+
+  it('deger metni on ektirilmis olarak geri gelir', () => {
+    expect(newValueText(NEW_VALUE_PREFIX + 'Osciloskop')).toBe('Osciloskop')
+    expect(newValueText('7')).toBe('7')
+    expect(newValueText(undefined)).toBe('')
   })
 })
 

@@ -145,6 +145,351 @@ export function useAsk() {
   return { askText, askConfirm, dialog }
 }
 
+/** Onay sorusu imzası (alt bileşenlere prop olarak geçirilir). */
+export type AskConfirmFn = (opts: Omit<AskOptions, 'withInput'>) => Promise<boolean>
+
+// ═══════════════════════════════════════════════════════════════
+// Çok alanlı form diyaloğu
+// Ürün ekleme, ödünç talebi, arıza kaydı gibi akışlar için.
+// Neden: bu işler eskiden 2–3 ardışık window.prompt ile soruluyordu
+// (mobilde klavye kapanıyor, sıra karışıyor, iptal edilince yarım kalıyordu).
+// ═══════════════════════════════════════════════════════════════
+
+export type FormFieldType = 'text' | 'number' | 'select' | 'combo' | 'textarea' | 'date'
+
+export type FormField = {
+  name: string
+  label: string
+  type?: FormFieldType
+  /** type === 'select' / 'combo' için seçenekler. */
+  options?: { value: string; label: string }[]
+  /**
+   * type === 'combo': yazılan ad listede yoksa aynı pencerede yeni kayıt
+   * oluşturulabilir (kategori/konum eklerken ayrı ekrana gitmemek için).
+   */
+  allowCreate?: boolean
+  /** allowCreate satırındaki isim: "yeni kategori", "yeni konum". */
+  createLabel?: string
+  placeholder?: string
+  /** Başlangıç değeri (her zaman metin olarak tutulur). */
+  defaultValue?: string
+  required?: boolean
+  hint?: string
+  min?: number
+  max?: number
+  inputMode?: 'text' | 'numeric'
+}
+
+export type FormOptions = {
+  title: string
+  body?: string
+  fields: FormField[]
+  confirmText?: string
+  cancelText?: string
+  /** 'danger' → onay butonu kırmızı (geri alınamaz işlemler). */
+  tone?: 'default' | 'danger'
+}
+
+export type AskFormFn = (opts: FormOptions) => Promise<Record<string, string> | null>
+
+/** Boş kalan zorunlu alanların etiketleri (saf fonksiyon: test edilebilir). */
+export function missingRequired(fields: FormField[], values: Record<string, string>): string[] {
+  return fields
+    .filter((f) => f.required && !String(values[f.name] ?? '').trim())
+    .map((f) => f.label)
+}
+
+/** Combo alanında "yeni kayıt" seçeneklerinin değer ön eki (`new:Sarf Malzeme`). */
+export const NEW_VALUE_PREFIX = 'new:'
+export const isNewValue = (value?: string) => !!value && value.startsWith(NEW_VALUE_PREFIX)
+/** `new:Ad` degerinden sadece onegi kaldirir; normal secimde oldugu gibi birakir. */
+export const newValueText = (value?: string) =>
+  (value ?? '').startsWith(NEW_VALUE_PREFIX) ? (value as string).slice(NEW_VALUE_PREFIX.length) : (value ?? '')
+
+/** Türkçe uyumlu küçültme (İ/I yüzünden süzme hatası olmasın). */
+const foldTr = (text: string) => text.trim().toLocaleLowerCase('tr-TR')
+
+/**
+ * "Yaz & seç" alanı: kategori/konum gibi listelerde tek tek tıklamak yerine
+ * adı yazıp süzersin; listede yoksa aynı pencerede yeni kaydı oluşturur.
+ *
+ * Değer olarak ya seçeneğin id'si ya da `new:Ad` tutulur — çağıran taraf
+ * `isNewValue` ile ayırır ve gerekiyorsa önce kaydı oluşturur.
+ */
+export function ComboField({ field, value, set, autoFocus }: {
+  field: FormField
+  value: string
+  set: (v: string) => void
+  autoFocus?: boolean
+}) {
+  const options = field.options ?? []
+  const picked = options.find((o) => o.value === value)
+  const [draft, setDraft] = useState(() =>
+    picked ? picked.label : isNewValue(value) ? newValueText(value) : '')
+  const [open, setOpen] = useState(false)
+  const [cursor, setCursor] = useState(0)
+  const boxRef = useRef<HTMLDivElement | null>(null)
+
+  const what = field.createLabel ?? 'kayıt'
+  const query = foldTr(draft)
+  const rows = (query ? options.filter((o) => foldTr(o.label).includes(query)) : options).slice(0, 8)
+  const exact = options.some((o) => foldTr(o.label) === query)
+  const canCreate = !!field.allowCreate && !!draft.trim() && !exact
+
+  function choose(option: { value: string; label: string }) {
+    setDraft(option.label)
+    setCursor(0)
+    setOpen(false)
+    set(option.value)
+  }
+  function createNew() {
+    const name = draft.trim()
+    if (!name) return
+    setDraft(name)
+    setOpen(false)
+    set(`${NEW_VALUE_PREFIX}${name}`)
+  }
+  function onType(text: string) {
+    setDraft(text)
+    setOpen(true)
+    setCursor(0)
+    const hit = options.find((o) => foldTr(o.label) === foldTr(text))
+    if (hit) { set(hit.value); return }
+    if (field.allowCreate && text.trim()) { set(`${NEW_VALUE_PREFIX}${text.trim()}`); return }
+    // Eşleşme yok ve yeni kayıt açıksa: zorunlu alan boş kalır, listeden seçmeye yönlendirir.
+    set('')
+  }
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (!open) { setOpen(true); return }
+      const n = rows.length + (canCreate ? 1 : 0)
+      if (n > 0) setCursor((c) => (c + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
+      return
+    }
+    if (e.key === 'Enter') {
+      if (!open) return
+      if (canCreate && cursor === rows.length) { e.preventDefault(); createNew(); return }
+      if (rows[cursor]) { e.preventDefault(); choose(rows[cursor]) }
+      return
+    }
+    if (e.key === 'Escape' && open) {
+      // Sadece öneri listesini kapat; form diyaloğu kapanmasın.
+      e.stopPropagation()
+      setOpen(false)
+    }
+  }
+
+  const createActive = canCreate && cursor === rows.length
+
+  return (
+    <div
+      className="dialog-field wide combo-field"
+      ref={boxRef}
+      onBlur={(e) => {
+        if (!boxRef.current?.contains(e.relatedTarget as Node | null)) setOpen(false)
+      }}
+    >
+      <span>{field.label}{field.required ? ' *' : ''}</span>
+      <div className="combo">
+        <input
+          type="text"
+          value={draft}
+          autoFocus={autoFocus}
+          placeholder={field.placeholder}
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={open}
+          aria-label={field.label}
+          onChange={(e) => onType(e.target.value)}
+          onFocus={() => setOpen(true)}
+          onKeyDown={onKeyDown}
+        />
+        {open && (rows.length > 0 || canCreate) && (
+          <ul className="combo-list" role="listbox" onMouseDown={(e) => e.preventDefault()}>
+            {rows.map((o, idx) => (
+              <li key={o.value}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={value === o.value}
+                  className={idx === cursor ? 'combo-opt active' : 'combo-opt'}
+                  onMouseDown={() => choose(o)}
+                >
+                  {o.label}
+                </button>
+              </li>
+            ))}
+            {canCreate && (
+              <li>
+                <button
+                  type="button"
+                  className={createActive ? 'combo-create active' : 'combo-create'}
+                  onMouseDown={createNew}
+                >
+                  ＋ “{draft.trim()}” ile yeni {what} oluştur
+                </button>
+              </li>
+            )}
+          </ul>
+        )}
+      </div>
+      {canCreate ? (
+        <small className="dialog-hint create-hint">
+          Bu ad listede yok — kaydederken yeni {what} olarak oluşturulur.
+        </small>
+      ) : field.hint ? (
+        <small className="dialog-hint">{field.hint}</small>
+      ) : options.length === 0 ? (
+        <small className="dialog-hint">
+          Liste boş — yazdığın adla yeni {what} oluşturulur.
+        </small>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * Çok alanlı form ister. Vazgeçilirse null, onaylanırsa alan değerleri döner.
+ * `null` kontrolü yapılmadan kaydedilmemeli: iptal ile boş değer karışmasın.
+ */
+export function useForm() {
+  const [pending, setPending] = useState<FormOptions | null>(null)
+  const [values, setValues] = useState<Record<string, string>>({})
+  const resolver = useRef<((value: Record<string, string> | null) => void) | null>(null)
+
+  // Bekleyen söz varken bileşen sökülürse askıda kalmasın.
+  useEffect(() => () => {
+    resolver.current?.(null)
+    resolver.current = null
+  }, [])
+
+  const finish = useCallback((result: Record<string, string> | null) => {
+    const run = resolver.current
+    resolver.current = null
+    setPending(null)
+    setValues({})
+    run?.(result)
+  }, [])
+
+  const askForm = useCallback<AskFormFn>((opts) => new Promise((resolve) => {
+    // Üst üste çağrı olursa öncekini iptal et.
+    resolver.current?.(null)
+    resolver.current = resolve
+    const initial: Record<string, string> = {}
+    for (const f of opts.fields) initial[f.name] = f.defaultValue ?? ''
+    setValues(initial)
+    setPending(opts)
+  }), [])
+
+  useEffect(() => {
+    if (!pending) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); finish(null) }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [pending, finish])
+
+  const blocked = pending ? missingRequired(pending.fields, values) : []
+
+  const formDialog = pending ? (
+    <div className="dialog-backdrop" onMouseDown={() => finish(null)} role="presentation">
+      <form
+        className={`dialog form-dialog ${pending.tone === 'danger' ? 'danger' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={pending.title}
+        onMouseDown={(e) => e.stopPropagation()}
+        onSubmit={(e) => { e.preventDefault(); if (!blocked.length) finish(values) }}
+      >
+        <h3>{pending.title}</h3>
+        {pending.body && <p className="dialog-body">{pending.body}</p>}
+
+        <div className="dialog-grid">
+          {pending.fields.map((f) => {
+            const value = values[f.name] ?? ''
+            const set = (v: string) => setValues((prev) => ({ ...prev, [f.name]: v }))
+            const label = `${f.label}${f.required ? ' *' : ''}`
+            if (f.type === 'combo') {
+              return (
+                <ComboField
+                  // Form başlığı anahtarda: aynı alan adını kullanan başka
+                  // form açıldığında eski yazı/liste durumu taşınmasın.
+                  key={`${pending.title}-${f.name}`}
+                  field={f}
+                  value={value}
+                  set={set}
+                  autoFocus={f === pending.fields[0]}
+                />
+              )
+            }
+            if (f.type === 'select') {
+              return (
+                <label key={f.name} className="dialog-field">
+                  <span>{label}</span>
+                  <select value={value} onChange={(e) => set(e.target.value)}>
+                    <option value="">Seçiniz…</option>
+                    {(f.options ?? []).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                  {f.hint && <small className="dialog-hint">{f.hint}</small>}
+                </label>
+              )
+            }
+            if (f.type === 'textarea') {
+              return (
+                <label key={f.name} className="dialog-field wide">
+                  <span>{label}</span>
+                  <textarea
+                    rows={3}
+                    value={value}
+                    placeholder={f.placeholder}
+                    onChange={(e) => set(e.target.value)}
+                  />
+                  {f.hint && <small className="dialog-hint">{f.hint}</small>}
+                </label>
+              )
+            }
+            return (
+              <label key={f.name} className="dialog-field">
+                <span>{label}</span>
+                <input
+                  type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
+                  value={value}
+                  autoFocus={f === pending.fields[0]}
+                  inputMode={f.inputMode ?? (f.type === 'number' ? 'numeric' : undefined)}
+                  placeholder={f.placeholder}
+                  min={f.min}
+                  max={f.max}
+                  onChange={(e) => set(e.target.value)}
+                />
+                {f.hint && <small className="dialog-hint">{f.hint}</small>}
+              </label>
+            )
+          })}
+        </div>
+
+        {blocked.length > 0 && (
+          <small className="dialog-hint">
+            Zorunlu alanlar: <b>{blocked.join(', ')}</b>
+          </small>
+        )}
+
+        <div className="dialog-actions">
+          <button type="button" className="ghost-button" onClick={() => finish(null)}>
+            {pending.cancelText ?? 'Vazgeç'}
+          </button>
+          <button type="submit" className="primary-button" disabled={blocked.length > 0}>
+            {pending.confirmText ?? 'Kaydet'}
+          </button>
+        </div>
+      </form>
+    </div>
+  ) : null
+
+  return { askForm, formDialog }
+}
+
 /** Belirli süre sonra otomatik kapanan bildirim (kullanıcı ×'e basmak zorunda kalmasın). */
 function useAutoDismiss(text: string, dismiss: () => void, ms: number) {
   const saved = useRef(dismiss)

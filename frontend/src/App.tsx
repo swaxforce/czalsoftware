@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { ChatWidget, LoansPanel, MaintenancePanel, Reveal, StatsBoard } from './Modules'
-import { ClubSpaces } from './ClubSpaces'
+import { ClubSpaces, kindIcon } from './ClubSpaces'
 import { LastUpdated, NotificationCenter } from './Notifications'
-import { ContentSkeleton, ShortcutHelp, ToastStack, useAsk } from './Dialogs'
+import { ContentSkeleton, ShortcutHelp, ToastStack, isNewValue, newValueText, useAsk, useForm } from './Dialogs'
 import { useHotkeys, useLastView } from './hooks'
 import './App.css'
 
@@ -130,6 +130,8 @@ export default function App() {
 
   const [items, setItems] = useState<Item[]>([])
   const [categories, setCategories] = useState<Category[]>([])
+  /** Kulüp alanları (oda/raf/kutu): ürün eklerken konum seçilebilsin. */
+  const [locations, setLocations] = useState<any[]>([])
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [feed, setFeed] = useState<Publication[]>([])
   const [users, setUsers] = useState<any[]>([])
@@ -182,6 +184,8 @@ export default function App() {
   const [slowBoot, setSlowBoot] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const { askText, askConfirm, dialog } = useAsk()
+  // Ürün ekleme / talep / arıza kaydı gibi çok alanlı akışlar için tek pencere.
+  const { askForm, formDialog } = useForm()
 
   // Klavye kısayolları: "/" aramaya, "Ctrl/Cmd+K" menü, "R" yenile, "?" yardım, "Esc" kapat.
   useHotkeys({
@@ -228,6 +232,7 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
     // lastSync değişince dinleyici tazelenir; refreshNow ref ile korunur.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- refreshNow ref ile sabitlendi; sadece son senkron değişince yeniden bağlan
   }, [lastSync, token])
 
   // Tarayıcı sekme adı hangi sayfada olduğunu söylesin.
@@ -325,7 +330,7 @@ export default function App() {
       setMe(m)
       // Kulup icerigi her rol icin acik: junior da besleme gorebilsin.
       const canListUsers = m?.role === 'admin' || m?.role === 'senior'
-      const [ann, ach, usr, pln, dir, low] = await Promise.all([
+      const [ann, ach, usr, pln, dir, low, loc] = await Promise.all([
         request('/api/v1/announcements').catch(() => []),
         request('/api/v1/achievements').catch(() => []),
         canListUsers ? request('/api/v1/auth/users').catch(() => []) : Promise.resolve([]),
@@ -333,6 +338,8 @@ export default function App() {
         // Uye dizini herkese acik (hassas veri icermeyen minimal liste).
         request('/api/v1/auth/directory').catch(() => []),
         request('/api/v1/items/low-stock').catch(() => []),
+        // Konumlar (ürün ekleme formundaki "Nerede duruyor?" seçicisi için).
+        request('/api/v1/locations').catch(() => []),
       ])
       const merged = [...(ann as Publication[]), ...(ach as Publication[])]
         .sort((x, y) => String(y.date).localeCompare(String(x.date)))
@@ -341,6 +348,7 @@ export default function App() {
       setPlans(pln as Plan[])
       setDirectory(dir as DirectoryEntry[])
       setLowStock(low as Item[])
+      setLocations(loc as any[])
       setLastSync(Date.now())
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Veriler yüklenemedi.')
@@ -353,6 +361,7 @@ export default function App() {
     setBooted(false)
     void loadPrivateData().finally(() => setBooted(true))
     // loadPrivateData token'a bağlı çalışır; kimlik değişince yeniden çekilir.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca token (kimlik) değiştiğinde çek
   }, [token])
 
   function logout() {
@@ -367,6 +376,7 @@ export default function App() {
     setPlans([])
     setDirectory([])
     setLowStock([])
+    setLocations([])
     setQrItem(null)
     setMe(null)
     setView('overview')
@@ -583,6 +593,176 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       await loadPrivateData()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'İade işlemi başarısız.')
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  //  KATEGORİ / KONUM "yaz & seç" çözücü
+  //  Combo alanında kullanıcı listeden seçtiyse değer id'dir; ad yazdıysa
+  //  değer "new:Ad"dır → önce kaydı oluşturur, sonra id'yi döner.
+  //  Böylece ürün eklerken kategori/konum için ayrı ekrana gitmeye gerek yok.
+  // ═══════════════════════════════════════════════════════════════
+  async function comboId(
+    value: string,
+    endpoint: 'categories' | 'locations',
+    what: string,
+  ): Promise<number | null> {
+    if (!value) return null
+    if (isNewValue(value)) {
+      const name = newValueText(value).trim()
+      const body: Record<string, unknown> = { name }
+      if (endpoint === 'locations') {
+        // Konumun türü yoksa Kulüp Alanları sayfasında nereye düşeceği belli olmaz.
+        const kindValues = await askForm({
+          title: '🗺️ Yeni konum',
+          body: `“${name}” hangi türde olsun? Kulüp Alanları ekranında bu sınıfa göre listelenir.`,
+          confirmText: 'Konumu oluştur',
+          fields: [{
+            name: 'kind', label: 'Konum türü', type: 'select', required: true, defaultValue: 'room',
+            options: [
+              { value: 'room', label: '🛏️ Oda' },
+              { value: 'cabinet', label: '⚡ Dolap' },
+              { value: 'shelf', label: '📦 Raf' },
+              { value: 'bin', label: '🗑️ Sepet' },
+            ],
+          }],
+        })
+        // İptal edilirse konumsuz devam (kullanıcı "yer belirtmem" dedi).
+        if (!kindValues) return null
+        body.kind = kindValues.kind
+      }
+      const created = await request(`/api/v1/${endpoint}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      })
+      return Number(created.id)
+    }
+    const id = Number(value)
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new Error(`${what} için listeden bir seçim yap ya da yeni bir ad yaz.`)
+    }
+    return id
+  }
+
+  /** Envanter/ödünç ekranından tek adımda kategori ekleme kısayolu. */
+  async function addCategory() {
+    const name = await askText({
+      title: '🏷️ Yeni kategori ekle',
+      body: 'Kategori, envanterdeki ürünleri gruplar (örn. Elektronik, Sarf Malzeme). Ürün eklerken de aynı anda yeni kategori oluşturabilirsin.',
+      label: 'Kategori adı',
+      placeholder: 'örn. Elektronik',
+      confirmText: 'Kategoriyi ekle',
+    })
+    if (name === null) return
+    const clean = name.trim()
+    if (!clean) { setError('Kategori adı boş olamaz.'); return }
+    try {
+      await request('/api/v1/categories', { method: 'POST', body: JSON.stringify({ name: clean }) })
+      setNotice(`“${clean}” kategorisi eklendi ✅`)
+      await loadPrivateData()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Kategori eklenemedi.')
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  //  ÜRÜN EKLEME (envanterin kalbi)
+  //  Tek form penceresi: ad, kategori, konum, açılış stoğu, min. stok,
+  //  seri no, teknik özellik (JSON), görsel linki.
+  //  Miktar 0 olarak oluşturulur; açılış stoğu "stock_in" hareketiyle
+  //  eklenir → böylece her adet değişimi denetim kaydında kalır.
+  // ═══════════════════════════════════════════════════════════════
+  async function createItem() {
+    if (!staff) {
+      setError('Ürün ekleme yetkisi senior ve admin rolünde. Junior hesabı talep oluşturabilir.')
+      return
+    }
+    const values = await askForm({
+      title: '➕ Yeni ürün ekle',
+      body: 'Zorunlu alan: ürün adı. Açılış stoğu girersen kaydederken stok girişi kaydı da düşer.',
+      confirmText: 'Ürünü kaydet',
+      fields: [
+        { name: 'name', label: 'Ürün adı', required: true, placeholder: 'örn. Arduino Uno R3', hint: 'Envanterde görünecek isim.' },
+        {
+          // "Yaz & seç": adı yazınca kategoriler süzülür, listede yoksa
+          // aynı pencerede yeni kategori oluşturulur (ayrı ekrana gitmeden).
+          name: 'category_id', label: 'Kategori', type: 'combo', allowCreate: true, createLabel: 'kategori',
+          options: categories.map((c) => ({ value: String(c.id), label: c.name })),
+          placeholder: 'Kategori yaz ya da listeden seç…',
+          hint: categories.length === 0 ? 'Henüz kategori yok — yazdığın adla yeni kategori oluşturulur.' : undefined,
+        },
+        {
+          name: 'location_id', label: 'Nerede duruyor?', type: 'combo', createLabel: 'konum',
+          options: locations.map((l) => ({
+            value: String(l.id),
+            label: `${kindIcon[l.kind as keyof typeof kindIcon] ?? '📍'} ${l.name}`,
+          })),
+          placeholder: 'Oda/dolap yaz ya da listeden seç…',
+          hint: locations.length === 0
+            ? 'Konum yok: “Kulüp alanları” ekranından ekle.'
+            : 'Yeni konum “Kulüp alanları” ekranından eklenir (harita için).',
+        },
+        { name: 'quantity', label: 'Açılış stoğu (adet)', type: 'number', min: 0, defaultValue: '1', hint: 'Stok girişi olarak işlenir.' },
+        { name: 'min_quantity', label: 'Minimum stok', type: 'number', min: 0, defaultValue: '0', hint: 'Altına düşünce uyarı çıkar.' },
+        { name: 'serial_number', label: 'Seri numarası', placeholder: 'örn. KLUP-0001', hint: 'Aynı seri no iki kez kaydedilemez.' },
+        { name: 'specs', label: 'Teknik özellikler (JSON)', placeholder: '{"cpu":"i5-12400","ram":"16GB"}', hint: 'Boş bırakılabilir.' },
+        { name: 'image_url', label: 'Görsel bağlantısı', placeholder: 'https://…/urun.jpg', hint: 'Dosya yükleme yok, sadece https link.' },
+      ],
+    })
+    if (values === null) return
+    const name = values.name.trim()
+    const quantity = Number(values.quantity || '0')
+    const minQuantity = Number(values.min_quantity || '0')
+    if (!Number.isInteger(quantity) || quantity < 0 || !Number.isInteger(minQuantity) || minQuantity < 0) {
+      setError('Stok ve minimum stok negatif olmayan tam sayı olmalı.')
+      return
+    }
+    const imageUrl = values.image_url.trim()
+    if (imageUrl && !imageUrl.startsWith('https://')) {
+      setError('Görsel bağlantısı https:// ile başlamalı ya da boş bırakılmalı.')
+      return
+    }
+    const rawSpecs = values.specs.trim()
+    let specs: string | null = null
+    if (rawSpecs) {
+      try { JSON.parse(rawSpecs); specs = rawSpecs } catch {
+        setError('Teknik özellikler geçerli JSON değil (örn. {"ram":"16GB"}).')
+        return
+      }
+    }
+    try {
+      // "Yaz & seç" değerleri çözülür: listeden seçildiyse id'dir, ad
+      // yazıldıysa önce kategori kaydı oluşturulur. (Ürün kaydı bu adımda
+      // başarısız olursa boş kategori kalır: Yönetim > Kategoriler'den silinir.)
+      const categoryId = await comboId(values.category_id, 'categories', 'Kategori')
+      const locationId = await comboId(values.location_id, 'locations', 'Konum')
+      const newCategory = isNewValue(values.category_id) ? newValueText(values.category_id).trim() : ''
+      const created = await request('/api/v1/items', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          serial_number: values.serial_number.trim() || null,
+          category_id: categoryId,
+          location_id: locationId,
+          image_url: imageUrl || null,
+          specs,
+          quantity: 0,
+          min_quantity: minQuantity,
+        }),
+      })
+      if (quantity > 0) {
+        await request('/api/v1/stock-movements', {
+          method: 'POST',
+          body: JSON.stringify({ item_id: created.id, movement_type: 'stock_in', quantity, reason: 'Açılış stoğu' }),
+        })
+      }
+      setNotice(
+        `“${name}” envantere eklendi${quantity > 0 ? ` · ${quantity} adet stok girişi yapıldı` : ''}`
+        + `${newCategory ? ` · yeni kategori: ${newCategory}` : ''} ✅`,
+      )
+      await loadPrivateData()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ürün eklenemedi.')
     }
   }
 
@@ -919,7 +1099,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <p className="nav-label">Çalışma alanı</p>
           <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => go('overview')}>◈ Genel görünüm</button>
           <button className={view === 'resume' ? 'active nav-item' : 'nav-item'} onClick={() => go('resume')}>⏱️ Kaldığım yer</button>
-          <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => go('inventory')}>□ Envanter</button>
+          <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => go('inventory')}>📦 Envanter</button>
           <button className={view === 'plans' ? 'active nav-item' : 'nav-item'} onClick={() => go('plans')}>📅 Planlar</button>
           <button className={view === 'board' ? 'active nav-item' : 'nav-item'} onClick={() => go('board')}>🤝 Ekip panosu</button>
           <button className={view === 'loans' ? 'active nav-item' : 'nav-item'} onClick={() => go('loans')}>🎒 Ödünç talepleri</button>
@@ -972,6 +1152,16 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <h2>{viewTitles[view] ?? 'Genel görünüm'}</h2>
           </div>
           <div className="topbar-actions">
+            {/* Ana eylem her ekranda görünür: ürün ekleme yolu aranmasın. */}
+            {staff && (
+              <button
+                className="primary-button topbar-cta"
+                onClick={() => void createItem()}
+                title="Yeni ürün ekle (envantere)"
+              >
+                <span aria-hidden="true">＋</span> <span className="cta-text">Ürün ekle</span>
+              </button>
+            )}
             <LastUpdated stamp={lastSync} onRefresh={refreshNow} busy={syncing} />
             <button
               className="theme-toggle top"
@@ -1024,16 +1214,20 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         ) : view === 'loans' ? (
           <LoansPanel
             request={request} staff={staff} me={me} motion={motion === 'on'}
+            askForm={askForm} askConfirm={askConfirm} onAddItem={createItem}
+            onAddCategory={addCategory}
             setNotice={setNotice} setError={setError}
           />
         ) : view === 'maintenance' ? (
           <MaintenancePanel
             request={request} items={items} staff={staff} motion={motion === 'on'}
+            askForm={askForm}
             setNotice={setNotice} setError={setError}
           />
         ) : view === 'map' ? (
           <ClubSpaces
             request={request} items={items} staff={staff} motion={motion === 'on'}
+            askForm={askForm} onAddItem={createItem}
             setNotice={setNotice} setError={setError}
           />
         ) : view === 'plans' ? (
@@ -1045,14 +1239,21 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <div className="welcome-row">
               <div>
                 <h1>Tüm envanter.</h1>
-                <p>{staff ? 'Ürün ara, stok gir, zimmetle veya kaydı düzenle.' : 'Kulüpteki tüm ekipmanları buradan izleyebilirsin.'}</p>
+                <p>{staff ? 'Ürün ekle, stok gir, zimmetle veya kaydı düzenle.' : 'Kulüpteki tüm ekipmanları buradan izleyebilirsin.'}</p>
               </div>
-              {staff && (
-                <div className="export-buttons">
-                  <button onClick={() => downloadCsv('inventory')}>⤓ Envanter CSV</button>
-                  <button onClick={() => downloadCsv('movements')}>⤓ Hareketler CSV</button>
-                </div>
-              )}
+              <div className="export-buttons">
+                {staff && (
+                  <button className="primary-button small" onClick={() => void createItem()}>＋ Ürün ekle</button>
+                )}
+                {staff && (
+                  <button onClick={() => void addCategory()} title="Envanterdeki ürünleri gruplamak için yeni kategori">
+                    🏷️ Kategori ekle
+                  </button>
+                )}
+                <button onClick={() => go('loans')}>🎒 Ödünç talepleri</button>
+                {staff && <button onClick={() => downloadCsv('inventory')}>⤓ Envanter CSV</button>}
+                {staff && <button onClick={() => downloadCsv('movements')}>⤓ Hareketler CSV</button>}
+              </div>
             </div>
 
             <section className="stats-grid">
@@ -1068,6 +1269,9 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   <p className="muted">{staff ? 'Ara, stok gir, düzenle veya zimmetle.' : 'Ara ve durumunu gör.'}</p>
                 </div>
                 <div className="toolbar">
+                  {staff && (
+                    <button className="primary-button small" onClick={() => void createItem()}>＋ Ürün ekle</button>
+                  )}
                   <span className="result-count">
                     {visibleItems.length === items.length
                       ? <>toplam <b>{items.length}</b> ürün</>
@@ -1140,10 +1344,17 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   <div className="empty">
                     <span className="empty-illustration" aria-hidden="true">🔍</span>
                     {items.length === 0
-                      ? 'Henüz ürün eklenmemiş. Yönetim panelinden ilk ürünü ekle. 🧰'
+                      ? (staff
+                        ? 'Henüz ürün eklenmemiş. “Ürün ekle” ile ilk ekipmanı oluştur. 🧰'
+                        : 'Henüz ürün eklenmemiş. Ürün ekleme yetkisi senior ve admin rolünde. 🧰')
                       : (search
                         ? `“${search}” için sonuç bulunamadı. Yazımı kontrol et veya filtreleri temizle.`
                         : 'Bu kategoride ürün yok. Filtreyi değiştir ya da temizle.')}
+                    {items.length === 0 && staff && (
+                      <button className="primary-button small" onClick={() => void createItem()}>
+                        ＋ İlk ürünü ekle
+                      </button>
+                    )}
                     {items.length > 0 && (
                       <button
                         className="clear-filters"
@@ -1217,6 +1428,37 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               <article className="pulse"><b>{activeAssignments.length}</b><span>aktif zimmet</span></article>
               <article className={`pulse ${lowStockItems.length ? 'warn' : ''}`}><b>{lowStockItems.length}</b><span>düşük stok</span></article>
               <article className="pulse"><b>{activeMembers.length}</b><span>etkin üye</span></article>
+            </section>
+
+            {/* Hızlı işlemler: en çok aranan işler tek dokunuşta, göz önünde. */}
+            <section className="quick-actions" aria-label="Hızlı işlemler">
+              <p className="quick-actions-title">Hızlı işlemler</p>
+              <div className="quick-grid">
+                {staff && (
+                  <button className="quick-card accent" onClick={() => void createItem()}>
+                    <span aria-hidden="true">＋</span>
+                    <strong>Ürün ekle</strong>
+                    <small>Envantere yeni ekipman</small>
+                  </button>
+                )}
+                <button className="quick-card" onClick={() => go('loans')}>
+                  <span aria-hidden="true">🎒</span>
+                  <strong>{staff ? 'Ödünç talepleri' : 'Ödünç iste'}</strong>
+                  <small>{staff ? 'Talepleri onayla / reddet' : 'Stoktan talep oluştur'}</small>
+                </button>
+                {staff && (
+                  <button className="quick-card" onClick={() => go('maintenance')}>
+                    <span aria-hidden="true">🔧</span>
+                    <strong>Arıza / bakım kaydı</strong>
+                    <small>Ekipmanı bakıma al</small>
+                  </button>
+                )}
+                <button className="quick-card" onClick={() => go('inventory')}>
+                  <span aria-hidden="true">📦</span>
+                  <strong>Envanter</strong>
+                  <small>Ara, stok gir, düzenle</small>
+                </button>
+              </div>
             </section>
 
             <Reveal motion={motion === 'on'}>
@@ -1306,6 +1548,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
 
       <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
       {dialog}
+      {formDialog}
 
       {showAssignModal && selectedItem && (
         <div className="modal-backdrop">
@@ -1410,7 +1653,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       )}
 
       {/* Yüzen sohbet: 7 günlük, kulüp geneli + ekip odaları */}
-      <ChatWidget request={request} me={me} staff={staff} />
+      <ChatWidget request={request} me={me} staff={staff} askConfirm={askConfirm} />
       <PwaInstallHint />
     </main>
   )
@@ -2672,12 +2915,14 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
     tab === 'code' ? { title: '', description: '', repository_url: 'https://github.com/', language: '', version: '', published: false } :
     { username: '', email: '', role: 'junior', category: 'student', team_role: '', project_association: '', active: true, password: '' }
 
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- defaults() tab'a göre saf; her render'da yeniden oluşur
   useEffect(() => { setForm(defaults()) }, [tab])
   useEffect(() => {
     if (tab === 'approvals') { void request('/api/v1/auth/users/pending').then(setRows).catch(() => setRows([])); return }
     if (tab === 'audit') { void request('/api/v1/audit-logs?limit=200').then(setRows).catch(() => setRows([])); return }
     const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].list
     void request(path).then(setRows).catch(() => setRows([]))
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- sekme değişince çek; cfg modül sabiti, request useCallback
   }, [tab])
 
   async function approve(id: number, role?: string) {
