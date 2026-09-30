@@ -14,9 +14,7 @@ services:
       # ornegin: postgresql://kullanici:sifre@ep-xxx.neon.tech/klup_envanter?sslmode=require
       # Bu degeri dashboard'da DATABASE_URL olarak kaydedin; kod degisikligi gerekmez.
       - key: DATABASE_URL
-        fromDatabase:
-          name: klup-envanter-db
-          property: connectionString
+        sync: false
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
@@ -52,8 +50,3 @@ services:
       - key: VITE_API_URL
         value: 'https://klup-envanter-api.onrender.com'
 
-databases:
-  - name: klup-envanter-db
-    plan: free
-    databaseName: klup_envanter
-    user: klup
