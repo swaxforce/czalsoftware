@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     # *.workers.dev / *.github.io kalıpları bilinçli olarak kaldırıldı.
     CORS_ORIGIN_REGEX: str = (
         r"https://klup-frontend\.keremberkboy2\.workers\.dev"
+        r"|https://klup-frontend\.onrender\.com"
+        r"|https://czalsoftware\.pages\.dev"
         r"|http://(localhost|127\.0\.0\.1)(:\d+)?"
     )
     # Giris/kayit bruteforce denemelerine karsi IP basina sinir (slowapi).
