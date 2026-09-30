@@ -18,9 +18,9 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: '["https://klup-frontend.keremberkboy2.workers.dev","https://czalsoftware.pages.dev","http://localhost:5173"]'
+        value: '["https://klup-frontend.onrender.com","http://localhost:5173"]'
       - key: FRONTEND_URL
-        value: 'https://czalsoftware.pages.dev'
+        value: 'https://klup-frontend.onrender.com'
       # Kalici admin hesabi.
       # Uygulama acilisinda yoksa olusturulur, varsa admin + active yapilir.
       # DIKKAT: E-posta ve sifreyi buraya yazmayin! Render dashboard >
