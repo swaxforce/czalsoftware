@@ -85,7 +85,6 @@ BOOTSTRAP_ADMIN_FULL_NAME=Site Yöneticisi
 - Şifreyi unuttuysanız `BOOTSTRAP_ADMIN_FORCE_PASSWORD=true` yapıp servisi yeniden
   başlatın; şifre yukarıdaki değere sıfırlanır, sonra bu değişkeni `false` yapın.
 - Güvenlik için panelde **Ayarlar > Şifre değiştir** ile kendi şifrenizi belirleyin.
-- Sitedeki iletişim e-postası: `ordexastudios@gmail.com` (sadece vitrinde görünür, giriş hesabı değildir).
 
 ### Teşhis: `/ready` endpoint'i
 
