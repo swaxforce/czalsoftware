@@ -58,8 +58,10 @@ async def test_plans_crud_and_permission_split():
         assert created.status_code == 201, created.text
         plan_id = created.json()["id"]
 
-        # Herkese acik listeleme (tokensiz)
-        listed = await client.get("/api/v1/plans")
+        # Anonim erisim kapali; giris yapmis uyeler gorebilir.
+        anon = await client.get("/api/v1/plans")
+        assert anon.status_code in (401, 403)
+        listed = await client.get("/api/v1/plans", headers=junior)
         assert listed.status_code == 200
         assert any(p["id"] == plan_id for p in listed.json())
 

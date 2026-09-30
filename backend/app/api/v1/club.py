@@ -24,8 +24,9 @@ plans_router = APIRouter(prefix="/plans", tags=["Plans"])
 async def list_plans(
     db: AsyncSession = Depends(get_db),
     upcoming: bool | None = Query(None, description="sadece planlanan/aktif olanlar"),
+    _: User = Depends(get_current_active_user),
 ):
-    """Kulüp planları/etkinlikleri — vitrin için herkese açık."""
+    """Kulüp planları — giriş yapmış üyeler görür (anonim erişim yok)."""
     query = select(ClubPlan).order_by(
         ClubPlan.start_date.desc().nullslast(), ClubPlan.id.desc()
     )

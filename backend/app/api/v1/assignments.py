@@ -25,13 +25,25 @@ async def list_assignments(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_active_user),
 ):
+    """Zimmet listesi — IDOR korumasi: junior yalnizca kendi zimmetini gorur.
+
+    Staff (admin/senior) filtrelerle tum kayitlari listeleyebilir; junior
+    `user_id`/`item_id` ile baskasinin kaydini cekemez (kendi id'sine zorlanir).
+    """
+    from app.models.user import UserRole
+
     query = select(EquipmentAssignment).order_by(EquipmentAssignment.assigned_at.desc())
-    if item_id is not None:
-        query = query.where(EquipmentAssignment.item_id == item_id)
-    if user_id is not None:
-        query = query.where(EquipmentAssignment.user_id == user_id)
+    if current_user.role == UserRole.ADMIN or current_user.role == UserRole.SENIOR:
+        if item_id is not None:
+            query = query.where(EquipmentAssignment.item_id == item_id)
+        if user_id is not None:
+            query = query.where(EquipmentAssignment.user_id == user_id)
+    else:
+        query = query.where(EquipmentAssignment.user_id == current_user.id)
+        if item_id is not None:
+            query = query.where(EquipmentAssignment.item_id == item_id)
     if active_only:
         query = query.where(EquipmentAssignment.returned_at.is_(None))
     return (await db.execute(query.limit(limit).offset(offset))).scalars().all()
@@ -102,7 +114,7 @@ async def return_item(
     current_user: User = Depends(require_admin_or_yetkili),
     payload: AssignmentReturn | None = None,
 ):
-    """Zimmet iadesi. Govde gondermek zorunlu degil; gonderilmezse kalan
+    """Zimmet iadesi (staff). Govde gondermek zorunlu degil; gonderilmezse kalan
     miktarin tamami iade edilir (eski istemciler icin geriye uyumluluk)."""
     assignment = (await db.execute(
         select(EquipmentAssignment).where(EquipmentAssignment.id == assignment_id).with_for_update()

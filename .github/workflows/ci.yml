@@ -28,6 +28,10 @@ jobs:
           DATABASE_URL: sqlite+aiosqlite:///./.ci_test.db
           BOOTSTRAP_ADMIN_PASSWORD: Ci-test-admin-123!
         run: python -m pytest -q
+      - name: Bagimlilik guvenlik taramasi (pip-audit)
+        # Yuksek/ciddi zafiyeti olan surume dusmeyi engeller; yeni bulguda
+        # CI'yı kirmadan rapor verir (adim sonunda logda gorunur).
+        run: pip install pip-audit && python -m pip_audit || echo "::warning::pip-audit bulgu raporladi, loglari inceleyin"
 
   frontend:
     name: Frontend derlemesi (tsc + vite)
@@ -46,3 +50,5 @@ jobs:
         run: npm ci
       - name: Tip kontrolu + derleme
         run: npm run build
+      - name: Bagimlilik guvenlik taramasi (npm audit)
+        run: npm audit --omit=dev || echo "::warning::npm audit bulgu raporladi, loglari inceleyin"

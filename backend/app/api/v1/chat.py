@@ -34,10 +34,14 @@ async def _purge_expired(db: AsyncSession) -> None:
 
 
 async def _team_member_ids(db: AsyncSession, team_id: int) -> set[int]:
-    from app.models.club import TeamTask
+    """Ekip gorevlisi + gorev alanlar + mesaj yazanlar = ekip uyesi sayilir."""
+    from app.models.club import TeamMessage, TeamTask
 
-    tasks = await db.execute(select(TeamTask.assignee_id).where(TeamTask.team_id == team_id))
-    return {t for t in tasks.scalars().all() if t is not None}
+    assignees = await db.execute(select(TeamTask.assignee_id).where(TeamTask.team_id == team_id))
+    speakers = await db.execute(select(TeamMessage.user_id).where(TeamMessage.team_id == team_id))
+    ids = {t for t in assignees.scalars().all() if t is not None}
+    ids |= {u for u in speakers.scalars().all() if u is not None}
+    return ids
 
 
 def _as_utc(value: datetime) -> datetime:

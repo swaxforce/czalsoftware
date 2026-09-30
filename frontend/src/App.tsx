@@ -2594,13 +2594,13 @@ function PublicHome({ onLogin, onEnter, loggedIn, autoplay }: {
     void Promise.all([
       get('/api/v1/announcements'),
       get('/api/v1/achievements'),
-      get('/api/v1/plans'),
     ])
-      .then(([a, b, p]) => {
+      .then(([a, b]) => {
         if (!alive) return
         setAnnouncements(Array.isArray(a) ? a : [])
         setAchievements(Array.isArray(b) ? b : [])
-        setPlanlar(Array.isArray(p) ? p : [])
+        // Planlar üyelere özel: herkese açık vitrinde çekilmez.
+        setPlanlar([])
         setStatsReady(true)
       })
       .catch(() => { if (alive) setStatsReady(true) })

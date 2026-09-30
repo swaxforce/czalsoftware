@@ -165,9 +165,11 @@ async def main(base: str, bootstrap: str | None, admin_user: str, admin_pass: st
         status, body = await call(client, "GET", "/api/v1/code-archive")
         check("kod arşivi oturumsuz kapalı", status in (401, 403), str(body)[:120])
 
-        # 9) Kulüp çeşitlilik: planlar + ekip panosu (görev/ilerleme/duyuru)
+        # Kulüp çeşitlilik: planlar (üyeye özel) + ekip panosu (görev/ilerleme/duyuru)
         status, body = await call(client, "GET", "/api/v1/plans")
-        check("planlar (herkese açık)", status == 200 and isinstance(body, list), str(body)[:160])
+        check("planlar oturumsuz kapalı", status in (401, 403), str(body)[:160])
+        status, body = await call(client, "GET", "/api/v1/plans", tok_j)
+        check("planlar uyeye acik", status == 200 and isinstance(body, list), str(body)[:160])
         status, body = await call(client, "POST", "/api/v1/plans", tok_a,
                                   {"title": f"smoke plan {suffix}", "summary": "smoke test planı",
                                    "start_date": "2026-01-01", "status": "planned"})
