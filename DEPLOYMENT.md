@@ -147,7 +147,7 @@ VITE_API_URL=https://YOUR-RENDER-API.onrender.com
 Docker Desktop **çalışırken**:
 
 ```powershell
-cd c:\Users\kerem\OneDrive\Desktop\klup_proje
+cd <project-root>
 docker compose up -d --build db backend         # Postgres + API -> http://localhost:8000
 cd backend; python scripts/smoke.py --base http://127.0.0.1:8000 --bootstrap change-this-bootstrap-password
 ```
