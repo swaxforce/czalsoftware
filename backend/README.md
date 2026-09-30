@@ -10,7 +10,7 @@ FastAPI tabanlı backend servisi. Kullanıcı kimlik doğrulama, rol bazlı eri�
 ## Kurulum
 
 ```powershell
-cd C:\Users\kerem\OneDrive\Desktop\klup_proje\backend
+cd <project-root>\backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
