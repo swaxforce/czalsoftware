@@ -1,0 +1,63 @@
+# Devir Promptu — Bu promptu başka bir yapay zekâya olduğu gibi gönder.
+
+---
+
+Aşağıdaki talimatları birebir uygula:
+
+> **GÖREV: Devralınan projeyi önce tamamen anla, sonra bana katıl.**
+>
+> ## Proje
+> "klup_proje" (Kulüp Envanter Sistemi / CZAL SOFTWARE): bir üniversite kulübünün bilgisayarlarını, elektronik ve mekanik ekipmanlarını, raf/konumlarını, stoklarını, zimmet (ödünç) işlemlerini, bakım kayıtlarını, duyurularını, ekip panosunu ve sohbetini yöneten tam bir web uygulaması. Üretimde Render + Neon (PostgreSQL) üzerinde.
+>
+> ## Yığın (DEĞİŞTİRME — bunlar kullanımda)
+> - **Backend:** Python 3.13 + FastAPI + SQLAlchemy 2.0 (async, typed `Mapped`/`mapped_column`) + Alembic + Pydantic v2. Test: pytest + httpx AsyncClient.
+> - **Frontend:** React 19 + TypeScript + Vite. **Düz CSS** (`frontend/src/App.css`) — Tailwind veya TanStack Query **yok**, veri çekimi `App.tsx` içindeki özel `request()` fonksiyonu + `useState`/`usePolling` hook'larıyla yapılır. Test: vitest + `renderToStaticMarkup`. Lint: oxlint.
+> - **Deploy:** `render.yaml` (Render Blueprint): backend = Docker (`backend/`, health `/health`), frontend = static site (`frontend/`, `npm ci && npm run build`, publish `dist`). Veritabanı: Neon Postgres; migration `alembic upgrade head`.
+>
+> ## Depo yapısı
+> - `backend/app/main.py` — FastAPI uygulaması; **tüm router'lar burada** `app.include_router(..., prefix="/api/v1")` ile eklenir (yeni endpoint için import + include şart).
+> - `backend/app/api/v1/` — endpoint modülleri (`auth, items, categories, locations, stock_movements, audit_logs, content, club, assignments, exports, chat, notes`).
+> - `backend/app/api/deps.py` — `get_current_active_user`, `require_admin`, `require_staff` (senior+admin). **Yetki kontrollerini asla frontend'e bırakma.**
+> - `backend/app/models/` — SQLAlchemy modelleri; `models/__init__.py`'ye import + `__all__` eklemeyi unutma.
+> - `backend/alembic/versions/` — migration zinciri. En son head: `d1e2f3a4b5c6_add_user_notes.py`. **Yeni migration yazarken `down_revision` = mevcut head.** `tests/test_alembic.py` revision sayısını ve head'i assert eder — migration ekleyince bu testi de güncelle.
+> - `backend/tests/conftest.py` — her testte DB sıfırlanır; rol atayıp login eden `register()` helper'ı dosyalarda tanımlıdır.
+> - `frontend/src/App.tsx` (~3100 satır) — ana bileşen: state, `request()`, görünüm yönlendirme (`view` union tipi + `go(view)` + `viewTitles`), sidebar nav, topbar, ana sayfa. **Yeni sayfa eklerken 4 yere dokun:** (1) `useState<...>` union'ı, (2) `viewTitles`, (3) sidebar nav butonu, (4) render zincirindeki `: view === 'x' ? (...)` dalı.
+> - `frontend/src/` — diğer bileşenler: `Modules.tsx` (LoansPanel, MaintenancePanel, StatsBoard, ChatWidget, `Request` tipi), `AddItem.tsx`, `ShelfBoard.tsx` + `shelf.ts` (raf kodu sistemi), `NotesPanel.tsx` (kişisel not/plan), `ClubSpaces.tsx`, `Dialogs.tsx`, `Notifications.tsx`, `hooks.ts`.
+
+> ## Sürdürülen kararlar (bunları bozma)
+> 1. **Yetki rolleri:** `admin` > `senior` (ekleme/düzenleme) > `junior` (görüntüleme/arama/talep). Silme işlemleri çoğu zaman admin'e özel. Backend'de doğrula.
+> 2. **Ürün ekleme:** yalnızca Envanter ekranındaki aç/kapa `AddItemPanel`'den (üst barda veya ana sayfada "Ürün ekle" düğmesi YOK — bilerek kaldırıldı). Form tür bazlı alan (Bilgisayar/Elektronik/Mekanik) ve raf kodu üretir.
+> 3. **Raf kodu:** `shelf.ts` parse/normalize/groupBy; `specs.tur` alanında saklanır, şemaya kolon eklenmedi.
+> 4. **Kişisel notlar:** `/api/v1/notes` — her üye yalnızca kendi notunu görür (başkasının notu **404**, varlık sızıntısı yok). `kind`: `note` | `plan`, `done` işaretleme.
+> 5. **Kısa adlar:** "Sarf Malzemeleri" → "Mekanik Eşya" (`bootstrap.migrate_legacy_names()`).
+> 6. **Mobil:** `@media (max-width: 900px)` ve `640px` blokları (`App.css` "Duyarlı" bölümü) topbar wrap, tek kolon grid'ler, tablo→kart dönüşümü içermektedir. Yeni UI eklerken bu bloklara da ekle.
+> 7. **Sadeleşmiş ana sayfa:** hızlı işlem kartları minimal (Ödünç/Arıza/Yönetim); menüde tekrar eden şerit (`quick-row nav-dup`) kaldırıldı.
+> 8. **Güvenlik:** hata detayları üretime sızdırılmaz (`main.py` exception handler), CORS `CORS_ORIGIN_REGEX` + `CORS_ORIGINS` (Render: `czal-software.onrender.com`, `klup-frontend.onrender.com`), bootstrap admin şifresi sadece env'den.
+>
+> ## Doğrulama komutları (her işin SONUNDA çalıştır, hepsini geçir)
+> ```
+> cd frontend && npx tsc -b --force && npx oxlint src && npx vitest run && npm run build
+> cd backend  && python -m pytest -q
+> ```
+> Şu an hepsi yeşil: frontend 21 test, backend 48 test.
+>
+> ## Render/Neon notları
+> - Render servis adı = `onrender.com` alt alan adı; servis adında alt tire (`_`) geçerli değil, tire (`-`) kullan. Frontend servisi `czal-software` (→ `czal-software.onrender.com`), backend `klup-envanter-api`.
+> - `render.yaml` değişince Render Blueprint sync "changes to apply" listesini kontrol et; yeni servis görünüirse eskisini önce blueprint'ten çıkar.
+> - `DATABASE_URL` Render dashboard'dan elle girilir; `?sslmode=require` şart.
+>
+> ## Çalışma kuralları
+> 1. Kod yazmadan önce ilgili dosyaları OKU; mevcut konvansiyonlara uyan çözümler üret.
+> 2. Gereksiz kütüphane/abstraction ekleme; basit ve okunabilir tut.
+> 3. Her değişiklikte hangi dosyaları değiştirdiğini ve nedenini özetle.
+> 4. Test yaz ve çalıştır; hataları gizleme, açık raporla.
+> 5. Ben onay vermeden geniş çaplı refactor yapma.
+> 6. Vibe coding değil, anlatarak kod: önemli kararlarda ne/neden/neyi çözdüğünü kısaca açıkla.
+
+---
+
+## Neden bu prompt?
+
+- Eski `PROMPT.md` "Tailwind + TanStack Query" yazıyordu — proje bunları **kullanmıyor** (düz CSS + özel hook). Yanlış bilgi yeni AI'ı yanlış yola sürerdi; bu prompt'ta yığın depodaki gerçek hâliyle listelendi.
+- Yeni AI'ın en çok bozacağı yerler (router kaydı, View union'ı, migration head, test güncellemesi, yetki katmanı) tek tek tarif edildi.
+- Doğrulama komutları verildiği için "bitti" demeden önce testleri kendi de koşturabilir.
