@@ -495,12 +495,20 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 18px;
-  padding-bottom: 20px;
-  margin-bottom: 26px;
+  flex-wrap: wrap;          /* dar ekranda başlık ile ikonlar satır atlar */
+  gap: 10px 14px;
+  padding-bottom: 16px;
+  margin-bottom: 22px;
   border-bottom: 1px solid var(--line);
 }
-.topbar-actions { display: flex; align-items: center; gap: 10px; }
+.topbar-title { min-width: 0; }
+.topbar-title h2 { overflow-wrap: anywhere; }
+/* İkon dizisi asla başlığın üzerine taşmaz: kendi satırını alabilir. */
+.topbar-actions {
+  display: flex; align-items: center; justify-content: flex-end;
+  flex-wrap: wrap; gap: 8px;
+  margin-left: auto;
+}
 .theme-toggle.top {
   border: 1px solid var(--line);
   background: var(--card);
@@ -1031,11 +1039,40 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
   .user-chip { margin-left: 0; }
 
   .content { padding: 18px 14px calc(60px + var(--safe-b, 0px)); }
-  .topbar { flex-direction: row; align-items: center; gap: 12px; }
-  .topbar-title { flex: 1; min-width: 0; }
+
+  /* Üst bar: başlık ve ikonlar satır satır aksın; ikonlar yazılara binmesin. */
+  .topbar { align-items: center; gap: 8px 10px; padding-bottom: 12px; margin-bottom: 16px; }
+  .topbar-title { flex: 1 1 auto; min-width: 0; }
+  .topbar-title .eyebrow { font-size: 9.5px; letter-spacing: .1em; }
+  .topbar-title h2 { font-size: 17px; }
+  .topbar-actions { flex: 0 1 auto; gap: 6px; }
+  .topbar-actions .role-badge { display: none; }   /* rol rozeti menüde görünüyor */
+  .theme-toggle.top { padding: 8px 10px; font-size: 14px; }
+  .last-updated > span { display: none; }          /* yalnızca ↻ Yenile kalır */
+  .last-updated button { padding: 7px 10px; }
+
   .welcome-row { align-items: flex-start; }
   .toolbar input { min-width: 0; }
-  .toolbar { flex-wrap: wrap; }
+  .toolbar { flex-wrap: wrap; width: 100%; }
+  .toolbar input { flex: 1 1 100%; }
+  .toolbar select { flex: 1 1 40%; min-width: 0; }
+
+  /* Panellerde başlık + araçlar tek kolona düşer. */
+  .panel-head { align-items: flex-start; gap: 10px; padding: 16px 16px 12px; }
+  .panel-head h2 { font-size: 16px; }
+
+  .stats-grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 18px 0; }
+  .stat-card { padding: 14px; }
+  .pulse-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .quick-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .quick-card { padding: 13px 14px; }
+  .export-buttons button { padding: 9px 13px; font-size: 12.5px; }
+  .field-grid { grid-template-columns: 1fr; }
+  .shelf-slots { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); padding: 0 10px 12px; }
+  .shelf-line-head { padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
+  .request-grid { grid-template-columns: 1fr; }
+  .resume-grid { grid-template-columns: 1fr; }
+
   .table-wrap { -webkit-overflow-scrolling: touch; }
   th, td { padding: 11px 14px; }
 }
@@ -1048,6 +1085,19 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
   .admin-editor { grid-template-columns: 1fr; }
   .identity-card .role-badge { margin-left: 0; }
   .toast-stack { top: auto; bottom: 16px; right: 16px; left: 16px; width: auto; }
+
+  /* Daha dar telefonlar: kısayol tuşu gizlenir, başlık daha küçük. */
+  .help-toggle { display: none; }
+  .topbar-title h2 { font-size: 16px; }
+  .hello-strip { padding: 18px; }
+  .content { padding: 14px 10px calc(56px + var(--safe-b, 0px)); }
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .pulse-grid { grid-template-columns: repeat(2, 1fr); }
+  .quick-grid { grid-template-columns: 1fr; }
+  .export-buttons { width: 100%; }
+  .export-buttons button { flex: 1 1 44%; }
+  .add-item-head { gap: 8px; }
+  .dialog { margin: 12px; max-height: calc(100dvh - 24px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1124,17 +1174,7 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
 
 .attention-panel { border-color: rgba(201, 138, 28, .35); }
 
-.quick-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.quick-row button {
-  padding: 11px 16px;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  background: var(--card);
-  font-weight: 600; font-size: 13.5px;
-  cursor: pointer;
-  transition: transform .16s ease, box-shadow .16s ease;
-}
-.quick-row button:hover { transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+/* (.quick-row kaldırıldı: aynı hedefler sol menüde de vardı — sadeleştirme.) */
 
 
 /* ── Kulüp akışı ───────────────────────────────────────────── */
@@ -1867,6 +1907,8 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 .toast-timer {
   position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
   background: var(--lime); transform-origin: left center;
+  animation: toast-life 5.2s linear forwards;
+}
 
 /* ══ Raf düzeni (satır/göz) — envanter + kulüp alanları ortak ══════ */
 .shelf-board { display: grid; gap: 8px; }
@@ -1931,14 +1973,11 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 .add-item-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .add-item-actions .hint { margin: 0; }
 
-/* ══ Mobil: yan menüdeki hedeflerin üstte tekrarı gizlenir ═════════ */
+/* ══ Mobil: alan formları tek kolona düşer ═════════════════════════ */
 @media (max-width: 900px) {
-  .quick-row.nav-dup { display: none; }
   .field-grid { grid-template-columns: 1fr; }
 }
 
-  animation: toast-life 5.2s linear forwards;
-}
 @keyframes toast-life { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .toast-timer { animation: none; transform: scaleX(1); } }
 
@@ -2082,4 +2121,37 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   border-radius: 999px; padding: 11px 18px; font-weight: 700; font-size: 13.5px;
 }
 .hero-cta:hover { filter: brightness(1.04); }
+
+/* ══ Notlarım (kullanıcıya özel not / plan maddesi) ════════════════ */
+.notes-page { display: grid; gap: 22px; }
+.notes-list { display: grid; gap: 10px; padding: 0 22px 20px; }
+.note-card {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; padding: 14px 16px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+.note-card.plan { border-color: rgba(66, 133, 244, .35); }
+.note-card.done { opacity: .62; border-color: var(--line); }
+.note-main { display: grid; gap: 4px; min-width: 0; }
+.note-kind {
+  font: 500 10px/1 'DM Mono', monospace; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--muted);
+}
+.note-main strong { font-size: 14.5px; overflow-wrap: anywhere; }
+.note-main strong.note-done { text-decoration: line-through; color: var(--muted); }
+.note-main p { margin: 2px 0 0; font-size: 13.5px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.note-main small { font-size: 11.5px; }
+.note-actions { display: flex; gap: 6px; flex: none; }
+.note-actions button {
+  border: 1px solid var(--line); background: var(--card); color: var(--ink-soft);
+  border-radius: 999px; padding: 6px 11px; font-size: 12px; font-weight: 600;
+  cursor: pointer; white-space: nowrap;
+}
+.note-actions button:hover { border-color: var(--line-strong); color: var(--ink); }
+@media (max-width: 640px) {
+  .notes-list { padding: 0 12px 14px; }
+  .note-card { flex-direction: column; align-items: stretch; }
+  .note-actions { justify-content: flex-end; }
+}
 

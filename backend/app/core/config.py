@@ -63,6 +63,8 @@ class Settings(BaseSettings):
         "http://127.0.0.1:8080",
         # Canli (Render) ortami icin bilinen frontend adresleri
         "https://klup-frontend.keremberkboy2.workers.dev",
+        "https://czal-software.onrender.com",
+        "https://klup-frontend.onrender.com",
     ]
     # CORS_ORIGINS listesini elle guncellemek zorunda kalmamak icin ek regex.
     # Yalnızca kulübün kendi Cloudflare adresi kabul edilir; herkese açık
@@ -70,6 +72,8 @@ class Settings(BaseSettings):
     CORS_ORIGIN_REGEX: str = (
         r"https://klup-frontend\.keremberkboy2\.workers\.dev"
         r"|https://klup-frontend\.onrender\.com"
+        # Yeni alan adi (Render servis adi degistirildiginde kullanilir).
+        r"|https://czal-software\.onrender\.com"
         r"|https://czalsoftware\.pages\.dev"
         r"|http://(localhost|127\.0\.0\.1)(:\d+)?"
     )

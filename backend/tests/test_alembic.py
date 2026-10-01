@@ -13,12 +13,15 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    assert len(revisions) == 14
-    assert revisions[0].revision == "c3d4e5f6a7b9"
+    assert len(revisions) == 15
+    # En son revision: kullanıcıya özel notlar tablosu.
+    assert revisions[0].revision == "d1e2f3a4b5c6"
     role_revision = next(r for r in revisions if r.revision == "c3d4e5f6a7b8")
     assert "junior" in role_revision.doc and "senior" in role_revision.doc
     club_revision = next(r for r in revisions if r.revision == "a9f1e2d3c4b5")
     assert "club_plans" in club_revision.doc and "teams" in club_revision.doc
+    notes_revision = next(r for r in revisions if r.revision == "d1e2f3a4b5c6")
+    assert "notlar" in notes_revision.doc.lower()
 
 
 def test_migration_sql_generates():

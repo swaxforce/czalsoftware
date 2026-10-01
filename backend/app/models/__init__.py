@@ -13,6 +13,7 @@ from app.models.club import (
 from app.models.chat import (
     ChatMessage, ChatScope, LoanRequest, LoanStatus, MaintenanceLog, MaintenanceKind,
 )
+from app.models.note import Note, NoteKind
 
 __all__ = [
 	"User", "UserRole", "Category", "Item", "ItemStatus", "Transaction",
@@ -24,4 +25,5 @@ __all__ = [
 	"TeamMessage", "MessageKind",
 	"ChatMessage", "ChatScope", "LoanRequest", "LoanStatus",
 	"MaintenanceLog", "MaintenanceKind",
+	"Note", "NoteKind",
 ]

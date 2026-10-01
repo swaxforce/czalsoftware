@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { ChatWidget, LoansPanel, MaintenancePanel, Reveal, StatsBoard } from './Modules'
 import { ClubSpaces } from './ClubSpaces'
 import { AddItemPanel } from './AddItem'
+import { NotesPanel } from './NotesPanel'
 import { ShelfBoard } from './ShelfBoard'
 import { LastUpdated, NotificationCenter } from './Notifications'
 import { ContentSkeleton, ShortcutHelp, ToastStack, useAsk, useForm } from './Dialogs'
@@ -54,6 +55,7 @@ const viewTitles: Record<string, string> = {
   resume: 'Kaldığım yer',
   inventory: 'Envanter',
   plans: 'Planlar',
+  notes: 'Notlarım',
   board: 'Ekip panosu',
   loans: 'Ödünç talepleri',
   map: 'Kulüp alanları',
@@ -113,7 +115,7 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [view, setView] = useState<'overview' | 'resume' | 'inventory' | 'club' | 'team' | 'board' | 'plans' | 'members' | 'loans' | 'maintenance' | 'map' | 'admin' | 'settings'>('overview')
+  const [view, setView] = useState<'overview' | 'resume' | 'inventory' | 'club' | 'team' | 'board' | 'plans' | 'notes' | 'members' | 'loans' | 'maintenance' | 'map' | 'admin' | 'settings'>('overview')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('theme') as 'light' | 'dark') || 'light')
   const [me, setMe] = useState<any | null>(null)
   // Cikis yapmadan siteye donmek icin: token varken PublicHome gosterilir.
@@ -1017,6 +1019,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             )}
           </button>
           <button className={view === 'plans' ? 'active nav-item' : 'nav-item'} onClick={() => go('plans')}>📅 Planlar</button>
+          <button className={view === 'notes' ? 'active nav-item' : 'nav-item'} onClick={() => go('notes')}>🗒️ Notlarım</button>
           <button className={view === 'board' ? 'active nav-item' : 'nav-item'} onClick={() => go('board')}>🤝 Ekip panosu</button>
           <button className={view === 'loans' ? 'active nav-item' : 'nav-item'} onClick={() => go('loans')}>🎒 Ödünç talepleri</button>
           <button className={view === 'map' ? 'active nav-item' : 'nav-item'} onClick={() => go('map')}>🧭 Kulüp alanları</button>
@@ -1070,7 +1073,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <div className="topbar-actions">
             <LastUpdated stamp={lastSync} onRefresh={refreshNow} busy={syncing} />
             <button
-              className="theme-toggle top"
+              className="theme-toggle top help-toggle"
               aria-label="Klavye kısayolları"
               title="Klavye kısayolları (?)"
               onClick={() => setHelpOpen(true)}
@@ -1137,6 +1140,11 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           />
         ) : view === 'plans' ? (
           <PlansPage plans={plans} staff={staff} />
+        ) : view === 'notes' ? (
+          <NotesPanel
+            request={request} motion={motion === 'on'}
+            setNotice={setNotice} setError={setError}
+          />
         ) : view === 'board' ? (
           <TeamBoard staff={staff} me={me} users={users} request={request} setNotice={setNotice} setError={setError} />
         ) : view === 'inventory' ? (
@@ -1376,14 +1384,9 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <section className="quick-actions" aria-label="Hızlı işlemler">
               <p className="quick-actions-title">Hızlı işlemler</p>
               <div className="quick-grid">
-                {staff && (
-                  <button className="quick-card accent" onClick={() => openAddItem()}>
-                    <span aria-hidden="true">＋</span>
-                    <strong>Ürün ekle</strong>
-                    <small>Envantere yeni ekipman</small>
-                  </button>
-                )}
-                <button className="quick-card" onClick={() => go('loans')}>
+                {/* Not: "Ürün ekle" kartı kaldırıldı — ekleme yalnızca
+                    Envanter ekranındaki aç/kapa panelinden yapılır. */}
+                <button className="quick-card accent" onClick={() => go('loans')}>
                   <span aria-hidden="true">🎒</span>
                   <strong>{staff ? 'Ödünç talepleri' : 'Ödünç iste'}</strong>
                   <small>{staff ? 'Talepleri onayla / reddet' : 'Stoktan talep oluştur'}</small>
@@ -1395,11 +1398,6 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                     <small>Ekipmanı bakıma al</small>
                   </button>
                 )}
-                <button className="quick-card" onClick={() => go('inventory')}>
-                  <span aria-hidden="true">📦</span>
-                  <strong>Envanter</strong>
-                  <small>Ara, stok gir, düzenle</small>
-                </button>
                 {me?.role === 'admin' && (
                   <button className="quick-card" onClick={() => go('admin')}>
                     <span aria-hidden="true">⚙</span>
@@ -1485,13 +1483,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               </section>
             )}
 
-            {/* Aynı hedefler soldaki menüde de var: mobilde bu şerit gizlenir. */}
-            <div className="quick-row nav-dup">
-              <button onClick={() => setView('inventory')}>□ Envanter</button>
-              <button onClick={() => setView('club')}>📣 Kulüp akışı</button>
-              <button onClick={() => setView('team')}>👥 Ekip rehberi</button>
-              {staff && <button onClick={() => setView('admin')}>⚙ Yönetim paneli</button>}
-            </div>
+            {/* Aynı hedefler soldaki menüde de var: tekrar şeridi kaldırıldı
+                (arayüzü sadeleştirmek için — menü yeterli). */}
           </div>
         )}
           </>
