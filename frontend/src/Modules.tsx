@@ -66,8 +66,18 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
       const data = await request(`/api/v1/chat/messages${query}`)
       const list: ChatMessage[] = Array.isArray(data) ? data : []
       setMessages(list)
-      if (markRead) setUnread(0)
-      else {
+      if (markRead) {
+        setUnread(0)
+        // Panel açıkken okunan mesajlar "görüldü" sayılır: üst bardaki
+        // bildirim zilinin de (NotificationCenter) haberi olsun — yoksa zil
+        // sayacı bu mesajı okuduktan sonra da dimdik 1'de kalıyordu.
+        const now = Date.now()
+        seenAt.current = now
+        localStorage.setItem('chat_seen_at', String(now))
+        // Aynı sekmedeki NotificationCenter anında haberdar olsun
+        // (storage olayı yalnızca başka sekmelerde tetiklenir).
+        window.dispatchEvent(new Event('chat-seen'))
+      } else {
         // Kapalıyken gelen mesajları say (rozet).
         const fresh = list.filter(
           (m) => m.user_id !== me?.id && new Date(m.created_at).getTime() > seenAt.current,

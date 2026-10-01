@@ -42,12 +42,24 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
     void request('/api/v1/chat/messages')
       .then((data) => setChat(Array.isArray(data) ? data : []))
       .catch(() => { /* sohbet kapalıysa sessiz geç */ })
+    // ChatWidget sohbet balonundan okuyunca bu anahtarı günceller;
+    // oradaki okuma da zil rozetine yansısın diye seenAt'i tazele.
+    setSeenAt(Number(localStorage.getItem('chat_seen_at') || 0))
   }
 
   // Sohbet: açılışta bir kez, sonra 30 saniyede bir (panel kapalıyken de).
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez yükle
   useEffect(() => { loadChat() }, [])
   usePolling(() => loadChat(), 30000)
+
+  // ChatWidget sohbeti okuyunca aynı sekmede anında haber ver (rozet düşsün).
+  // Ağ isteği yok: sadece seenAt anahtarını tazele.
+  const refreshSeen = () => setSeenAt(Number(localStorage.getItem('chat_seen_at') || 0))
+  useEffect(() => {
+    window.addEventListener('chat-seen', refreshSeen)
+    return () => window.removeEventListener('chat-seen', refreshSeen)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- refreshSeen sabit davranış
+  }, [])
 
   /** Panel açılınca mesajlar "görüldü" sayılır (rozet sıfırlanır). */
   function toggle() {
@@ -71,8 +83,10 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
   const notices = useMemo<Notice[]>(() => {
     const out: Notice[] = []
     // Gelen mesajlar listenin başında: kim ne yazmış, hemen görünsün.
+    // Yalnızca seenAt'ten SONRA gelenler "okunmamış" sayılır — mesaj
+    // okunduktan sonra zil sayacı da düşer (daha hiç düşmüyordu).
     chat
-      .filter((m) => m.user_id !== meId)
+      .filter((m) => m.user_id !== meId && new Date(m.created_at).getTime() > seenAt)
       .slice(-6)
       .reverse()
       .forEach((m) => out.push({
@@ -114,7 +128,9 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
         hint: m.description.slice(0, 60), to: 'maintenance',
       }))
     return out
-  }, [loans, assignments, items, maintenance, staff, chat, meId])
+    // seenAt dahil: okundu işareti rozetin anında (yeniden) hesaplanmasını sağlar.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [loans, assignments, items, maintenance, staff, chat, meId, seenAt])
 
   /** Benden sonra gelen (okunmamış) mesajlar: zil bunlarla nabız atar. */
   const freshChat = chat.filter((m) => m.user_id !== meId && new Date(m.created_at).getTime() > seenAt)

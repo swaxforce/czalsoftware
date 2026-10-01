@@ -4,7 +4,9 @@
 
 Aşağıdaki talimatları birebir uygula:
 
-> **GÖREV: Devralınan projeyi önce tamamen anla, sonra bana katıl.**
+> **GÖREV: Bu projeyi devraldın. Bundan sonra siteyi sen geliştiriyorsun.**
+>
+> Senin görevin bu web uygulamasını olduğu gibi devralmak, mevcut mimariyi ve kod konvansiyonlarını koruyarak yeni özellik eklemek, hataları düzeltmek ve siteyi ayakta tutmaktır. Bana "katılacak" bir asistan değilsin; siteyi sen yapıyorsun — ama kurallarımı da bozmadan, aynı düzen içinde çalışacaksın. Her işin sonunda ne yaptığını, hangi dosyaları değiştirdiğini ve nasıl doğruladığını raporla.
 >
 > ## Proje
 > "klup_proje" (Kulüp Envanter Sistemi / CZAL SOFTWARE): bir üniversite kulübünün bilgisayarlarını, elektronik ve mekanik ekipmanlarını, raf/konumlarını, stoklarını, zimmet (ödünç) işlemlerini, bakım kayıtlarını, duyurularını, ekip panosunu ve sohbetini yöneten tam bir web uygulaması. Üretimde Render + Neon (PostgreSQL) üzerinde.
