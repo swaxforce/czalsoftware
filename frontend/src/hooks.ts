@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { TouchEvent } from 'react'
 
 /**
  * Aşağı kaydırdıkça kutu kutu beliren animasyon.
@@ -185,6 +186,65 @@ export function useBrowserNotifications() {
   }, [])
 
   return { supported, permission, ask, notify }
+}
+
+/**
+ * Dokunarak kaydırıp kapatma (mobil çekmece).
+ *
+ * Sağa çekince (direction: 1) veya sola çekince (direction: -1) kapanır.
+ * Yalnızca hareket yatay baskınsa devreye girer; böylece içerideki dikey
+ * kaydırma (mesaj listesi) bozulmaz. `style` çekme sırasında parmağı takip
+ * ettirir, bırakınca CSS animasyonuna geri döner.
+ */
+export function useSwipeDismiss(
+  onDismiss: () => void,
+  options: { axis?: 'x' | 'y'; direction?: 1 | -1; threshold?: number } = {},
+) {
+  const { axis = 'x', direction = 1, threshold = 70 } = options
+  const [offset, setOffset] = useState(0)
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const dragging = useRef(false)
+  const saved = useRef(onDismiss)
+  saved.current = onDismiss
+
+  const onTouchStart = (e: TouchEvent<HTMLElement>) => {
+    const touch = e.touches[0]
+    if (!touch) return
+    start.current = { x: touch.clientX, y: touch.clientY }
+    dragging.current = false
+  }
+
+  const onTouchMove = (e: TouchEvent<HTMLElement>) => {
+    const from = start.current
+    const touch = e.touches[0]
+    if (!from || !touch) return
+    const dx = touch.clientX - from.x
+    const dy = touch.clientY - from.y
+    if (!dragging.current) {
+      // Yatay niyet yoksa sayfanın kendi kaydırmasına karışma.
+      const along = axis === 'x' ? dx : dy
+      const cross = axis === 'x' ? dy : dx
+      if (Math.abs(along) < 12 || Math.abs(along) < Math.abs(cross)) return
+      dragging.current = true
+    }
+    const value = axis === 'x' ? dx : dy
+    // Yalnızca kapatma yönüne doğru çekilebilir.
+    if (direction === 1 ? value > 0 : value < 0) setOffset(value)
+  }
+
+  const onTouchEnd = () => {
+    if (dragging.current && Math.abs(offset) > threshold) saved.current()
+    setOffset(0)
+    start.current = null
+    dragging.current = false
+  }
+
+  return {
+    handlers: { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel: onTouchEnd },
+    style: offset
+      ? { transform: `translate${axis.toUpperCase()}(${offset}px)`, transition: 'none' }
+      : undefined,
+  }
 }
 
 /** localStorage tabanlı son görülen sekme hatırlama. */

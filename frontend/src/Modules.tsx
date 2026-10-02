@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { useCountdown, usePolling, useReveal, useBrowserNotifications } from './hooks'
+import { useCountdown, usePolling, useReveal, useBrowserNotifications, useSwipeDismiss } from './hooks'
 import type { AskConfirmFn, AskFormFn } from './Dialogs'
+import {
+  CHAT_SEEN_EVENT, freshIds, markChatSeen, parseStamp, readChatSeenAt,
+} from './chatSeen'
 
 /** App.tsx'ten gelen ortak istek imzası. */
 export type Request = (path: string, options?: RequestInit) => Promise<any>
@@ -49,9 +52,17 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [unread, setUnread] = useState(0)
-  const seenAt = useRef(Date.now())
+  // Okunmamışlar KİMLİKLE tutulur: her 20 sn'lik yoklamada aynı mesaj yeniden
+  // sayılıp sayaç şişmez (eskiden `setUnread(n => n + fresh.length)` ile
+  // binlerce olabiliyordu). Böylece rozet gerçek sayıyı gösterir.
+  const [unreadIds, setUnreadIds] = useState<number[]>([])
+  const unread = unreadIds.length
+  // İlk açılışta geçmiş mesajlar okunmuş sayılır (eskiden 0'dan başlıyordu ve
+  // rozet hiç sıfırlanmıyordu).
+  const seenAt = useRef(readChatSeenAt())
   const nextRoom = useCountdown(Date.now() + 7 * 86400000)
+  // Mobilde çekmece: sağa doğru çekince kapanır (dokunmatikte tek elle kullanım).
+  const drawer = useSwipeDismiss(() => setOpen(false), { direction: 1 })
 
   async function loadRooms() {
     try {
@@ -67,22 +78,14 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
       const list: ChatMessage[] = Array.isArray(data) ? data : []
       setMessages(list)
       if (markRead) {
-        setUnread(0)
-        // Panel açıkken okunan mesajlar "görüldü" sayılır: üst bardaki
-        // bildirim zilinin de (NotificationCenter) haberi olsun — yoksa zil
-        // sayacı bu mesajı okuduktan sonra da dimdik 1'de kalıyordu.
-        const now = Date.now()
-        seenAt.current = now
-        localStorage.setItem('chat_seen_at', String(now))
-        // Aynı sekmedeki NotificationCenter anında haberdar olsun
-        // (storage olayı yalnızca başka sekmelerde tetiklenir).
-        window.dispatchEvent(new Event('chat-seen'))
+        // Panel açıkken okunanlar "görüldü" sayılır. Ortak işaret (chatSeen)
+        // sayesinde üst bardaki bildirim zili de aynı anda sıfırlanır.
+        setUnreadIds([])
+        seenAt.current = markChatSeen()
       } else {
-        // Kapalıyken gelen mesajları say (rozet).
-        const fresh = list.filter(
-          (m) => m.user_id !== me?.id && new Date(m.created_at).getTime() > seenAt.current,
-        )
-        if (fresh.length) setUnread((n) => n + fresh.length)
+        // Kapalıyken gelen mesajlar kimliğe göre eklenir: aynı mesaj her
+        // yoklamada yeniden sayılmaz, sayaç gerçek sayıyı gösterir.
+        setUnreadIds((prev) => Array.from(new Set([...prev, ...freshIds(list, me?.id, seenAt.current)])))
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Sohbet yüklenemedi.')
@@ -98,19 +101,30 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
 
   // Yeni mesaj geldiğinde tarayıcı bildirimi (izin verilmişse ve panel kapalıyken).
   const { permission, notify } = useBrowserNotifications()
+  // "En son bildirilen" ZAMANI ayrı tutulur: eskiden seenAt ilerletiliyordu ve
+  // aynı değişken rozeti de sıfırladığı için sayaç bozuk görünüyordu.
+  const notifiedUntil = useRef(seenAt.current)
   useEffect(() => {
     if (permission !== 'granted' || open) return
     const latest = messages[messages.length - 1]
     if (!latest || latest.user_id === me?.id) return
-    const stamp = new Date(latest.created_at).getTime()
-    if (stamp <= seenAt.current) return
-    seenAt.current = stamp
+    const stamp = parseStamp(latest.created_at)
+    if (stamp <= notifiedUntil.current) return
+    notifiedUntil.current = stamp
     notify(
       '💬 Yeni mesaj',
       `${latest.user_name}: ${latest.content.slice(0, 80)}`,
       `chat-${latest.id}`,
     )
   }, [messages, open, permission, notify, me])
+
+  // Bildirim zilinden (veya başka sekmeden) "okundu" bilgisi gelirse rozet de
+  // anında temizlenir; iki sayaç aynı işaretten beslenir.
+  useEffect(() => {
+    const sync = () => { seenAt.current = readChatSeenAt(); setUnreadIds([]) }
+    window.addEventListener(CHAT_SEEN_EVENT, sync)
+    return () => window.removeEventListener(CHAT_SEEN_EVENT, sync)
+  }, [])
 
   async function send(event: React.FormEvent) {
     event.preventDefault()
@@ -139,41 +153,64 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
       {/* Sağ altta yüzen buton */}
       <button
         className={`chat-fab ${open ? 'is-open' : ''}`}
-        onClick={() => { setOpen((v) => !v); seenAt.current = Date.now() }}
+        onClick={() => {
+          // Açarken okundu sayılır: rozet ve bildirim zili birlikte sıfırlanır.
+          if (!open) { setUnreadIds([]); seenAt.current = markChatSeen() }
+          setOpen((v) => !v)
+        }}
         aria-label="Sohbet"
+        title={unread ? `${unread} yeni mesaj` : 'Sohbet'}
       >
         {open ? '✕' : '💬'}
         {unread > 0 && !open && <span className="chat-badge">{unread > 9 ? '9+' : unread}</span>}
       </button>
 
       {open && (
-        <div className="chat-panel" role="dialog" aria-label="Kulüp sohbeti">
-          <header className="chat-head">
-            <div>
-              <strong>💬 Sohbet</strong>
-              <small>⏳ Bu sohbet {nextRoom} sonra kendiliğinden silinir</small>
-            </div>
-            {staff && (
-              <button
-                className="chat-clear"
-                title="Sohbeti temizle"
-                onClick={async () => {
-                  const ok = await askConfirm({
-                    title: 'Sohbet temizlensin mi?',
-                    body: 'Bu odadaki mesajlar silinir; diğer odalar etkilenmez.',
-                    tone: 'danger',
-                    confirmText: 'Temizle',
-                  })
-                  if (!ok) return
-                  await request(
-                    `/api/v1/chat/messages${roomId === null ? '' : `?team_id=${roomId}`}`,
-                    { method: 'DELETE' },
-                  )
-                  await loadMessages(roomId)
-                }}
-              >🧹</button>
-            )}
-          </header>
+        <>
+          {/* Mobilde karartma: dışına dokununca çekmece kapanır (masaüstünde gizli). */}
+          <div className="chat-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />
+          <div
+            className="chat-panel is-open"
+            role="dialog"
+            aria-label="Kulüp sohbeti"
+            style={drawer.style}
+            {...drawer.handlers}
+          >
+            <header className="chat-head">
+              <div>
+                <strong>💬 Sohbet</strong>
+                <small>⏳ Bu sohbet {nextRoom} sonra kendiliğinden silinir</small>
+              </div>
+              <div className="chat-head-actions">
+                {staff && (
+                  <button
+                    className="chat-clear"
+                    title="Sohbeti temizle"
+                    onClick={async () => {
+                      const ok = await askConfirm({
+                        title: 'Sohbet temizlensin mi?',
+                        body: 'Bu odadaki mesajlar silinir; diğer odalar etkilenmez.',
+                        tone: 'danger',
+                        confirmText: 'Temizle',
+                      })
+                      if (!ok) return
+                      await request(
+                        `/api/v1/chat/messages${roomId === null ? '' : `?team_id=${roomId}`}`,
+                        { method: 'DELETE' },
+                      )
+                      await loadMessages(roomId)
+                    }}
+                  >🧹</button>
+                )}
+                {/* Mobilde çekmeceyi kapatma: sağa kaydırmaya ek olarak tek dokunuş. */}
+                <button
+                  className="chat-close"
+                  onClick={() => setOpen(false)}
+                  aria-label="Sohbeti kapat"
+                  title="Kapat"
+                >✕</button>
+              </div>
+            </header>
 
           <div className="chat-rooms">
             {rooms.map((r) => (
@@ -221,7 +258,8 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
             <button className="primary-button" disabled={busy || !draft.trim()}>➤</button>
           </form>
           {error && <p className="chat-error">{error}</p>}
-        </div>
+          </div>
+        </>
       )}
     </>
   )

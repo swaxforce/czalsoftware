@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useBrowserNotifications, usePolling, useRelativeTime } from './hooks'
+import { useBrowserNotifications, usePolling, useRelativeTime, useSwipeDismiss } from './hooks'
+import { CHAT_SEEN_EVENT, freshMessages, markChatSeen, readChatSeenAt } from './chatSeen'
 import { type Request } from './Modules'
 
 export type Notice = {
@@ -29,8 +30,12 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
   const [maintenance, setMaintenance] = useState<any[]>([])
   /** Sohbet mesajları: "mesaj geldi" uyarısı en çok gözden kaçan şeydi. */
   const [chat, setChat] = useState<any[]>([])
-  const [seenAt, setSeenAt] = useState(() => Number(localStorage.getItem('chat_seen_at') || 0))
+  // readChatSeenAt: kayıt yoksa "şimdi" der. Eskiden `|| 0` idi ve geçmişteki
+  // tüm mesajlar okunmamış sayıldığı için rozet "1"de takılı kalıyordu.
+  const [seenAt, setSeenAt] = useState(() => readChatSeenAt())
   const { supported, permission, ask, notify } = useBrowserNotifications()
+  // Mobilde çekmece: sağa çekerek kapatma.
+  const drawer = useSwipeDismiss(() => setOpen(false), { direction: 1 })
 
   useEffect(() => {
     void request('/api/v1/loans?status=pending').then(setLoans).catch(() => setLoans([]))
@@ -44,7 +49,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
       .catch(() => { /* sohbet kapalıysa sessiz geç */ })
     // ChatWidget sohbet balonundan okuyunca bu anahtarı günceller;
     // oradaki okuma da zil rozetine yansısın diye seenAt'i tazele.
-    setSeenAt(Number(localStorage.getItem('chat_seen_at') || 0))
+    setSeenAt(readChatSeenAt())
   }
 
   // Sohbet: açılışta bir kez, sonra 30 saniyede bir (panel kapalıyken de).
@@ -54,10 +59,10 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
 
   // ChatWidget sohbeti okuyunca aynı sekmede anında haber ver (rozet düşsün).
   // Ağ isteği yok: sadece seenAt anahtarını tazele.
-  const refreshSeen = () => setSeenAt(Number(localStorage.getItem('chat_seen_at') || 0))
+  const refreshSeen = () => setSeenAt(readChatSeenAt())
   useEffect(() => {
-    window.addEventListener('chat-seen', refreshSeen)
-    return () => window.removeEventListener('chat-seen', refreshSeen)
+    window.addEventListener(CHAT_SEEN_EVENT, refreshSeen)
+    return () => window.removeEventListener(CHAT_SEEN_EVENT, refreshSeen)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- refreshSeen sabit davranış
   }, [])
 
@@ -65,11 +70,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
   function toggle() {
     const next = !open
     setOpen(next)
-    if (next) {
-      const now = Date.now()
-      setSeenAt(now)
-      localStorage.setItem('chat_seen_at', String(now))
-    }
+    if (next) setSeenAt(markChatSeen())
   }
 
   // Esc ile bildirim panelini kapat (modal davranışı ile tutarlı).
@@ -86,7 +87,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
     // Yalnızca seenAt'ten SONRA gelenler "okunmamış" sayılır — mesaj
     // okunduktan sonra zil sayacı da düşer (daha hiç düşmüyordu).
     chat
-      .filter((m) => m.user_id !== meId && new Date(m.created_at).getTime() > seenAt)
+      .filter((m) => freshMessages([m], meId, seenAt).length > 0)
       .slice(-6)
       .reverse()
       .forEach((m) => out.push({
@@ -133,7 +134,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
   }, [loans, assignments, items, maintenance, staff, chat, meId, seenAt])
 
   /** Benden sonra gelen (okunmamış) mesajlar: zil bunlarla nabız atar. */
-  const freshChat = chat.filter((m) => m.user_id !== meId && new Date(m.created_at).getTime() > seenAt)
+  const freshChat = freshMessages(chat, meId, seenAt)
 
   // Okunmamış mesaj varsa tarayıcı bildirimi (izin verilmişse).
   useEffect(() => {
@@ -169,7 +170,13 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
       {open && (
         <>
           <div className="notice-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div className="notice-panel" role="dialog" aria-label="Bildirim merkezi">
+          <div
+            className="notice-panel is-open"
+            role="dialog"
+            aria-label="Bildirim merkezi"
+            style={drawer.style}
+            {...drawer.handlers}
+          >
             <header>
               <strong>Bildirimler</strong>
               <small>

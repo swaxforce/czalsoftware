@@ -2854,6 +2854,8 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
   const [form, setForm] = useState<Record<string, any>>({})
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState('')
+  // Liste çok uzunsa (mobilde) form ekrandan aşağı itilmesin: aç/kapa.
+  const [listOpen, setListOpen] = useState(true)
   const { askText, askConfirm, dialog } = useAsk()
 
   // list: rolleri/gizli taslaklari getiren yol, write: POST/PUT/DELETE'in gittigi yol.
@@ -3108,6 +3110,16 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
           {saving ? <><span className="spinner" aria-hidden="true" /> Kaydediliyor…</> : (editing ? 'Güncelle' : 'Ekle')}
         </button>
       </form>
+      {/* Uzun listeler (özellikle telefonda) formu ekrandan aşağı itmesin:
+          liste isteğe göre kapatılıp açılabilir. */}
+      <div className="admin-list-toggle">
+        <button onClick={() => setListOpen((v) => !v)} aria-expanded={listOpen}>
+          {listOpen
+            ? `▲ Kayıtları gizle (${tab === 'categories' ? categories.length : rows.length})`
+            : `▼ Kayıtları göster (${tab === 'categories' ? categories.length : rows.length})`}
+        </button>
+      </div>
+      {listOpen && (
       <div className="admin-list">
         {(tab === 'categories' ? categories : rows).map((row: any) => (
           <article key={row.id}>
@@ -3132,6 +3144,7 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
           </article>
         ))}
       </div>
+      )}
       </>
       )}
 

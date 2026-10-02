@@ -2200,3 +2200,76 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   .note-actions { justify-content: flex-end; }
 }
 
+/* ══════════════════════════════════════════════════════════════════
+   Yandan açılan paneller (mobil çekmece): bildirim zili + sohbet
+   ──────────────────────────────────────────────────────────────────
+   Masaüstünde ikisi de balon/popover gibi durur. Telefonda ekranı
+   kaplamasınlar, isteğe göre yandan gelsinler: sağdan kayarak açılır,
+   dışına dokununca ya da sağa çekince kapanır (✕ düğmesi de var).
+   ══════════════════════════════════════════════════════════════════ */
+.chat-head-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.chat-close {
+  border: none; background: rgba(255, 255, 255, .2); color: #fff;
+  border-radius: 10px; padding: 4px 9px; cursor: pointer; font-size: 14px; line-height: 1;
+}
+.chat-close:hover, .chat-clear:hover { background: rgba(255, 255, 255, .32); }
+/* Karartma yalnızca telefonda görünür. */
+.chat-backdrop { display: none; }
+@keyframes drawerInRight {
+  from { transform: translateX(100%); opacity: .6; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@media (max-width: 720px) {
+  .chat-backdrop {
+    display: block; position: fixed; inset: 0; z-index: 59;
+    background: var(--overlay); backdrop-filter: blur(2px);
+    animation: fadeIn .18s ease both;
+  }
+  /* Ekranın tamamını kaplamaz: kenarda sayfa görünür kalır (çekmece hissi). */
+  .notice-panel,
+  .chat-panel {
+    position: fixed; top: 0; right: 0; bottom: 0; left: auto;
+    width: min(86vw, 340px); max-width: none;
+    height: 100dvh; max-height: none;
+    border-radius: 18px 0 0 18px; border-right: 0;
+    box-shadow: -22px 0 60px rgba(15, 23, 42, .32);
+    animation: drawerInRight .26s cubic-bezier(.2, .8, .3, 1) both;
+    overscroll-behavior: contain;
+    touch-action: pan-y;      /* dikey kaydırma serbest, yatay çekiş bize ait */
+  }
+  .notice-panel { z-index: 66; }
+  .chat-panel {
+    z-index: 61;
+    /* iPhone home bar'ı giriş alanını kapatmasın. */
+    padding-bottom: var(--safe-b, 0px);
+  }
+  /* Sohbet listesi çekmece içinde tam yüksekliği kullanır. */
+  .chat-log { max-height: none; }
+  .chat-fab { z-index: 60; }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   Yönetim paneli: liste mobilde taşmasın, isteğe göre kapatılabilsin
+   ══════════════════════════════════════════════════════════════════ */
+.admin-list-toggle { display: flex; }
+.admin-list-toggle button {
+  border: 1px solid var(--line); background: var(--card); color: var(--ink-soft);
+  border-radius: 999px; padding: 9px 15px; font-size: 13px; font-weight: 600;
+  cursor: pointer;
+}
+.admin-list-toggle button:hover { border-color: var(--line-strong); color: var(--ink); }
+@media (max-width: 640px) {
+  .admin-list article {
+    flex-direction: column; align-items: stretch; gap: 10px;
+    padding: 14px;
+  }
+  .admin-list article > div:first-child { min-width: 0; }
+  .admin-list article strong,
+  .admin-list article small { overflow-wrap: anywhere; }
+  .admin-list .row-actions { justify-content: flex-end; }
+  .admin-tabs { scroll-snap-type: x proximity; }
+  .admin-tabs button { scroll-snap-align: start; }
+  .admin-editor { padding: 14px; }
+}
+
