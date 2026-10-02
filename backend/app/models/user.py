@@ -65,6 +65,10 @@ class User(Base):
         Enum(MemberCategory), default=MemberCategory.STUDENT, nullable=False
     )
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Kurucu (owner) hesabi: tum adminler ayni yetkilere sahiptir ama kurucu
+    # hicbir yonetici tarafindan dusurulemez / pasiflestirilemez. Bootstrap
+    # admini isaretlenir; panelden olusturulan adminler owner OLMAZ.
+    is_owner: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     grade: Mapped[str | None] = mapped_column(String(50), nullable=True)
     team_role: Mapped[str | None] = mapped_column(String(100), nullable=True)
     project_association: Mapped[str | None] = mapped_column(String(200), nullable=True)

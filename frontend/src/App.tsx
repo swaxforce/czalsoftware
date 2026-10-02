@@ -1108,7 +1108,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             onUpdated={setMe}
           />
         ) : view === 'admin' ? (
-          <AdminPanel request={request} categories={categories} onExport={downloadCsv} />
+          <AdminPanel request={request} categories={categories} onExport={downloadCsv} me={me} />
         ) : view === 'club' ? (
           <ClubFeed feed={feed} staff={staff} request={request} />
         ) : view === 'team' ? (
@@ -2514,7 +2514,7 @@ function AchievementSlider({ items, autoplay }: { items: Publication[]; autoplay
   )
 }
 
-function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onToggleTheme }: {
+export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onToggleTheme }: {
   onLogin: () => void
   onEnter?: () => void
   loggedIn?: boolean
@@ -2560,9 +2560,9 @@ function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onToggleTheme
       <nav className="public-nav">
         <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
         <div className="public-links">
-          <a href="#duyurular">Duyurular</a>
-          <a href="#planlar">Planlar</a>
-          <a href="#projeler">Projeler</a>
+          {/* "Planlar" ve "Projeler" bağlantıları kaldırıldı: bölümler
+              yeni adlarını aldı (Başarılar / Etkinlikler). */}
+          <a href="#basarilar">Başarılar</a>
           <a href="#iletisim">İletişim</a>
         </div>
         {onToggleTheme && (
@@ -2589,7 +2589,7 @@ function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onToggleTheme
           <p>Ekipman, stok, zimmet ve kulüp içeriğini sade bir çalışma alanında bir araya getir.</p>
           <div className="hero-actions">
             <button className="primary-button" onClick={onLogin}>{loggedIn ? 'Panele dön →' : 'Sisteme giriş yap →'}</button>
-            <a className="ghost-button" href="#projeler">Projeleri gör</a>
+            <a className="ghost-button" href="#kod-arsivi">Kod arşivini gör</a>
           </div>
           <dl className="hero-stats">
             <div><dt>{statsReady ? announcements.length : '…'}</dt><dd>duyuru</dd></div>
@@ -2607,14 +2607,15 @@ function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onToggleTheme
       </section>
 
       <section className="feature-grid">
-        <article className="feature-card"><span className="feature-icon">◈</span><h3>Envanter & stok</h3><p>Ürün, konum ve minimum stok takibini tek ekrandan yönet.</p></article>
-        <article className="feature-card"><span className="feature-icon">⇄</span><h3>Zimmet akışı</h3><p>Kime ne verildi, ne zaman iade edildi; hepsi kayıt altında.</p></article>
-        <article className="feature-card"><span className="feature-icon">✓</span><h3>Onaylı üyelik</h3><p>Başvurular admin onayıyla aktifleşir, roller tek yerden atanır.</p></article>
-        <article className="feature-card"><span className="feature-icon">⌘</span><h3>Kulüp vitrini</h3><p>Duyurular, başarılar ve üyelere özel kod arşivi.</p></article>
+        {/* Kart adları sadeleştirildi: Stok / Zimmet / Üyelik / Vitrin. */}
+        <article className="feature-card"><span className="feature-icon">◈</span><h3>Stok</h3><p>Ürün, konum ve minimum stok takibini tek ekrandan yönet.</p></article>
+        <article className="feature-card"><span className="feature-icon">⇄</span><h3>Zimmet</h3><p>Üyelerin aldıkları envanterler kayıt altında.</p></article>
+        <article className="feature-card"><span className="feature-icon">✓</span><h3>Üyelik</h3><p>Üyeler adminlerin onayıyla katılabilir.</p></article>
+        <article className="feature-card"><span className="feature-icon">⌘</span><h3>Vitrin</h3><p>Duyurular, başarılar ve üyelere özel kod arşivi.</p></article>
       </section>
 
-      <section className="content-preview" id="duyurular">
-        <h2>Duyurular <em>& başarılar</em></h2>
+      <section className="content-preview" id="basarilar">
+        <h2>Başarılar</h2>
         <AchievementSlider items={achievements} autoplay={autoplay} />
         <div className="public-card-grid">
           {announcements.map((x) => (
@@ -2641,8 +2642,8 @@ function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onToggleTheme
         </div>
       </section>
 
-      <section className="content-preview" id="planlar">
-        <h2>Planlar <em>& etkinlikler</em></h2>
+      <section className="content-preview" id="etkinlikler">
+        <h2>Etkinlikler</h2>
         <div className="public-card-grid">
           {planlar.slice(0, 6).map((p) => (
             <article className={`public-card plan-card-mini ${p.status}`} key={p.id}>
@@ -2657,13 +2658,14 @@ function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onToggleTheme
         </div>
       </section>
 
-      <section className="content-preview" id="projeler">
+      <section className="content-preview" id="kod-arsivi">
         <div className="public-announcements">
           <h2>Kod arşivi</h2>
           <article>
             <h3>🔒 Üyelere Özel Kod Arşivi</h3>
             <p>Kulüp projeleri ve kod depoları yalnızca oturum açmış kulüp üyelerine ve yetkililere açıktır.</p>
-            <button className="primary-button small" style={{ marginTop: '12px' }} onClick={onLogin}>{loggedIn ? 'Panele dön ve projeleri gör →' : 'Giriş yap ve projeleri gör →'}</button>
+            {/* "Giriş yap ve projeleri gör" düğmesi kaldırıldı: kod arşivinin
+                varlığı yukarıda tanıtılıyor, giriş yapan zaten panelde görür. */}
           </article>
         </div>
       </section>
@@ -2671,7 +2673,7 @@ function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onToggleTheme
       <footer className="contact-section" id="iletisim">
         <p className="eyebrow">İLETİŞİM</p>
         <h2>Ordexa Studios <em>ile iletişime geç</em></h2>
-        <p>Kulüp üyeliği, ekipman talepleri ve iş birliği için bize yazın. En kısa sürede dönüş yapıyoruz.</p>
+        <p>Kulüp üyeliği, ekipman talepleri ve iş birliği için bizimle iletişime geçin.</p>
         <a className="primary-button contact-button" href="mailto:SWAXFORCE">SWAXFORCE</a>
         <p className="muted" style={{ marginTop: 18 }}>CZAL Software için Ordexa Studios tarafından geliştirildi · © 2026</p>
       </footer>
@@ -2772,7 +2774,7 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
   )
 }
 
-type AdminProps = { request: (path: string, options?: RequestInit) => Promise<any>; categories: Category[]; onExport: (kind: 'members' | 'categories') => void }
+type AdminProps = { request: (path: string, options?: RequestInit) => Promise<any>; categories: Category[]; onExport: (kind: 'members' | 'categories') => void; me: any | null }
 
 const auditActionLabels: Record<string, string> = {
   'user.approved': '✅ Üye onaylandı',
@@ -2845,7 +2847,7 @@ function AuditLogView({ rows }: { rows: any[] }) {
     </div>
   )
 }
-function AdminPanel({ request, categories, onExport }: AdminProps) {
+function AdminPanel({ request, categories, onExport, me }: AdminProps) {
   const [tab, setTab] = useState<AdminTab>('approvals')
   const [rows, setRows] = useState<any[]>([])
   const [editing, setEditing] = useState<any | null>(null)
@@ -3064,7 +3066,12 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
         {(tab === 'announcements' || tab === 'achievements' || tab === 'plans') && (
           <p className="hint">🖼️ Görsel alanı internetten bağlantı (URL) ister — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılabilir.</p>
         )}
+        {tab === 'users' && editing?.is_owner && (
+          <p className="hint">👑 Kurucu hesap: rol ve aktiflik kilitli (kurucu hiçbir yönetici tarafından düşürülemez). Diğer alanları güncelleyebilirsin.</p>
+        )}
         {fields.map((f) => {
+          // Kurucu hesapta rol/aktiflik değiştirilemez: alanlar kilitlenir.
+          const ownerLocked = tab === 'users' && Boolean(editing?.is_owner) && (f === 'role' || f === 'active')
           const options = f === 'role' ? (tab === 'users' ? roleLabels : undefined)
             : f === 'status' ? (tab === 'plans' ? planStatusLabels : selectOptions.status)
             : selectOptions[f]
@@ -3072,7 +3079,7 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
           if (options) {
             return (
               <label key={f}>{label}
-                <select value={form[f] ?? ''} onChange={(e) => setForm({ ...form, [f]: e.target.value })}>
+                <select disabled={ownerLocked} value={form[f] ?? ''} onChange={(e) => setForm({ ...form, [f]: e.target.value })}>
                   <option value="">Seçiniz…</option>
                   {Object.entries(options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
                 </select>
@@ -3086,6 +3093,7 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
               <input
                 type={isDate ? 'date' : (isCheckbox ? 'checkbox' : 'text')}
                 checked={isCheckbox ? Boolean(form[f]) : undefined}
+                disabled={ownerLocked}
                 value={isCheckbox ? '' : (form[f] ?? '')}
                 onChange={(e) => setForm({ ...form, [f]: isCheckbox ? e.currentTarget.checked : e.currentTarget.value })}
                 placeholder={f === 'image_url' ? 'https://…/gorsel.jpg' : undefined}
@@ -3109,8 +3117,17 @@ function AdminPanel({ request, categories, onExport }: AdminProps) {
             </div>
             <div className="row-actions">
               {tab === 'users' && <span className={`role-badge ${row.role}`}>{roleName(row.role)}</span>}
-              <button onClick={() => { setEditing(row); setForm({ ...defaults(), ...row }) }}>Düzenle</button>
-              <button className="danger-button" onClick={() => void remove(row.id)}>Sil</button>
+              {tab === 'users' && row.is_owner && (
+                <span className="owner-badge" title="Kurucu hesap: başka bir yönetici düşüremez">👑 Kurucu</span>
+              )}
+              {/* Tüm adminler eşit yetkili; tek istisna kurucu hesap: başka bir
+                  yönetici onu düzenleyemez. Kendi hesabını düzenleyebilir. */}
+              {(tab !== 'users' || !row.is_owner || row.id === me?.id) && (
+                <button onClick={() => { setEditing(row); setForm({ ...defaults(), ...row }) }}>Düzenle</button>
+              )}
+              {!(tab === 'users' && row.is_owner) && (
+                <button className="danger-button" onClick={() => void remove(row.id)}>Sil</button>
+              )}
             </div>
           </article>
         ))}

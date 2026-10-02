@@ -67,6 +67,8 @@ async def _ensure_single_admin(
             role=UserRole.ADMIN,
             category=MemberCategory.OTHER,
             active=True,
+            # Kurucu isareti: bu hesap diger adminler tarafindan dusurulemez.
+            is_owner=True,
             full_name=full_name,
             team_role=team_role,
         )
@@ -83,6 +85,10 @@ async def _ensure_single_admin(
         changed = True
     if not user.active:
         user.active = True
+        changed = True
+    if not user.is_owner:
+        # Bootstrap admini her zaman kurucudur; mevcut hesaplar da bu isareti alir.
+        user.is_owner = True
         changed = True
     if not user.full_name and full_name:
         user.full_name = full_name

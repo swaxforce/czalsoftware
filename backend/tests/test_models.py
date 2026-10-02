@@ -28,10 +28,18 @@ def test_user_table_columns():
     columns = {c.name for c in User.__table__.columns}
     expected = {
         "id", "username", "email", "password_hash", "role", "created_at",
-        "category", "active", "grade", "team_role", "project_association",
+        "category", "active", "is_owner", "grade", "team_role", "project_association",
         "full_name", "phone",
     }
     assert columns == expected
+
+
+def test_owner_column_defaults_to_false():
+    """Kurucu (owner) işareti varsayılan olarak kapalıdır; yalnızca bootstrap açar."""
+    column = User.__table__.c.is_owner
+    assert column.default is not None
+    assert column.default.arg is False
+    assert column.nullable is False
 
 
 def test_base_metadata_contains_users():

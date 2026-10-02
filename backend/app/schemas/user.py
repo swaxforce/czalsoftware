@@ -61,9 +61,15 @@ class UserUpdate(BaseModel):
 
 
 class UserRead(UserBase):
-    """Kullanıcı okuma şeması (yanıt için)."""
+    """Kullanıcı okuma şeması (yanıt için).
+
+    `is_owner` yalnızca OKUMA tarafında döner: kurucu hesap başka bir
+    yönetici tarafından düşürülemez. Yazma şemalarına bilerek eklenmedi;
+    böylece "owner" işareti API üzerinden değiştirilemez.
+    """
     id: int
     created_at: datetime
+    is_owner: bool = False
     grade: Optional[str] = Field(None, max_length=50, description="Eski kayıtlar için sınıf/bölüm")
 
     model_config = ConfigDict(from_attributes=True)

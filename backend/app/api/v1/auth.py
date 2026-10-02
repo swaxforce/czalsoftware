@@ -433,6 +433,20 @@ async def update_user(
     password = data.pop("password", None)
     requested_role = data.get("role")
     requested_active = data.get("active")
+    # Kurucu (owner) hesabı korunur: tüm adminler aynı yetkilere sahiptir ama
+    # kurucuyu başka bir yönetici düşüremez, pasifleştiremez, profilini
+    # değiştiremez. Kurucu kendi hesabında profilini güncelleyebilir; rolü ve
+    # aktifliği kilitlidir (kazara kilitlenme olmasın).
+    if user.is_owner:
+        if user.id != current_user.id:
+            raise HTTPException(
+                status_code=403,
+                detail="Kurucu hesabı başka bir yönetici tarafından değiştirilemez",
+            )
+        if requested_role is not None and requested_role != UserRole.ADMIN:
+            raise HTTPException(status_code=403, detail="Kurucu hesabın rolü düşürülemez")
+        if requested_active is False:
+            raise HTTPException(status_code=403, detail="Kurucu hesap pasifleştirilemez")
     if not is_admin:
         # Senior kendi yetkisini yükseltemesin, hesap kapatamasın ve
         # admin/senior hesaplarına dokunamasın.
@@ -489,6 +503,10 @@ async def delete_user(
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    # Kurucu hesap kimse tarafından pasifleştirilemez (kendi kendini kapatması
+    # zaten yukarıda engellendi).
+    if user.is_owner and user.id != current_user.id:
+        raise HTTPException(status_code=403, detail="Kurucu hesap pasifleştirilemez")
     if current_user.role != UserRole.ADMIN and (
         user.role != UserRole.JUNIOR or not user.active
     ):
