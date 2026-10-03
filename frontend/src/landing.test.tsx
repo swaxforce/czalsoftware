@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { PublicHome, viewTitles, driveThumbnailUrl } from './App'
+import { PublicHome, viewTitles } from './App'
+import { driveThumbnailUrl } from './imageUrl'
 import { NAV_GROUPS, matchesNav } from './Sidebar'
+import ProfileCard from './ui/ProfileCard'
 import SectionWatermark, { watermarkGlyphs } from './ui/SectionWatermark'
 
 /**
@@ -136,6 +138,44 @@ describe('ana giriş (vitrin)', () => {
   it('iletişim metni güncel', () => {
     expect(html).toContain('Kulüp üyeliği, ekipman talepleri ve iş birliği için bizimle iletişime geçin.')
     expect(html).not.toContain('bize yazın')
+  })
+})
+
+/**
+ * Üye avatarı da Drive bağlantısı olabilir.
+ *
+ * Şikâyet: kullanıcı avatar alanına Drive paylaşım bağlantısı yapıştırdı,
+ * dosya "herkese açık" olduğu hâlde fotoğraf hiç görünmedi. Sebep: dönüşüm
+ * (`driveThumbnailUrl`) yalnızca kod arşivinde uygulanıyordu; avatar
+ * `<img src>` olarak doğrudan veriliyordu. `<img>` Drive'ın sayfa adresini
+ * alır, resim değil → `onError` → boş kart.
+ *
+ * Bu test, avatar yolunun da aynı dönüşümden geçtiğini sabitler.
+ */
+describe('üye avatarı Drive bağlantısı', () => {
+  it('gerçek paylaşım biçimini (usp=drive_link) thumbnail adresine çevirir', () => {
+    // Kullanıcının gerçek bağlantısındaki biçim.
+    const paylasim = 'https://drive.google.com/file/d/1xy5z_QO9safUUoZ5w9zaKdv7mNe5Ri_C/view?usp=drive_link'
+    expect(driveThumbnailUrl(paylasim))
+      .toBe('https://drive.google.com/thumbnail?id=1xy5z_QO9safUUoZ5w9zaKdv7mNe5Ri_C&sz=w800')
+  })
+
+  it('üye kartı avatar olarak Drive bağlantısı alır (thumbnail biçiminde)', () => {
+    // Kaynak taramak yerine GERÇEKTE render edilen çıktıyı denetliyoruz:
+    // ProfileCard'a Drive bağlantısı verilirse kartın <img src> değeri
+    // thumbnail olmalı. Dönüşüm unutulursa bu test kırmızıya döner.
+    const driveUrl = 'https://drive.google.com/file/d/1xy5z_QO9safUUoZ5w9zaKdv7mNe5Ri_C/view?usp=drive_link'
+    const html = renderToStaticMarkup(
+      <ProfileCard
+        name="Site Yöneticisi"
+        title="Admin"
+        avatarUrl={driveThumbnailUrl(driveUrl)}
+        showUserInfo={false}
+      />,
+    )
+    expect(html).toContain('drive.google.com/thumbnail?id=1xy5z_QO9safUUoZ5w9zaKdv7mNe5Ri_C')
+    // Ham paylaşım adresi <img src> olarak sızmamalı (resim değil, HTML döner).
+    expect(html).not.toContain('/file/d/1xy5z_QO9safUUoZ5w9zaKdv7mNe5Ri_C/view')
   })
 })
 

@@ -14,6 +14,10 @@ from app.models.chat import (
     ChatMessage, ChatScope, LoanRequest, LoanStatus, MaintenanceLog, MaintenanceKind,
 )
 from app.models.note import Note, NoteKind
+from app.models.password_reset import (
+    PasswordResetToken, RESET_TOKEN_TTL_MINUTES,
+    generate_reset_token, hash_reset_token,
+)
 
 __all__ = [
 	"User", "UserRole", "Category", "Item", "ItemStatus", "Transaction",
@@ -26,4 +30,6 @@ __all__ = [
 	"ChatMessage", "ChatScope", "LoanRequest", "LoanStatus",
 	"MaintenanceLog", "MaintenanceKind",
 	"Note", "NoteKind",
+	"PasswordResetToken", "RESET_TOKEN_TTL_MINUTES",
+	"generate_reset_token", "hash_reset_token",
 ]

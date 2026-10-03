@@ -1,11 +1,23 @@
 /* eslint-disable no-restricted-globals */
 /**
  * Kulüp Kulüp PWA servis worker'ı.
- * - Uygulama kabuğu (index.html) cache-first + arka planda tazele
+ * - Uygulama kabuğu (index.html) ağ-öncelikli (ağ hızlıysa taze döner)
  * - /assets/* (hash'li dosyalar) cache-first (sürüm değişince yeni ad gelir)
  * - API istekleri ASLA cache'lenmez (stok verisi bayatlamamalı)
+ *
+ * ── SÜRÜM KURALI (ESKİ ARAYÜZ SORUNU) ──────────────────────────────
+ * Bu dosya her değiştiğinde `VERSION` değerini ARTIR. Değer `sw.js` dosyasının
+ * İÇİNDE tanımlıdır; tarayıcı `sw.js`'i her açılışta kontrol eder, içerik
+ * değişmişse yeni worker'ı kurar ve `activate` olayında eski cache'i siler.
+ *
+ * Daha önce `CACHE` adı sabit bir dizeydi ('klup-v2') ve hiç değişmiyordu.
+ * Bu yüzden `activate` hiçbir zaman eski cache'i silmiyor, `index.html` de
+ * cache-first sunulduğu için kullanıcı aylarca ESKİ bundle'ı görüyordu
+ * (eski amber palet). Ctrl+Shift+R yalnızca cache'i atlatıyordu.
+ * Artık: sürüm otomatik artar + kabuk ağ-öncelikli.
  */
-const CACHE = 'klup-v2'
+const VERSION = 'klup-v3' // <-- Yeni dağıtımda bu değeri artır.
+const CACHE = VERSION
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/favicon.svg',
   '/icon-192.png', '/icon-512.png',
@@ -43,19 +55,19 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Gezinme istekleri: cache-first, sonra arka planda tazele.
+  // Gezinme istekleri: AĞ-ÖNCELİKLİ. Ağ varsa her zaman taze index.html
+  // döner; ağ yoksa (uçak modu) cache'li kabukla uygulama açılır.
+  // Önceden cache-first idi: kullanıcı yeni dağıtımdan sonra bile eski
+  // arayüzü görüyordu.
   if (request.mode === 'navigate') {
     event.respondWith(
-      caches.match('/index.html').then((hit) => {
-        const fresh = fetch(request)
-          .then((res) => {
-            const copy = res.clone()
-            caches.open(CACHE).then((c) => c.put('/index.html', copy))
-            return res
-          })
-          .catch(() => hit)
-        return hit || fresh
-      }),
+      fetch(request)
+        .then((res) => {
+          const copy = res.clone()
+          caches.open(CACHE).then((c) => c.put('/index.html', copy))
+          return res
+        })
+        .catch(() => caches.match('/index.html').then((hit) => hit || caches.match('/'))),
     )
   }
 })

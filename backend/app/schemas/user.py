@@ -96,6 +96,22 @@ class DirectoryEntry(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PasswordResetRequest(BaseModel):
+    """Sifre sifirlama baglantisi istiyorum.
+
+    Kullanici kullanici adini VEYA e-posta adresini yazabilir.
+    """
+
+    identifier: str = Field(..., min_length=3, max_length=100, description="Kullanici adi veya e-posta")
+
+
+class PasswordResetConfirm(BaseModel):
+    """E-postadaki jetonla yeni sifre belirleme."""
+
+    token: str = Field(..., min_length=20, max_length=200, description="E-postadaki sifre sifirlama jetonu")
+    new_password: str = Field(..., min_length=8, max_length=100, description="Yeni sifre")
+
+
 class UserReadWithTokens(UserRead):
     """Token ile birlikte kullanıcı yanıtı."""
     access_token: str

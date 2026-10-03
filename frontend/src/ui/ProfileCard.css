@@ -492,11 +492,51 @@
   justify-items: center;
 }
 
+/* Üye kartı React Bits'in varsayılanından çok daha KISA (300px) ve dar.
+   `min(5svh, 3em)` punto bu ölçüde uzun isimleri iki satıra taşıyor,
+   `top: 44%` + yüksek punto ise bloğu kartın ÜSTÜNDEN taşırıyor — ekran
+   görüntüsünde ismin üst yarısı kırpılmış görünüyordu.
+
+   Çözüm: punto ve konum artık `em` ile kartın kendi yazı tabanına bağlı;
+   `.pc-card` altında `font-size` bir kez tanımlanıyor ve tüm ölçüler
+   ona göre ölçekleniyor. Kart ne kadar büyükse isim o kadar büyük,
+   ne kadar küçükse o kadar küçük; taşma artık mümkün değil.
+
+   Uzun isimler alt şeride (`.pc-user-info`) girmemesi için tek satırda
+   kırpılır (… ile); böylece ne yatay ne dikey taşma oluşabilir. */
 .member-profile-grid .pc-card {
   height: 300px;
   max-height: 300px;
   width: 100%;
   max-width: 260px;
+  /* Ölçek tabanı: aşağıdaki `em` değerleri buna göre çözülür. */
+  font-size: 15px;
+}
+
+.member-profile-grid .pc-details {
+  /* `top` em tabanlı: kart büyüdükçe isim aynı oranda aşağı iner. */
+  top: 46%;
+  padding: 0 12px;
+  max-width: 100%;
+}
+
+.member-profile-grid .pc-details h3 {
+  /* 1.9em kart yüksekliğine göre güvenli sınır. */
+  font-size: 1.9em;
+  line-height: 1.15;
+  /* Uzun isim tek satırda kırpılır, alta taşmaz. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.member-profile-grid .pc-details p {
+  font-size: 0.95em;
+  top: -8px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Alt şerit (handle + buton) kaldırıldı: isim artık kartın altında,

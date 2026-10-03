@@ -4,6 +4,9 @@
     "target": "es2023",
     "lib": ["ES2023", "DOM"],
     "module": "esnext",
+    /* NOT: Buraya "node" EKLENMEZ. Global node tipleri `setTimeout`'ı Node'ün
+       `Timeout` tipine bağlar ve tarayıcı kodundaki `number` atamalarını
+       (PulseHeart, SwipeToast) hatalı gösterir. */
     "types": ["vite/client"],
     "allowArbitraryExtensions": true,
     "skipLibCheck": true,

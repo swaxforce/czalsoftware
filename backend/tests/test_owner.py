@@ -57,6 +57,145 @@ async def _create_admin(client: AsyncClient, headers: dict, username: str = "iki
 
 
 @pytest.mark.asyncio
+async def test_admin_can_change_another_users_password(bootstrap_test_password, monkeypatch):
+    """Admin, başka bir kullanıcının şifresini değiştirebilmeli.
+
+    Gerekçe: "admin her şeye erişebiliyor" — bir üyenin şifresini bilmiyorsa
+    (unuttu) yönetici onu kilitlemekten başka yolu kalmıyordu. Backend bu
+    yetkiye zaten sahipti; arayüzden erişilemiyordu. Burada sunucu tarafının
+    gerçekten çalıştığını sabitliyoruz: yeni şifreyle giriş açılabilmeli,
+    eski şifre çalışmamalı.
+    """
+    async with _client() as client:
+        _, owner_headers = await _create_owner(client, bootstrap_test_password, monkeypatch)
+        # Panelden açılan bir junior (admin'in şifresini sıfırlayacağı kişi).
+        created = await client.post(
+            "/api/v1/auth/users",
+            json={
+                "username": "sifresiunutuldu",
+                "email": "unutuldu@example.com",
+                "password": "EskiSifre123!",
+                "role": "junior",
+            },
+            headers=owner_headers,
+        )
+        assert created.status_code == 201, created.text
+        user_id = created.json()["id"]
+
+        # Admin şifreyi değiştiriyor.
+        changed = await client.put(
+            f"/api/v1/auth/users/{user_id}",
+            json={"password": "YeniSifre456!"},
+            headers=owner_headers,
+        )
+        assert changed.status_code == 200, changed.text
+
+        # Yeni şifreyle giriş çalışıyor...
+        ok = await client.post(
+            "/api/v1/auth/login",
+            data={"username": "sifresiunutuldu", "password": "YeniSifre456!"},
+        )
+        assert ok.status_code == 200, ok.text
+
+        # ...eski şifre artık çalışmıyor.
+        stale = await client.post(
+            "/api/v1/auth/login",
+            data={"username": "sifresiunutuldu", "password": "EskiSifre123!"},
+        )
+        assert stale.status_code == 401, stale.text
+
+
+@pytest.mark.asyncio
+async def test_admin_password_change_leaves_other_fields_untouched(bootstrap_test_password, monkeypatch):
+    """Şifre değiştirirken profil/rol bozulmamalı (parçalı güncelleme)."""
+    async with _client() as client:
+        _, owner_headers = await _create_owner(client, bootstrap_test_password, monkeypatch)
+        created = await client.post(
+            "/api/v1/auth/users",
+            json={
+                "username": "parcaliguncelleme",
+                "email": "parcali@example.com",
+                "password": "EskiSifre123!",
+                "role": "junior",
+                "full_name": "Parça Güncelleme",
+            },
+            headers=owner_headers,
+        )
+        assert created.status_code == 201, created.text
+        user_id = created.json()["id"]
+
+        await client.put(
+            f"/api/v1/auth/users/{user_id}",
+            json={"password": "YeniSifre456!"},
+            headers=owner_headers,
+        )
+
+        # NOT: Tekil `GET /users/{id}` ucu API'de yok (405); liste ucundan
+        # doğruluyoruz.
+        listed = await client.get("/api/v1/auth/users", headers=owner_headers)
+        assert listed.status_code == 200, listed.text
+        body = next((u for u in listed.json() if u["id"] == user_id), None)
+        assert body is not None, "kullanıcı listede yok"
+        assert body["full_name"] == "Parça Güncelleme"
+        assert body["role"] == "junior"
+        # Şifre ve HASH'i asla yanıtta dönmemeli.
+        assert "password" not in body
+        assert "password_hash" not in body
+        # Şifre gerçekten değişti.
+        relogin = await client.post(
+            "/api/v1/auth/login",
+            data={"username": "parcaliguncelleme", "password": "YeniSifre456!"},
+        )
+        assert relogin.status_code == 200, relogin.text
+
+
+@pytest.mark.asyncio
+async def test_junior_cannot_change_someone_elses_password(bootstrap_test_password, monkeypatch):
+    """Yetkisiz kullanıcı başkasının şifresini değiştirememeli (yetki sızıntısı)."""
+    async with _client() as client:
+        _, owner_headers = await _create_owner(client, bootstrap_test_password, monkeypatch)
+        victim = await client.post(
+            "/api/v1/auth/users",
+            json={
+                "username": "kurban",
+                "email": "kurban@example.com",
+                "password": "EskiSifre123!",
+                "role": "junior",
+            },
+            headers=owner_headers,
+        )
+        assert victim.status_code == 201, victim.text
+        victim_id = victim.json()["id"]
+
+        attacker = await client.post(
+            "/api/v1/auth/users",
+            json={
+                "username": "saldirgan",
+                "email": "saldirgan@example.com",
+                "password": "SaldirganSifre123!",
+                "role": "junior",
+            },
+            headers=owner_headers,
+        )
+        assert attacker.status_code == 201, attacker.text
+        attacker_headers = await _login(client, "saldirgan", "SaldirganSifre123!")
+
+        denied = await client.put(
+            f"/api/v1/auth/users/{victim_id}",
+            json={"password": "EleGecirildi999!"},
+            headers=attacker_headers,
+        )
+        assert denied.status_code == 403, denied.text
+
+        # Kurbanın şifresi değişmemiş olmalı.
+        still_old = await client.post(
+            "/api/v1/auth/login",
+            data={"username": "kurban", "password": "EskiSifre123!"},
+        )
+        assert still_old.status_code == 200, still_old.text
+
+
+@pytest.mark.asyncio
 async def test_bootstrap_admin_is_marked_as_owner(bootstrap_test_password, monkeypatch):
     async with _client() as client:
         owner, headers = await _create_owner(client, bootstrap_test_password, monkeypatch)

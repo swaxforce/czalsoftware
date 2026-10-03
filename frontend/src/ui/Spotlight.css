@@ -75,102 +75,61 @@
 /* ══════════════════════════════════════════════════════════════════
    Genel yüzey aydınlatması (initPointerSpotlight)
    ──────────────────────────────────────────────────────────────────
-   `initPointerSpotlight` imlecin altındaki yüzeyi bulup --spot-x/--spot-y
-   yazar. Buradaki kurallar o yüzeylerde aynı lekeyi ÜRETİR; JSX'te
-   <span class="spotlight__light"> olmadan da çalışır (pseudo-element).
+   Hangi kartların aydınlanacağına karar veren TEK kaynak JS'teki
+   SPOTLIGHT_TARGET_CLASSES listesidir. JS, imlecin altındaki yüzeyi
+   bulup ona iki sınıf yazar:
+
+     .spot-surface → bir kez eklenir (yapısal: leke elemanı hazırlanır)
+     .is-spotlit   → imleç üzerindeyken bulunur (anlık: leke görünür)
+
+   Burada sınıf listesi TEKRAR EDİLMEZ; önceden böyle bir liste vardı ve
+   JS ile CSS kaydı (JS'te `.panel` vardı, CSS'te yoktu) — bu yüzden
+   panolar hiç aydınlanmıyordu. Yeni kart eklemek için artık sadece JS
+   listesini güncellemek yeterli.
+
+   Teknik not — neden `z-index: -1`:
+   Önceden her kartın `> *` çocuğuna `position: relative; z-index: 1`
+   yazılıyordu. Bu, kart içindeki mutlak konumlu çocukların (rozetler,
+   sayaçlar) konumunu bozabiliyordu. `isolation: isolate` + `z-index: -1`
+   ile leke, kartın kendi zemininin ÜSTÜNDE ama içeriğin ALTINDA kalır;
+   çocuklara dokunmaya gerek kalmaz.
    ══════════════════════════════════════════════════════════════════ */
-.code-card,
-.feature-card,
-.public-card,
-.plan-card-mini,
-.room-card,
-.shelf-card,
-.item-card,
-.bento-card,
-.request-card,
-.note-card,
-.task-card,
-.plan-card,
-.stat-card,
-.quick-card,
-.team-card,
-.announcement {
+.spot-surface {
   position: relative;
   isolation: isolate;
 }
 
-.code-card::after,
-.feature-card::after,
-.public-card::after,
-.plan-card-mini::after,
-.room-card::after,
-.shelf-card::after,
-.item-card::after,
-.bento-card::after,
-.request-card::after,
-.note-card::after,
-.task-card::after,
-.plan-card::after,
-.stat-card::after,
-.quick-card::after,
-.team-card::after,
-.announcement::after {
+.spot-surface::after {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: -1;
   pointer-events: none;
   border-radius: inherit;
   opacity: 0;
   transition: opacity .3s ease;
   background: radial-gradient(
-    circle var(--spot-size, 240px) at var(--spot-x, 50%) var(--spot-y, 50%),
+    circle var(--spot-size, 260px) at var(--spot-x, 50%) var(--spot-y, 50%),
     rgba(var(--duo-glow), .22),
     transparent 70%
   );
 }
 
 /* İmleç yüzeyin üzerindeyken leke belirir. */
-.code-card:hover::after,
-.feature-card:hover::after,
-.public-card:hover::after,
-.plan-card-mini:hover::after,
-.room-card:hover::after,
-.shelf-card:hover::after,
-.item-card:hover::after,
-.bento-card:hover::after,
-.request-card:hover::after,
-.note-card:hover::after,
-.task-card:hover::after,
-.plan-card:hover::after,
-.stat-card:hover::after,
-.quick-card:hover::after,
-.team-card:hover::after,
-.announcement:hover::after { opacity: 1; }
+.spot-surface.is-spotlit::after { opacity: 1; }
 
-/* İçerik lekenin üstünde kalsın (aksi hâlde yazılar solar). */
-.code-card > *,
-.feature-card > *,
-.public-card > *,
-.plan-card-mini > *,
-.room-card > *,
-.shelf-card > *,
-.item-card > *,
-.bento-card > *,
-.request-card > *,
-.note-card > *,
-.task-card > *,
-.plan-card > *,
-.stat-card > *,
-.quick-card > *,
-.team-card > *,
-.announcement > * { position: relative; z-index: 1; }
+/* Koyu temada leke daha belirgin olsun (açık zeminde aynı yoğunluk
+   metni solduruyordu). */
+:root[data-theme='dark'] .spot-surface::after {
+  background: radial-gradient(
+    circle var(--spot-size, 260px) at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(var(--duo-glow-2), .18),
+    transparent 70%
+  );
+}
 
-/* Aynı tercih genel spotlight lekesi için de geçerli: ışık yine görünür
-   (bir aydınlatma, bir hareket değil) ama yumuşak geçiş uygulanmaz. */
+/* Hareket azaltma tercihi: ışık yine görünür (bir aydınlatma, bir
+   hareket değil) ama yumuşak geçiş uygulanmaz. */
 @media (prefers-reduced-motion: reduce) {
-  .stat-card::before,
-  .quick-card::before,
-  .team-card::before,
-  .bento-card__spot { transition: none; }
+  .spot-surface::after { transition: none; }
 }

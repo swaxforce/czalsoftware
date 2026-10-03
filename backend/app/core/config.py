@@ -101,6 +101,24 @@ class Settings(BaseSettings):
     # True yaparsan uygulama her acilista admin sifrelerini sifirlar.
     BOOTSTRAP_ADMIN_FORCE_PASSWORD: bool = False
 
+    # ── E-posta (SMTP) — "Şifremi unuttum" akışı için ──────────────────
+    # Varsayılan BOŞTUR: SMTP kurulmadan uygulama sorunsuz açılır ve şifre
+    # sıfırlama ucu "kurulmamış" der. Gmail kullanacaksan:
+    #   1) Google Hesabı > Güvenlik > 2 Adımlı Doğrulama'yı AÇ
+    #   2) Google Hesabı > Uygulama parolaları'ndan "Mail" için 16 haneli
+    #      parola üret (normal hesap şifresi ÇALIŞMAZ)
+    #   3) Render > Environment'a aşağıdaki değişkenleri ekle
+    #
+    # GÜVENLİK: Parolayı ASLA koda yazmayın; yalnızca Render env'inde tutun.
+    SMTP_HOST: str = ""          # ör. "smtp.gmail.com"
+    SMTP_PORT: int = 587         # Gmail TLS için 587 (465 = SSL, desteklenmez)
+    SMTP_USER: str = ""          # ör. "kulup@gmail.com"
+    SMTP_PASSWORD: str = ""      # UYGULAMA PAROLASI (16 haneli), hesap şifresi değil
+    SMTP_FROM: str = ""          # boşsa SMTP_USER kullanılır
+    # Şifre sıfırlama bağlantısında kullanılacak site adresi. Boşsa Render
+    # canlı ortamında `FRONTEND_URL`'e düşer.
+    FRONTEND_URL: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

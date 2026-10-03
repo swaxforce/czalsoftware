@@ -22,8 +22,19 @@ from app.db.session import get_db
 from app.models.audit_log import AuditLog
 from app.models.user import User, UserRole
 from app.schemas.auth import Token, TokenData, RefreshTokenRequest
-from app.schemas.user import DirectoryEntry, UserCreate, UserRead, UserReadWithTokens, UserUpdate
+from app.schemas.user import (
+    DirectoryEntry, UserCreate, UserRead, UserReadWithTokens, UserUpdate,
+    PasswordResetRequest, PasswordResetConfirm,
+)
 from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
+from app.core.mailer import is_configured as mail_configured
+from app.core.mailer import send_mail
+from app.models.password_reset import (
+    PasswordResetToken,
+    RESET_TOKEN_TTL_MINUTES,
+    generate_reset_token,
+    hash_reset_token,
+)
 
 settings = get_settings()
 
@@ -243,6 +254,158 @@ async def refresh_token(request: RefreshTokenRequest, db: AsyncSession = Depends
 async def check_password_strength(password: str = ""):
     """Kayit formu yazarken canli guc gostergesi icin (sifre loglanmaz)."""
     return password_strength(password[:100])
+
+
+# ── Şifremi unuttum ────────────────────────────────────────────────────────
+# Güvenlik kararı — HESAP VAR/YOK BİLGİSİ SIZMAZ:
+# "Bu e-posta kayıtlı mı?" diye ayrım yapmak, saldırgana sistemin hangi
+# adreslerin kayıtlı olduğunu (kim üye, kim değil) otomatik olarak sızdırır.
+# Bu yüzden istek, hesap bulunsun bulunmasın, daima AYNI mesajı döner:
+#   "Eğer bu hesap kayıtlıysa sıfırlama bağlantısı gönderildi."
+# Gerçek kullanıcı ise e-postasını kontrol eder; var olmayan hesap farkı anlaşılmaz.
+
+_RESET_SAME_ANSWER = (
+    "Eğer bu hesap kayıtlıysa şifre sıfırlama bağlantısı gönderildi. "
+    "Gelen kutunu (ve spam) kontrol et."
+)
+
+
+@router.post("/password-reset/request")
+@limiter.limit(settings.REGISTER_RATE_LIMIT)
+async def request_password_reset(
+    request: Request,
+    payload: PasswordResetRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Şifre sıfırlama bağlantısı iste.
+
+    Güvenlik: Kullanıcı varlığı AÇIKLANMAZ (hesap sızıntısı). Tüm durumlarda
+    aynı mesaj döner. Pasif (active=false) hesaplar da jeton alır ama giriş
+    zaten kapalı olduğu için bu bir güvenlik açığı değildir; yine de e-posta
+    gider, kullanıcı yöneticisine döner.
+    """
+    identifier = payload.identifier.strip().lower()
+
+    user = (
+        await db.execute(
+            select(User).where(
+                (func.lower(User.username) == identifier)
+                | (func.lower(User.email) == identifier)
+            )
+        )
+    ).scalar_one_or_none()
+
+    # SMTP kurulu degilse hicbir sey denemeyip ayni yaniti donuyoruz: kullanici
+    # "calismiyor" bilgisiyle SMTP'nin kapali oldugunu ogrense de bu bir
+    # bilgi sizintisi degildir (ozellik belirtmemeyiz).
+    if not mail_configured():
+        return {"message": _RESET_SAME_ANSWER, "mail_enabled": False}
+
+    if user is not None:
+        raw_token, token_hash = generate_reset_token()
+
+        # Kullanici birden fazla kez isterse eski (kullanilmayan) jetonlari
+        # gecersizlestiriyoruz: yalnizca EN YENI jeton calisir.
+        #
+        # ONEMLI: Once UPDATE'i COMMIT edip, SONRA yeni jetonu ekliyoruz.
+        # Tek bir transaction'ta `execute(update...)` + `add()` birlikte
+        # calistirilirsa SQLAlchemy autoflush, yeni satiri UPDATE'in
+        # kapsamina alip `used_at` degerini hemen dolduruyor; boylece yeni
+        # jeton "kullanilmis" doguyor ve kullanici baglantiyi kullanamiyor.
+        await db.execute(
+            PasswordResetToken.__table__.update()
+            .where(
+                PasswordResetToken.__table__.c.user_id == user.id,
+                PasswordResetToken.__table__.c.used_at.is_(None),
+            )
+            .values(used_at=func.now())
+        )
+        await db.commit()
+
+        db.add(
+            PasswordResetToken(user_id=user.id, token_hash=token_hash)
+        )
+        await db.commit()
+
+        base = settings.FRONTEND_URL.rstrip("/")
+        link = f"{base}/sifre-sifirla?token={raw_token}"
+        await send_mail(
+            to=user.email,
+            subject="Ordexa Kulüp — şifre sıfırlama",
+            body=(
+                f"Merhaba {user.full_name or user.username},\n\n"
+                "Ordexa Kulüp hesabın için şifre sıfırlama bağlantısı istendi.\n\n"
+                f"Bağlantı ({RESET_TOKEN_TTL_MINUTES} dakika geçerli):\n{link}\n\n"
+                "Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin; "
+                "şifren değişmeyecek.\n\n"
+                "— Ordexa Kulüp"
+            ),
+        )
+
+    return {"message": _RESET_SAME_ANSWER, "mail_enabled": True}
+
+
+@router.post("/password-reset/confirm")
+@limiter.limit(settings.LOGIN_RATE_LIMIT)
+async def confirm_password_reset(
+    request: Request,
+    payload: PasswordResetConfirm,
+    db: AsyncSession = Depends(get_db),
+):
+    """E-postadaki jetonla yeni şifre belirler.
+
+    Jeton TEK KULLANIMLIKTIR ve süresi dolmuşsa reddedilir. Başarılı
+    sıfırlamada jeton `used_at` ile işaretlenir; ikinci kez kullanılamaz.
+
+    NOT: Tokenlar JWT (stateless) olduğu için "şifremi değiştirdim, açık
+    oturumları kapat" davranışı burada YAPILMAZ. Kullanıcı giriş ekranından
+    çıkış yapıp yeniden girmesi yeterlidir.
+    """
+    token_hash = hash_reset_token(payload.token)
+
+    row = (
+        await db.execute(
+            select(PasswordResetToken).where(
+                PasswordResetToken.token_hash == token_hash
+            )
+        )
+    ).scalar_one_or_none()
+
+    # Jeton bulunamazsa, kullanılmışsa veya süresi dolmuşsa AYNI hata döner:
+    # hangi durumun olduğunu ayrım ettirmek istemiyoruz.
+    if row is None or not row.is_usable():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Bu sıfırlama bağlantısı geçersiz veya süresi dolmuş. Lütfen tekrar iste.",
+        )
+
+    strength = password_strength(payload.new_password)
+    if strength["score"] < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Şifre çok zayıf. En az 8 karakter; büyük-küçük harf, rakam ve "
+                "sembol içeren bir şifre seçin. " + " ".join(strength["feedback"])
+            ).strip(),
+        )
+
+    user = await db.get(User, row.user_id)
+    if user is None:
+        # Hesap silinmis; jetonu gecersizlestirip hata don.
+        row.used_at = func.now()
+        await db.commit()
+        raise HTTPException(status_code=400, detail="Hesap bulunamadı.")
+
+    user.password_hash = get_password_hash(payload.new_password)
+    # Jetonu tek kullanimlik yap.
+    row.used_at = func.now()
+    db.add(AuditLog(
+        user_id=user.id, action="user.password_reset", entity_type="user",
+        entity_id=user.id, details={"username": user.username},
+    ))
+    await db.commit()
+
+    return {"message": "Şifren güncellendi. Yeni şifrenle giriş yapabilirsin."}
 
 
 @router.get("/me", response_model=UserRead)

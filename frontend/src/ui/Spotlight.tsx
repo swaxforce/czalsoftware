@@ -77,33 +77,68 @@ export default Spotlight
 /* -------------------------------------------------------------------------- */
 
 /**
- * Aydınlanacak yüzeyler. JSX'i değiştirmeden, tek bir dinleyiciyle hepsini
- * kapsar: yeni bir kart eklendiğinde buraya sınıf eklemek yeterli.
+ * Aydınlanacak yüzeyler. Tek kaynak burasıdır: CSS'te sınıf listesi TEKRAR
+ * edilmez. `initPointerSpotlight()` bulduğu yüzeye `.spot-surface` (yapısal,
+ * bir kez eklenir) ve `.is-spotlit` (anlık) sınıflarını yazar; lekeyi üreten
+ * tek CSS kuralı `.spot-surface::after` üzerinden çalışır.
+ *
+ * Bu sayede yeni bir kart eklemek için YALNIZCA buraya sınıf eklemek yeterli.
+ * Daha önce liste JS ile CSS arasında bölünmüştü; JS'e `.panel` eklenmiş ama
+ * CSS'te karşılığı olmadığı için panolar hiç aydınlanmıyordu.
+ *
+ * KURAL: Bir sınıf buraya eklenmeden önce o sınıfın kendi `::before`/`::after`
+ * efektleri olmamalı. Çakışan sınıflar bilinçli olarak dışarıda bırakıldı:
+ *  · `.bento-card`        → kendi `.bento-card__spot` + kenar ışığı var
+ *  · `.border-glow-card`  → kendi conic kenar ışığı var
+ *  · `.pc-card-wrapper`   → ProfileCard'ın kendi parallax/holo katmanları var
  */
 export const SPOTLIGHT_TARGET_CLASSES = [
+  // Ana pano ve hızlı işlemler
   '.stat-card',
   '.quick-card',
+  '.panel',
   '.team-card',
-  '.bento-card',
-  '.request-card',
-  '.plan-card',
-  '.note-card',
-  '.task-card',
-  '.announcement',
-  // Yeni yüzeyler: hepsi aynı imleç lekesini alsın.
+  // Kulüp alanları
   '.code-card',
   '.feature-card',
   '.public-card',
+  '.plan-card',
   '.plan-card-mini',
-  '.panel',
-  '.room-card',
-  '.shelf-card',
-  '.item-card',
+  '.note-card',
+  '.task-card',
+  '.request-card',
+  '.announcement',
+  '.timeline-card',
+  '.space-card',
+  '.project-card',
+  // Envanter / zimmet
+  '.loan-card',
+  '.shelf-line',
+  '.notice-row',
+  // Yönetim ve ayarlar
+  '.settings-card',
+  '.approval-card',
+  '.identity-card',
+  // Kabuk ve vitrin
+  '.user-chip',
+  '.login-panel',
+  '.skeleton-card',
   '.contact-section',
 ] as const
 
 /** `closest()` için tek seçici dizesi. */
 const SPOTLIGHT_TARGETS = SPOTLIGHT_TARGET_CLASSES.join(', ')
+
+/**
+ * Yapısal sınıf: bir kez eklendiğinde kartın `position`/`isolation` düzeni
+ * hazırlanır ve leke elemanı kalıcı olur. Böylece `.is-spotlit` her girip
+ * çıktığında opaklık geçişi GERÇEKTEN animasyon olur (yoksa leke her seferinde
+ * sıfırdan oluşur ve geçiş oynamaz).
+ */
+export const SPOT_SURFACE_CLASS = 'spot-surface'
+
+/** Anlık sınıf: imleç bu yüzeyin üzerindeyken bulunur. */
+export const SPOT_LIT_CLASS = 'is-spotlit'
 
 /**
  * Belge genelinde tek bir `pointermove` dinleyicisi kurar.
@@ -121,33 +156,54 @@ const SPOTLIGHT_TARGETS = SPOTLIGHT_TARGET_CLASSES.join(', ')
 export function initPointerSpotlight(): () => void {
   if (typeof window === 'undefined') return () => {}
 
+  // Dokunmatik cihazda "imlecin olduğu yer" kavramı yok. Sürükleme sırasında
+  // leke yanlış yerde belirip ekranı kaydırmayı yorumlayabilirdi.
+  if (!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return () => {}
+
   let active: HTMLElement | null = null
+
+  /** Yüzeyden leke sınıflarını ve konum değişkenlerini temizler. */
+  const clear = (el: HTMLElement | null) => {
+    if (!el) return
+    el.classList.remove(SPOT_LIT_CLASS)
+    el.style.removeProperty('--spot-x')
+    el.style.removeProperty('--spot-y')
+  }
 
   const onMove = (event: PointerEvent) => {
     // `closest` yalnızca Element üzerinde var; hedef metin düğümü olabilir.
     const node = event.target instanceof Element ? event.target : null
     const el = node?.closest<HTMLElement>(SPOTLIGHT_TARGETS) ?? null
 
-    // Yüzey değiştiyse yenisini bulduk; hepsinden tek seferde temizle.
-    if (active && active !== el) {
-      active.style.removeProperty('--spot-x')
-      active.style.removeProperty('--spot-y')
-    }
+    // Yüzey değiştiyse hepsinden tek seferde temizle.
+    if (active && active !== el) clear(active)
     active = el
     if (!active) return
+
+    // Yapısal sınıf bir kez yazılır; her karede eklemek gereksiz iş.
+    if (!active.classList.contains(SPOT_SURFACE_CLASS)) {
+      active.classList.add(SPOT_SURFACE_CLASS)
+    }
+    active.classList.add(SPOT_LIT_CLASS)
 
     const rect = active.getBoundingClientRect()
     active.style.setProperty('--spot-x', `${event.clientX - rect.left}px`)
     active.style.setProperty('--spot-y', `${event.clientY - rect.top}px`)
   }
 
+  // Pencereyi terk edince (imleç dışarı çıktı, sekme değişti) leke kartın
+  // üstünde asılı kalmasın.
+  const onLeave = () => {
+    clear(active)
+    active = null
+  }
+
   window.addEventListener('pointermove', onMove, { passive: true })
+  document.addEventListener('pointerleave', onLeave)
   return () => {
     window.removeEventListener('pointermove', onMove)
-    if (active) {
-      active.style.removeProperty('--spot-x')
-      active.style.removeProperty('--spot-y')
-    }
+    document.removeEventListener('pointerleave', onLeave)
+    clear(active)
     active = null
   }
 }

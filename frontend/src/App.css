@@ -3237,47 +3237,6 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 .toast-stack { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
 .toast-stack > .swipe-toast { width: min(356px, calc(100vw - 36px)); }
 
-/* ── Uygulama geneli imleç aydınlatması (Spotlight) ─────────────────────
-   `initPointerSpotlight()` (ui/Spotlight.tsx) imlecin altındaki yüzeyi
-   bulup --spot-x / --spot-y yazıyor. Aşağıdaki kural o ışığı kartın
-   İÇİNDE gösterir: mouse'un gittiği yer aydınlanır.
-   Metin `position: relative; z-index: 1` ile lekenin üstünde kalır. */
-.stat-card,
-.quick-card,
-.team-card {
-  position: relative;
-  isolation: isolate;
-}
-
-.stat-card::before,
-.quick-card::before,
-.team-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity .28s ease;
-  background: radial-gradient(
-    260px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-    rgba(var(--duo-glow), .22),
-    transparent 70%
-  );
-}
-.stat-card:hover::before,
-.quick-card:hover::before,
-.team-card:hover::before { opacity: 1; }
-
-/* Lekenin altında kalmaması için kart içeriği öne geçer. */
-.stat-card > span,
-.stat-card > strong,
-.stat-card > small,
-.quick-card > span,
-.quick-card > strong,
-.quick-card > small,
-.team-card > * { position: relative; z-index: 1; }
-
 /* ── Hero sadeleştirme: daha az gölge, daha temiz hiyerarşi ── */
 .hero-section { padding-top: 10px; }
 .hero-copy h1 { letter-spacing: -.03em; }

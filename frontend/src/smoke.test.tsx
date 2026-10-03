@@ -58,12 +58,17 @@ describe('frontend smoke', () => {
 
 /**
  * İmleç takipli aydınlatma: istek "her dikdörtgenin üstüne gelince
- * mouse'un olduğu yer parlasın". Yeni yüzey eklendiğinde buraya da
- * eklenmeli, yoksa o kart aydınlanmaz.
+ * mouse'un olduğu yer parlasın".
+ *
+ * Aydınlanacak yüzeylerin TEK kaynağı JS listesidir; CSS sınıf listesini
+ * tekrarlamaz. Daha önce liste hem JS'te hem CSS'te ayrı ayrı yazılıydı ve
+ * ikisi kaymıştı (JS'e `.panel` eklenmiş, CSS'te karşılığı olmamıştı) —
+ * bu yüzden panolar hiç aydınlanmıyordu. Artık yeni bir kart eklemek için
+ * yalnızca `SPOTLIGHT_TARGET_CLASSES` listesini güncellemek yeterli.
  */
 describe('imleç aydınlatma kapsamı', () => {
   it('temel kart sınıfları listede', () => {
-    for (const cls of ['.code-card', '.feature-card', '.public-card', '.note-card']) {
+    for (const cls of ['.code-card', '.feature-card', '.public-card', '.note-card', '.panel']) {
       expect(SPOTLIGHT_TARGET_CLASSES, `${cls} kapsam dışı`).toContain(cls)
     }
   })
@@ -78,6 +83,33 @@ describe('imleç aydınlatma kapsamı', () => {
 
   it('tekrar eden sınıf yok', () => {
     expect(new Set(SPOTLIGHT_TARGET_CLASSES).size).toBe(SPOTLIGHT_TARGET_CLASSES.length)
+  })
+
+  it('kendi pseudo-element efekti olan yüzeyler listede değil', () => {
+    // Bu sınıfların ::before/::after katmanları başka bir görsel efekte ait;
+    // aynı elemana genel leke yazmak onların tasarımını ezerdi.
+    for (const cls of ['.bento-card', '.border-glow-card', '.pc-card-wrapper']) {
+      expect(SPOTLIGHT_TARGET_CLASSES, `${cls} çakışır`).not.toContain(cls)
+    }
+  })
+
+  it('her hedef sınıf geçerli bir CSS sınıf seçicisi', () => {
+    // Kayma (drift) regresyonunun asıl koruması mimari: CSS artık kart
+    // sınıflarını tekrar etmiyor, TEK genel kuralı (`.spot-surface::after`)
+    // kullanıyor. Yani listedeki her sınıf kendiliğinden aydınlanır ve
+    // buradaki liste ile CSS arasında senkron tutulacak ikinci bir kopya yok.
+    //
+    // Buradaki kontrol, listedeki her girdinin `closest()` tarafından
+    // kabul edilebilir bir sınıf seçicisi olduğunu doğrular. (DOM
+    // ortamında `document` olmadığı için denetim metin düzeyinde yapılır;
+    // test ortamı node'da çalışıyor.)
+    for (const cls of SPOTLIGHT_TARGET_CLASSES) {
+      const name = cls.slice(1)
+      expect(name, `${cls}: boş sınıf adı`).not.toBe('')
+      // CSS sınıf adında whitespace veya özel karakter olamaz; bunlar
+      // `closest()` çağrısını sessizce geçersiz kılardı.
+      expect(name, `${cls}: geçersiz karakter`).toMatch(/^[A-Za-z][A-Za-z0-9_-]*$/)
+    }
   })
 })
 

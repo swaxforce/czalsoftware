@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { driveThumbnailUrl } from './imageUrl'
 
 /**
  * Sol menünün TEK kaynağı.
@@ -247,9 +248,10 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
 
       {me && (
         <div className="user-chip">
-          {/* Varsa profil fotoğrafı, yoksa isimden türetilen avatar. */}
+          {/* Var: gerçek fotoğraf. Drive bağlantısı thumbnail'a çevrilir; aksi hâlde
+              <img> resim yerine HTML sayfası alır ve avatar kaybolur. */}
           {me.avatar_url ? (
-            <img className="avatar" src={me.avatar_url} alt="" loading="lazy" />
+            <img className="avatar" src={driveThumbnailUrl(me.avatar_url)} alt="" loading="lazy" />
           ) : (
             <span className="avatar">{initials}</span>
           )}

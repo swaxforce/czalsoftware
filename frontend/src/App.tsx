@@ -18,6 +18,7 @@ import ClickSpark from './ui/ClickSpark'
 import SpecularButton from './ui/SpecularButton'
 import { BentoCard } from './ui/MagicBento'
 import SwipeRow from './ui/SwipeRow'
+import { driveThumbnailUrl } from './imageUrl'
 import './App.css'
 
 type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
@@ -249,6 +250,15 @@ export default function App() {
   const [regPhone, setRegPhone] = useState('')
   const [regCategory, setRegCategory] = useState<'student' | 'alumni' | 'teacher' | 'other'>('student')
   const [regTeamRole, setRegTeamRole] = useState('')
+
+  /* ── Şifremi unuttum ──────────────────────────────────────────────
+     İki aşamalı akış: (1) e-posta iste, (2) e-postadaki jetonla yeni
+     şifre belirle. `resetMode` giriş ekranındaki görünümü seçiyor. */
+  const [resetMode, setResetMode] = useState<'idle' | 'request' | 'new'>('idle')
+  const [resetIdentifier, setResetIdentifier] = useState('')
+  const [resetToken, setResetToken] = useState('')
+  const [resetPassword, setResetPassword] = useState('')
+  const [resetBusy, setResetBusy] = useState(false)
 
   const [items, setItems] = useState<Item[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -531,7 +541,79 @@ export default function App() {
     setCapsLockOn(false)
     setRegCapsLockOn(false)
     setError('')
+    setResetMode('idle')
+    setResetIdentifier('')
+    setResetToken('')
+    setResetPassword('')
   }
+
+  /** "Sifremi unuttum": e-posta adresi/kullanici adi ile baglanti ister. */
+  async function requestReset(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+    if (resetIdentifier.trim().length < 3) {
+      setError('Kullanıcı adın veya e-posta adresin en az 3 karakter olmalı.')
+      return
+    }
+    setResetBusy(true)
+    try {
+      const body = await request(
+        '/api/v1/auth/password-reset/request',
+        { method: 'POST', body: JSON.stringify({ identifier: resetIdentifier.trim() }) },
+      )
+      // Backend her durumda aynı mesajı döner (hesap sızıntısı olmasın diye).
+      setNotice(body?.message ?? 'Eğer bu hesap kayıtlıysa sıfırlama bağlantısı gönderildi.')
+      // SMTP sunucuda kurulu değilse yönlendiriciye haber veriyoruz.
+      if (body?.mail_enabled === false) {
+        setNotice(`${body.message} (Şu anda e-posta gönderimi kapalı; yöneticine başvurabilirsin.)`)
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Bağlantı istenemedi.')
+    } finally {
+      setResetBusy(false)
+    }
+  }
+
+  /** E-postadaki jetonla yeni şifre belirler. */
+  async function confirmReset(event: FormEvent) {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+    if (resetPassword.length < 8) {
+      setError('Yeni şifren en az 8 karakter olmalı.')
+      return
+    }
+    setResetBusy(true)
+    try {
+      const body = await request(
+        '/api/v1/auth/password-reset/confirm',
+        { method: 'POST', body: JSON.stringify({ token: resetToken, new_password: resetPassword }) },
+      )
+      setNotice(body?.message ?? 'Şifren güncellendi.')
+      // Başarılıysa giriş ekranına dön ve alanları temizle.
+      setTimeout(() => {
+        clearAuthForms()
+        setAuthMode('login')
+      }, 1500)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Şifre güncellenemedi.')
+    } finally {
+      setResetBusy(false)
+    }
+  }
+
+  /** E-postadaki baglantiya tiklandiginda jetonu alip "yeni sifre" ekranina gecer. */
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const token = params.get('token')
+    if (token) {
+      setResetToken(token)
+      setResetMode('new')
+      setShowLogin(true)
+    }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez
+  }, [])
 
   async function register(event: FormEvent) {
     event.preventDefault()
@@ -1020,6 +1102,64 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <button type="button" className={authMode === 'login' ? 'selected' : ''} onClick={() => { setAuthMode('login'); clearAuthForms() }}>Giriş yap</button>
             <button type="button" className={authMode === 'register' ? 'selected' : ''} onClick={() => { setAuthMode('register'); clearAuthForms() }}>Kayıt ol</button>
           </div>
+
+          {/* ── Şifremi unuttum (resetMode) ────────────────────────────
+              Normal giriş/kayıt formundan ayrı bir akış: önce e-posta
+              istenir, sonra e-postadaki jetonla yeni şifre belirlenir. */}
+          {resetMode === 'request' && (
+            <form onSubmit={requestReset}>
+              <label>Kullanıcı adın veya e-posta
+                <input
+                  value={resetIdentifier}
+                  onChange={(e) => setResetIdentifier(e.target.value)}
+                  required
+                  placeholder="ornek@ornek.com"
+                  autoComplete="username"
+                />
+              </label>
+              <p className="hint">Sana bir sıfırlama bağlantısı gönderelim (30 dakika geçerli).</p>
+              {error && <p className="error">{error}</p>}
+              {notice && <p className="success-note">{notice}</p>}
+              <button className="primary-button" disabled={resetBusy}>
+                {resetBusy ? <><span className="spinner" aria-hidden="true" /> Gönderiliyor…</> : 'Bağlantı gönder'}
+              </button>
+              <p className="muted">
+                <button type="button" className="back-link" onClick={() => { setResetMode('idle'); clearAuthForms() }}>← Girişe dön</button>
+              </p>
+            </form>
+          )}
+
+          {resetMode === 'new' && (
+            <form onSubmit={confirmReset}>
+              <label>Yeni şifre
+                <span className="password-wrap">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={resetPassword}
+                    onChange={(e) => setResetPassword(e.target.value)}
+                    required
+                    minLength={8}
+                    placeholder="••••••••"
+                    autoComplete="new-password"
+                  />
+                  <button type="button" className="password-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
+                    {showPassword ? '🙈' : '👁️'}
+                  </button>
+                </span>
+              </label>
+              <p className="hint">En az 8 karakter; büyük-küçük harf ve rakam önerilir.</p>
+              {error && <p className="error">{error}</p>}
+              {notice && <p className="success-note">{notice}</p>}
+              <button className="primary-button" disabled={resetBusy}>
+                {resetBusy ? <><span className="spinner" aria-hidden="true" /> Kaydediliyor…</> : 'Şifreyi kaydet'}
+              </button>
+              <p className="muted">
+                <button type="button" className="back-link" onClick={() => { setResetMode('idle'); clearAuthForms() }}>← Girişe dön</button>
+              </p>
+            </form>
+          )}
+
+          {resetMode === 'idle' && (
           <form onSubmit={authMode === 'login' ? login : register}>
             {authMode === 'register' && (
               <>
@@ -1110,6 +1250,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               ) : authMode === 'login' ? 'Panele gir →' : 'Başvuru gönder →'}
             </button>
           </form>
+          )}
           <p className="muted">
             {authMode === 'login' ? (
               <>Hesabın yok mu? <button type="button" className="back-link" onClick={() => { setAuthMode('register'); clearAuthForms() }}>Kayıt ol</button></>
@@ -1117,6 +1258,14 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               <>Zaten hesabın var mı? <button type="button" className="back-link" onClick={() => { setAuthMode('login'); clearAuthForms() }}>Giriş yap</button></>
             )}
           </p>
+          {/* Şifremi unuttum yalnızca giriş ekranında anlamlı. */}
+          {authMode === 'login' && (
+            <p className="muted">
+              <button type="button" className="back-link" onClick={() => { setResetMode('request'); setError(''); setNotice('') }}>
+                Şifremi unuttum
+              </button>
+            </p>
+          )}
         </section>
         <aside className="login-aside">
           <span className="aside-glow" />
@@ -1997,7 +2146,7 @@ function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
             {m.avatar_url ? (
               <img
                 className="avatar large"
-                src={m.avatar_url}
+                src={driveThumbnailUrl(m.avatar_url)}
                 alt={m.name || m.full_name || 'Üye'}
                 loading="lazy"
                 onError={(e) => {
@@ -2164,9 +2313,16 @@ function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
 /**
  * Üye kartı için avatar: kayıtta `avatar_url` varsa onu kullan; yoksa isimden
  * üretilen sıcak tonlu SVG (isteğe göre fotoğraf eklenebilme desteği).
+ *
+ * ÖNEMLİ: Kullanıcı Google Drive paylaşım bağlantısı yapıştırabilir
+ * (".../file/d/<id>/view?usp=drive_link"). Bu adres bir <img src> olarak
+ * ÇALIŞMAZ — tarayıcı resim değil HTML sayfası alır ve `onError` tetiklenir.
+ * Bu yüzden `driveThumbnailUrl()` ile thumbnail'a çevrilir. Dosyanın Drive'da
+ * "herkese açık" olması bu çevrimden bağımsızdır; paylaşım kapalıysa yine de
+ * görsel gelmez (sistem yöneticisine dosyayı paylaşması gerekir).
  */
 function memberAvatarUrl(name: string, url?: string | null): string {
-  if (url) return url
+  if (url) return driveThumbnailUrl(url)
   const letters = initials(name)
   const hue = [...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="560">`
@@ -2177,35 +2333,6 @@ function memberAvatarUrl(name: string, url?: string | null): string {
     + `<text x="200" y="330" font-family="DM Sans, sans-serif" font-size="150" font-weight="700" `
     + `fill="rgba(255,255,255,.92)" text-anchor="middle">${letters}</text></svg>`
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
-}
-
-/**
- * Google Drive paylaşım bağlantısını doğrudan gösterilebilir bir görsel
- * adrese çevirir.
- *
- * Neden gerekiyor: Drive'ın normal paylaşım bağlantısı
- * (/file/d/<id>/view) bir <img src> olarak kullanıldığında çalışmaz —
- * sayfa döndürür, resim değil. Drive ayrıca "thumbnail" ucu sunar.
- * Dosya kimliği bu iki biçimden çıkarılır.
- *
- * Drive DEĞİLSE bağlantı olduğu gibi döner: normal bir resim adresi
- * (https://.../gorsel.jpg) zaten doğru çalışır.
- */
-export function driveThumbnailUrl(raw?: string | null): string {
-  if (!raw) return ''
-  const url = raw.trim()
-  if (!url) return ''
-  if (!/^https?:\/\/(drive|docs)\.google\.com/i.test(url)) return url
-
-  // /file/d/<id>/view  |  /open?id=<id>  |  uc?id=<id>&export=view
-  const match =
-    url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) ||
-    url.match(/[?&]id=([a-zA-Z0-9_-]+)/)
-  const id = match?.[1]
-  if (!id) return url
-
-  // thumbnail ucu CORS'suz ve küçük resim döndürür; boyut kartlara uyar.
-  return `https://drive.google.com/thumbnail?id=${id}&sz=w800`
 }
 
 /** Kod arşivi kartındaki görsel: yüklenemezse boş döner (kart bozulmaz). */
@@ -2272,7 +2399,9 @@ function MembersPage({ directory, me }: { directory: DirectoryEntry[]; me: any |
               <ProfileCard
                 key={m.id}
                 className={`member-pc ${m.id === me?.id ? 'is-me' : ''}`}
-                avatarUrl={(m as any).avatar_url || ''}
+                /* Drive paylaşım bağlantısı thumbnail'a çevrilir; aksi hâlde
+                   <img> sayfa alır ve fotoğraf yerine boş kart çıkar. */
+                avatarUrl={driveThumbnailUrl((m as any).avatar_url)}
                 // Fotoğraf yoksa ya da bağlantı bozuksa isimden üretilen avatar.
                 fallbackAvatarUrl={memberAvatarUrl(m.full_name)}
                 name={m.full_name + (m.id === me?.id ? ' (sen)' : '')}
@@ -3109,7 +3238,7 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
         {form.avatar_url ? (
           <img
             className="avatar large"
-            src={form.avatar_url}
+            src={driveThumbnailUrl(form.avatar_url)}
             alt="Profil fotoğrafın"
             onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
           />
@@ -3537,8 +3666,28 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
             </label>
           )
         })}
-        {tab === 'users' && !editing && (
-          <label>Şifre<input type="password" value={form.password ?? ''} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Boş bırakılırsa: Degistir123!" /></label>
+        {/* Şifre alanı hem YENİ KAYITTA hem DÜZENLEME sırasında görünür.
+            Düzenlemede önce gizliydi; backend şifre değiştirmeyi destekliyor
+            (admin için) ama arayüzden erişilemiyordu. Boş bırakılırsa
+            mevcut şifre korunur. */}
+        {tab === 'users' && (
+          <label>
+            Şifre
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={form.password ?? ''}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              placeholder={editing
+                ? 'Boş bırakılırsa mevcut şifre değişmez'
+                : 'Yeni kullanıcı için: Degistir123!'}
+            />
+            <em className="field-hint">
+              {editing
+                ? 'Admin olarak bu kullanıcının şifresini değiştirebilirsin. Boş bırakırsan dokunulmaz.'
+                : 'Kullanıcıya güvenli bir şekilde iletilmeli; en az 8 karakter.'}
+            </em>
+          </label>
         )}
         <button className="primary-button" disabled={saving}>
           {saving ? <><span className="spinner" aria-hidden="true" /> Kaydediliyor…</> : (editing ? 'Güncelle' : 'Ekle')}
