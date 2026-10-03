@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+﻿import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { ChatWidget, LoansPanel, MaintenancePanel, Reveal, StatsBoard } from './Modules'
@@ -11,9 +11,8 @@ import { ContentSkeleton, ShortcutHelp, ToastStack, useAsk, useForm } from './Di
 import { useHotkeys, useLastView } from './hooks'
 import { Sidebar, type View } from './Sidebar'
 import MobileTabs, { type MobileTabItem } from './MobileTabs'
-import BorderGlow from './ui/BorderGlow'
 import ProfileCard from './ui/ProfileCard'
-import PulseHeart from './ui/PulseHeart'
+import SectionWatermark from './ui/SectionWatermark'
 import Dock from './ui/Dock'
 import ClickSpark from './ui/ClickSpark'
 import SpecularButton from './ui/SpecularButton'
@@ -35,12 +34,12 @@ type Team = { id: number; name: string; description: string | null }
 type TeamTask = { id: number; team_id: number; title: string; description: string | null; assignee_id: number | null; created_by: number | null; due_date: string | null; progress: number; status: 'open' | 'in_progress' | 'done' }
 type TeamMessage = { id: number; team_id: number; user_id: number | null; content: string; kind: 'message' | 'announcement'; created_at: string }
 
-type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'code' | 'users' | 'categories' | 'plans' | 'audit'
+type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'users' | 'categories' | 'plans' | 'audit'
 
 /**
  * Yönetim paneli sekmelerinin açıklamaları.
  *
- * Neden? Sekmeler eskiden yalnızca ikon + ad idi ("Planlar", "Kod arşivi") ve
+ * Neden? Sekmeler eskiden yalnızca ikon + ad idi ("Planlar", "Duyurular") ve
  * hangi sekmenin ne yaptığı, hangi alanın ne işe yaradığı yazmıyordu. Artık her
  * sekmenin bir başlığı ve tek satırlık "nasıl kullanılır" notu var; sekmeler de
  * anlamlı gruplara ayrıldı (Üyeler / İçerik / Kurulum).
@@ -68,11 +67,6 @@ const adminTabInfo: Record<AdminTab, {
     title: 'Başarılar',
     hint: 'Görsel bağlantısı eklersen ana sayfadaki slaytta döner; boş bırakırsan metin olarak listelenir.',
   },
-  code: {
-    icon: '🗂️', label: 'Kod arşivi', group: 'İçerik',
-    title: 'Kod arşivi',
-    hint: 'Üyelere açık depo kayıtları. Başlık ve depo adresi yeterli; sürüm/dil alanları isteğe bağlı.',
-  },
   plans: {
     icon: '📅', label: 'Planlar', group: 'İçerik',
     title: 'Planlar & etkinlikler',
@@ -92,15 +86,16 @@ const adminTabInfo: Record<AdminTab, {
 
 /** Sekme grupları: sekmeler ekranda bu sırayla, başlıklarıyla görünür.
  *  Her grupta en fazla 3 sekme — tek başlık altında 4-5 şey birikmesin,
- *  kullanıcı hangi grubun ne olduğunu tek bakışta anlasın. */
+ *  kullanıcı hangi grubun ne olduğunu tek bakışta anlasın.
+ *  "Kod arşivi" sekmesi kaldırıldı (artık panelden yönetilmiyor). */
 const ADMIN_TAB_GROUPS: Array<{ title: string; tabs: AdminTab[] }> = [
   { title: 'Üyeler', tabs: ['approvals', 'users'] },
   { title: 'Yayın', tabs: ['announcements', 'achievements'] },
-  { title: 'Arşiv & plan', tabs: ['code', 'plans'] },
+  { title: 'Planlar', tabs: ['plans'] },
   { title: 'Kurulum', tabs: ['categories', 'audit'] },
 ]
 
-/** Yayın durumu etiketleri (duyuru/başarı/kod arşivi listelerinde). */
+/** Yayın durumu etiketleri (duyuru/başarı listelerinde). */
 const publicationStatus: Record<string, string> = {
   draft: '📝 Taslak', published: '✅ Yayında', archived: '📦 Arşiv',
 }
@@ -116,7 +111,7 @@ const fieldHints: Record<string, string> = {
   status: 'Taslak → yalnız yönetim görür. Yayında → vitrinde ve akışta çıkar.',
   image_url: 'İnternetten görsel bağlantısı (dosya yüklenmez, boş bırakılabilir).',
   repository_url: 'GitHub / GitLab depo bağlantısı.',
-  published: 'İşaretliyse üyeler kod arşivinde görebilir.',
+  published: 'İşaretliyse yayınlanır ve vitrinde görünür.',
   start_date: 'Etkinlik takviminde görünen başlangıç tarihi.',
   end_date: 'Bitiş tarihi (tek günlük etkinlikte boş bırakılabilir).',
   name: 'Kısa ve anlaşılır bir ad seç (örn. Mekanik Eşya).',
@@ -151,7 +146,7 @@ const roleName = (role?: string | null) => roleLabels[(role ?? 'junior') as Role
 const isStaff = (role?: string | null) => role === 'admin' || role === 'senior'
 
 /** Sekme başlığı + tarayıcı sekmesi adı: tek kaynaktan (uzun ternary zinciri yerine). */
-const viewTitles: Record<string, string> = {
+export const viewTitles: Record<string, string> = {
   overview: 'Genel görünüm',
   resume: 'Kaldığım yer',
   inventory: 'Envanter',
@@ -164,6 +159,7 @@ const viewTitles: Record<string, string> = {
   team: 'Ekip rehberi',
   members: 'Üyeler',
   maintenance: 'Bakım & arıza',
+  code: 'Kod arşivi',
   admin: 'Yönetim paneli',
   settings: 'Ayarlar',
 }
@@ -942,6 +938,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       { id: 'board', label: 'Görevler', icon: '🤝' },
       { id: 'notes', label: 'Notlar', icon: '🗒️' },
       { id: 'club', label: 'Duyurular', icon: '📣' },
+      { id: 'code', label: 'Kod', icon: '🗂️' },
       { id: 'members', label: 'Üyeler', icon: '🪪' },
     ]
     if (staff) base.push({ id: 'admin', label: 'Yönetim', icon: '⚙️' })
@@ -950,7 +947,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
   }, [staff, lowStockItems.length])
   const lastView = useLastView(view, [
     'overview', 'inventory', 'plans', 'board', 'club', 'members',
-    'loans', 'maintenance', 'map', 'admin', 'team', 'settings',
+    'loans', 'maintenance', 'map', 'code', 'admin', 'team', 'settings',
   ])
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
   const myActive = activeAssignments.filter((a) => a.user_id === me?.id)
@@ -1137,6 +1134,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         onLogout={() => void confirmLogout()}
       />
 
+      <SectionWatermark view={view} />
+
       <section className="content">
         <header className="topbar">
           {/* Mobil hamburger: kayan menüyü açar (geniş ekranda gizli) */}
@@ -1227,7 +1226,9 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         ) : view === 'admin' ? (
           <AdminPanel request={request} categories={categories} onExport={downloadCsv} me={me} />
         ) : view === 'club' ? (
-          <ClubFeed feed={feed} staff={staff} request={request} />
+          <ClubFeed feed={feed} staff={staff} />
+        ) : view === 'code' ? (
+          <CodeArchivePage request={request} />
         ) : view === 'team' ? (
           <TeamDirectory members={activeMembers} me={me} />
         ) : view === 'resume' ? (
@@ -1486,12 +1487,12 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <section className="bento-grid" aria-label="Özet">
               {staff ? (
                 <>
-                  <BentoCard glowColor="rgba(255, 180, 84, .6)">
+                  <BentoCard glowColor="rgba(91, 91, 246, .55)">
                     <span className="bento-card__label">Varlık</span>
                     <span className="bento-card__value">{items.length}</span>
                     <p className="bento-card__desc">Envanterde kayıtlı toplam ürün.</p>
                   </BentoCard>
-                  <BentoCard glowColor="rgba(63, 184, 168, .6)">
+                  <BentoCard glowColor="rgba(18, 200, 224, .5)">
                     <span className="bento-card__label">Zimmet</span>
                     <span className="bento-card__value">{activeAssignments.length}</span>
                     <p className="bento-card__desc">Şu an üyelerde duran ekipman.</p>
@@ -1508,7 +1509,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                         : 'Her ürün minimum adedinin üstünde.'}
                     </p>
                   </BentoCard>
-                  <BentoCard glowColor="rgba(180, 101, 26, .6)">
+                  <BentoCard glowColor="rgba(123, 123, 255, .5)">
                     <span className="bento-card__label">Üye</span>
                     <span className="bento-card__value">{activeMembers.length}</span>
                     <p className="bento-card__desc">Aktif kulüp üyesi sayısı.</p>
@@ -1516,17 +1517,17 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                 </>
               ) : (
                 <>
-                  <BentoCard glowColor="rgba(255, 180, 84, .6)">
+                  <BentoCard glowColor="rgba(91, 91, 246, .55)">
                     <span className="bento-card__label">Üzerimde</span>
                     <span className="bento-card__value">{myActive.length}</span>
                     <p className="bento-card__desc">Şu an sende duran ekipman.</p>
                   </BentoCard>
-                  <BentoCard glowColor="rgba(63, 184, 168, .6)">
+                  <BentoCard glowColor="rgba(18, 200, 224, .5)">
                     <span className="bento-card__label">Kulüp ekipmanı</span>
                     <span className="bento-card__value">{items.length}</span>
                     <p className="bento-card__desc">Ödünç alabileceğin toplam ürün.</p>
                   </BentoCard>
-                  <BentoCard glowColor="rgba(180, 101, 26, .6)">
+                  <BentoCard glowColor="rgba(123, 123, 255, .5)">
                     <span className="bento-card__label">Üye</span>
                     <span className="bento-card__value">{activeMembers.length}</span>
                     <p className="bento-card__desc">Kulüpte aktif olan kişi sayısı.</p>
@@ -1762,37 +1763,14 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
 type ClubProps = {
   feed: Publication[]
   staff: boolean
-  request: (path: string, options?: RequestInit) => Promise<any>
 }
 /**
- * Kulup akisi: duyurular, basarilar ve kod arsivi.
+ * Kulup akisi: duyurular ve basarilar.
  * Bu alan her rol acik — junior da kulup icerigini gorebilsin.
+ * (Kod arşivi bölümü kaldırıldı: artık panelden yönetilmiyor.)
  */
-function ClubFeed({ feed, staff, request }: ClubProps) {
-  const [codes, setCodes] = useState<any[]>([])
+function ClubFeed({ feed, staff }: ClubProps) {
   const [open, setOpen] = useState<number | null>(null)
-  const [loading, setLoading] = useState(true)
-  // Kod beğenileri: backend'de like modeli yok → local state + localStorage.
-  const [likes, setLikes] = useState<Record<string, { n: number; liked: boolean }>>(() => {
-    try { return JSON.parse(localStorage.getItem('code_likes') || '{}') } catch { return {} }
-  })
-  const saveLikes = (next: Record<string, { n: number; liked: boolean }>) => {
-    setLikes(next)
-    try { localStorage.setItem('code_likes', JSON.stringify(next)) } catch { /* kota dolu olabilir */ }
-  }
-  const likeOf = (c: any) => likes[`c${c.id}`] ?? { n: 7 + ((Number(c.id) * 13) % 40), liked: false }
-  // request her render'da yeni bir fonksiyon; effect'i sonsuz döngüye sokmamasi icin ref.
-  const requestRef = useRef(request)
-  requestRef.current = request
-
-  useEffect(() => {
-    let alive = true
-    void requestRef.current('/api/v1/code-archive')
-      .then((c) => { if (alive) setCodes(Array.isArray(c) ? c : []) })
-      .catch(() => { if (alive) setCodes([]) })
-      .finally(() => { if (alive) setLoading(false) })
-    return () => { alive = false }
-  }, [])
 
   const published = feed.filter((p) => !p.status || p.status === 'published')
   const drafts = feed.filter((p) => p.status === 'draft' || p.status === 'archived')
@@ -1803,11 +1781,10 @@ function ClubFeed({ feed, staff, request }: ClubProps) {
         <div>
           <p className="eyebrow">CZAL SOFTWARE TOPLULUĞU</p>
           <h1>Kulüp akışı</h1>
-          <p className="muted">Duyurular, başarılar ve üyelere açık kod arşivi — hepsi tek akışta.</p>
+          <p className="muted">Duyurular ve başarılar — hepsi tek akışta.</p>
         </div>
         <div className="club-counts">
           <span><b>{published.length}</b> yayın</span>
-          <span><b>{codes.length}</b> kod kaydı</span>
         </div>
       </section>
 
@@ -1854,50 +1831,92 @@ function ClubFeed({ feed, staff, request }: ClubProps) {
         {feed.length === 0 && (
           <p className="empty"><span className="empty-illustration" aria-hidden="true">📣</span>Henüz yayınlanmış duyuru veya başarı yok. İlk duyuru yayınlandığında burada olacak.</p>
         )}
+
+      </section>
+    </div>
+  )
+}
+
+/**
+ * Kod arşivi — üyelere açık depo ve proje listesi.
+ *
+ * Bu ekran kulüp akışından ayrıldı: sidebar'da "Kod" adıyla kendi
+ * kategorisinde duruyor. Yönetim panelinden kaldırıldığı için burada
+ * yalnızca GÖRÜNTÜLEME var — kayıt ekleme/düzenleme yetkisi yok.
+ *
+ * Veri `/api/v1/code-archive` uç noktasından gelir; endpoint yerinde
+ * durduğu için arayüzden kaldırmak veriyi bozmadı.
+ */
+function CodeArchivePage({ request }: { request: (path: string, options?: RequestInit) => Promise<any> }) {
+  const [codes, setCodes] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [query, setQuery] = useState('')
+
+  // request her render'da yeni bir fonksiyon olabilir; effect'i sonsuz
+  // döngüye sokmamak için bağımlılığa almıyoruz (ClubFeed'deki desen).
+  const requestRef = useRef(request)
+  requestRef.current = request
+
+  useEffect(() => {
+    let alive = true
+    void requestRef.current('/api/v1/code-archive')
+      .then((rows) => { if (alive) setCodes(Array.isArray(rows) ? rows : []) })
+      .catch(() => { if (alive) setCodes([]) })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [])
+
+  const filtered = codes.filter((c) => `${c.title ?? ''} ${c.description ?? ''} ${c.language ?? ''}`
+    .toLocaleLowerCase('tr-TR').includes(query.trim().toLocaleLowerCase('tr-TR')))
+
+  return (
+    <div className="code-page">
+      <section className="club-hero">
+        <div>
+          <p className="eyebrow">CZAL SOFTWARE · KOD ARŞİVİ</p>
+          <h1>Kod arşivi</h1>
+          <p className="muted">
+            Kulüp depoları ve projeleri — kopyalayıp kendi çalışman üzerine kur.
+          </p>
+        </div>
+        <div className="club-counts"><span><b>{codes.length}</b> kayıt</span></div>
       </section>
 
-      <section className="panel code-panel">
-        <div className="panel-head">
-          <div>
-            <h2>Kod arşivi</h2>
-            <p className="muted">Kulüp projeleri ve depolar — yalnızca oturum açmış üyelere açık.</p>
-          </div>
-        </div>
-        <div className="code-grid">
-          {codes.map((c) => (
-            <article className="code-card" key={c.id}>
-              <header>
-                <strong>{c.title}</strong>
-                {c.language && <span className="lang-chip">{c.language}</span>}
-              </header>
-              <p>{c.description || 'Açıklama eklenmemiş.'}</p>
-              <footer>
-                {c.version && <small>v{c.version}</small>}
-                {c.repository_url && <a href={c.repository_url} target="_blank" rel="noreferrer">Depoya git →</a>}
-                {/* Beğeni: local (backend'de like yok); kalp animasyonlu PulseHeart. */}
-                <PulseHeart
-                  className="code-like"
-                  count={likeOf(c).n}
-                  liked={likeOf(c).liked}
-                  size={24}
-                  corner={16}
-                  pillColor="rgba(255,255,255,.08)"
-                  textColor="var(--ink)"
-                  idleColor="var(--muted)"
-                  onChange={(_liked, nextCount) => {
-                    const cur = likeOf(c)
-                    saveLikes({ ...likes, [`c${c.id}`]: { n: nextCount, liked: !cur.liked } })
-                  }}
-                />
-              </footer>
-            </article>
-          ))}
-          {!loading && codes.length === 0 && (
-            <p className="empty"><span className="empty-illustration" aria-hidden="true">🗂️</span>Kod arşivi henüz boş.{staff ? ' Yönetim panelinden depo ekleyebilirsin.' : ''}</p>
-          )}
-          {loading && <p className="muted">Kod arşivi yükleniyor…</p>}
-        </div>
-      </section>
+      <div className="toolbar team-search">
+        <input
+          placeholder="Proje veya dil ara…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Kod arşivinde ara"
+        />
+      </div>
+
+      <div className="code-grid">
+        {filtered.map((c) => (
+          <article className="code-card" key={c.id}>
+            <header>
+              <strong>{c.title}</strong>
+              {c.language && <span className="lang-chip">{c.language}</span>}
+            </header>
+            <p>{c.description || 'Açıklama eklenmemiş.'}</p>
+            <footer>
+              {c.version && <small>v{c.version}</small>}
+              {c.repository_url && (
+                <a href={c.repository_url} target="_blank" rel="noreferrer noopener">Depoya git →</a>
+              )}
+            </footer>
+          </article>
+        ))}
+        {loading && <p className="muted">Kod arşivi yükleniyor…</p>}
+        {!loading && filtered.length === 0 && (
+          <p className="empty">
+            <span className="empty-illustration" aria-hidden="true">🗂️</span>
+            {codes.length === 0
+              ? 'Henüz kod kaydı yok. Kulüp projeleri eklendiğinde burada görünecek.'
+              : 'Aramana uyan kayıt yok. Farklı bir kelime dene.'}
+          </p>
+        )}
+      </div>
     </div>
   )
 }
@@ -1974,18 +1993,19 @@ function PwaInstallHint() {
     return () => window.removeEventListener('beforeinstallprompt', onPrompt)
   }, [])
   if (!deferred || dismissed) return null
+  const close = () => { localStorage.setItem('pwa_hint_dismissed', '1'); setDismissed(true) }
   return (
-    <div className="pwa-hint">
+    <div className="pwa-hint" role="status">
       <span>📲 Siteyi telefonuna ekle — çevrimdışı da açılsın.</span>
-      <button className="primary-button" onClick={async () => {
+      <button className="primary-button small" onClick={async () => {
         deferred.prompt()
         await deferred.userChoice
         setDeferred(null)
       }}>Yükle</button>
-      <button
-        aria-label="Kapat"
-        onClick={() => { localStorage.setItem('pwa_hint_dismissed', '1'); setDismissed(true) }}
-      >×</button>
+      {/* Kapatma düğmesi: "×" karakterine ve sınıfa güveniyordu — mobilde
+          alt barın (Dock) altında kaldığı için basılamıyordu. Artık
+          44x44 dokunma alanı var ve `z-index` alt barın üstünde. */}
+      <button className="pwa-hint__close" aria-label="İpucu kapat" onClick={close}>×</button>
     </div>
   )
 }
@@ -2004,7 +2024,7 @@ function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
     inventory: '□ Envanter', plans: '📅 Planlar', board: '🤝 Ekip panosu',
     club: '📣 Kulüp akışı', members: '🪪 Üyeler', loans: '🎒 Ödünç talepleri',
     maintenance: '🔧 Bakım', map: '🧭 Kulüp alanları', admin: '⚙ Yönetim paneli',
-    team: '👥 Ekip rehberi', settings: '👤 Ayarlar',
+    team: '👥 Ekip rehberi', settings: '👤 Ayarlar', code: '🗂 Kod arşivi',
   }
   const lateOnes = othersOpen.filter((a) => a.due_date && a.due_date < today)
   return (
@@ -2178,7 +2198,7 @@ function MembersPage({ directory, me, setNotice }: { directory: DirectoryEntry[]
                 handle={handle}
                 status={m.category ? categoryLabels[m.category] ?? m.category : 'Üye'}
                 contactText="Kopyala"
-                behindGlowColor="rgba(255, 170, 90, 0.55)"
+                behindGlowColor="rgba(91, 91, 246, 0.5)"
                 onContactClick={() => {
                   try {
                     void navigator.clipboard?.writeText(`${m.full_name} — ${roleName(m.role)}`)
@@ -2873,12 +2893,11 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
             <SpecularButton onClick={onLogin}>
               {loggedIn ? 'Panele dön →' : 'Sisteme giriş yap →'}
             </SpecularButton>
-            <a className="ghost-button" href="#kod-arsivi">Kod arşivini gör</a>
           </div>
           <dl className="hero-stats">
             <div><dt>{statsReady ? announcements.length : '…'}</dt><dd>duyuru</dd></div>
             <div><dt>{statsReady ? achievements.length : '…'}</dt><dd>başarı</dd></div>
-            <div><dt>🔒</dt><dd>özel kod arşivi</dd></div>
+            <div><dt>{statsReady ? planlar.length : '…'}</dt><dd>plan</dd></div>
           </dl>
         </div>
         <div className="hero-art">
@@ -2895,7 +2914,7 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
         <article className="feature-card"><span className="feature-icon">◈</span><h3>Stok</h3><p>Ürün, konum ve minimum stok takibini tek ekrandan yönet.</p></article>
         <article className="feature-card"><span className="feature-icon">⇄</span><h3>Zimmet</h3><p>Üyelerin aldıkları envanterler kayıt altında.</p></article>
         <article className="feature-card"><span className="feature-icon">✓</span><h3>Üyelik</h3><p>Üyeler adminlerin onayıyla katılabilir.</p></article>
-        <article className="feature-card"><span className="feature-icon">⌘</span><h3>Vitrin</h3><p>Duyurular, başarılar ve üyelere özel kod arşivi.</p></article>
+        <article className="feature-card"><span className="feature-icon">⌘</span><h3>Vitrin</h3><p>Duyurular, başarılar ve yaklaşan etkinlikler herkese açık.</p></article>
       </section>
 
       <section className="content-preview" id="basarilar">
@@ -2939,21 +2958,6 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
           {planlar.length === 0 && (
             <article className="public-card"><small>YAKINDA</small><h3>Planlar hazırlanıyor</h3><p>Yeni hedefler ve etkinlikler burada duyurulacak.</p></article>
           )}
-        </div>
-      </section>
-
-      <section className="content-preview" id="kod-arsivi">
-        <div className="public-announcements">
-          <h2>Kod arşivi</h2>
-          {/* Hover'da kenarından ışık yayan sade çerçeve (React Bits BorderGlow). */}
-          <BorderGlow borderRadius={18} glowIntensity={0.9} backgroundColor="transparent" className="kod-arsivi-glow">
-            <article>
-              <h3>🔒 Üyelere Özel Kod Arşivi</h3>
-              <p>Kulüp projeleri ve kod depoları yalnızca oturum açmış kulüp üyelerine ve yetkililere açıktır.</p>
-              {/* "Giriş yap ve projeleri gör" düğmesi kaldırıldı: kod arşivinin
-                  varlığı yukarıda tanıtılıyor, giriş yapan zaten panelde görür. */}
-            </article>
-          </BorderGlow>
         </div>
       </section>
 
@@ -3172,7 +3176,6 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
   const cfg = {
     announcements: { list: '/api/v1/announcements/manage', write: '/api/v1/announcements', title: 'Duyurular' },
     achievements: { list: '/api/v1/achievements/manage', write: '/api/v1/achievements', title: 'Başarılar' },
-    code: { list: '/api/v1/code-archive/manage', write: '/api/v1/code-archive', title: 'Kod arşivi' },
     users: { list: '/api/v1/auth/users', write: '/api/v1/auth/users', title: 'Kullanıcılar' },
     plans: { list: '/api/v1/plans', write: '/api/v1/plans', title: 'Planlar' },
   } as const
@@ -3183,7 +3186,6 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
       ? { title: '', summary: '', content: '', image_url: '', date: new Date().toISOString().slice(0, 10), status: 'draft' } :
     tab === 'plans'
       ? { title: '', summary: '', content: '', image_url: '', start_date: '', end_date: '', status: 'planned' } :
-    tab === 'code' ? { title: '', description: '', repository_url: 'https://github.com/', language: '', version: '', published: false } :
     { username: '', email: '', role: 'junior', category: 'student', team_role: '', project_association: '', avatar_url: '', active: true, password: '' }
 
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- defaults() tab'a göre saf; her render'da yeniden oluşur
@@ -3229,7 +3231,6 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
     tab === 'categories' ? ['name', 'description'] :
     (tab === 'announcements' || tab === 'achievements') ? ['title', 'summary', 'content', 'image_url', 'date', 'status'] :
     tab === 'plans' ? ['title', 'summary', 'content', 'image_url', 'start_date', 'end_date', 'status'] :
-    tab === 'code' ? ['title', 'description', 'repository_url', 'language', 'version', 'published'] :
     ['username', 'email', 'role', 'category', 'team_role', 'project_association', 'avatar_url', 'active']
 
   // 'approvals' ve 'audit' yazma akışı yoktur; onlar kendi ekranlarını çizer.

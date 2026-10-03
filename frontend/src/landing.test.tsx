@@ -1,6 +1,81 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { PublicHome } from './App'
+import { PublicHome, viewTitles } from './App'
+import { NAV_GROUPS, matchesNav } from './Sidebar'
+import SectionWatermark, { watermarkGlyphs } from './ui/SectionWatermark'
+
+/**
+ * Kod arşivi artık YALNIZCA sidebar'da, kendi kategorisinde.
+ * Bu testler o yerleşimi sabitler: hem panelden hem vitrinden kalırken
+ * menüde bulunması gerekiyor.
+ */
+describe('kod arşivi sidebar kategorisi', () => {
+  const codeGroup = NAV_GROUPS.find((g) => g.items.some((i) => i.view === 'code'))
+
+  it('kendi kategorisinde duruyor, başka grupta değil', () => {
+    expect(codeGroup).toBeDefined()
+    expect(codeGroup!.title).toBe('Kod')
+    // Yalnızca bu kategori kod arşivini içermeli.
+    const others = NAV_GROUPS.filter((g) => g.title !== 'Kod')
+    expect(others.flatMap((g) => g.items).some((i) => i.view === 'code')).toBe(false)
+  })
+
+  it('madde arama ile bulunabiliyor (ad ve açıklama)', () => {
+    const item = codeGroup!.items[0]
+    expect(matchesNav('kod', item)).toBe(true)
+    expect(matchesNav('depo', item)).toBe(true)
+    expect(matchesNav('stok', item)).toBe(false)
+  })
+
+  it('her madde açıklama taşır (menüde ne işe yaradığı belli olsun)', () => {
+    for (const group of NAV_GROUPS) {
+      for (const item of group.items) {
+        expect(item.hint.length, `${item.label} açıklaması boş`).toBeGreaterThan(8)
+      }
+    }
+  })
+
+  it('menüdeki her görünümün üst bar başlığı tanımlı', () => {
+    // Yeni görünüm eklendiğinde (ör. 'code') başlık unutulursa üst bar boş
+    // görünür. NAV_GROUPS ile viewTitles aynı uzunlukta olmalı.
+    const missing = NAV_GROUPS.flatMap((g) => g.items)
+      .map((i) => i.view)
+      .filter((v) => !(v in viewTitles))
+    expect(missing).toEqual([])
+  })
+})
+
+/**
+ * Bölüme göre animasyonlu filigran: her görünüm kendi sembolünü almalı,
+ * tanımsız görünümde çökmeden yedek motife düşmeli.
+ */
+describe('bölüme göre filigran', () => {
+  it('her görünüm için sembol tanımlı ve yol listesini boş değil', () => {
+    for (const [view, glyph] of Object.entries(watermarkGlyphs)) {
+      expect(glyph.label.length, `${view} etiketi boş`).toBeGreaterThan(0)
+      expect(glyph.paths.length, `${view} yolu yok`).toBeGreaterThan(0)
+    }
+  })
+
+  it('yazılım, mekanik ve stok bölümlerine uygun semboller taşır', () => {
+    // "yazılım mekanik gibi şeylere uygun filigran" isteğinin karşılığı.
+    expect(watermarkGlyphs.maintenance.label).toBe('bakım')
+    expect(watermarkGlyphs.inventory.label).toBe('stok listesi')
+    expect(watermarkGlyphs.overview.label).toBe('panel özeti')
+  })
+
+  it('bilinmeyen görünümde yedek sembole düşer, patlamaz', () => {
+    const html = renderToStaticMarkup(<SectionWatermark view="bilinmeyen" />)
+    expect(html).toContain('section-watermark')
+    expect(html).toContain('<title>yazılım</title>')
+  })
+
+  it('ekran okuyucudan gizli ve tıklamayı engellemiyor', () => {
+    const html = renderToStaticMarkup(<SectionWatermark view="members" />)
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).toContain('<title>üyeler</title>')
+  })
+})
 
 /**
  * Ana giriş (vitrin) metinleri: öneriler doğrultusunda sadeleştirildi.
@@ -39,11 +114,14 @@ describe('ana giriş (vitrin)', () => {
     expect(html).not.toContain('Projeleri gör')
   })
 
-  it('kod arşivi bilgilendirir, giriş düğmesi istemez', () => {
-    expect(html).toContain('id="kod-arsivi"')
-    expect(html).toContain('Üyelere Özel Kod Arşivi')
-    expect(html).not.toContain('Giriş yap ve projeleri gör')
-    expect(html).not.toContain('Panele dön ve projeleri gör')
+  it('kod arşivi vitrinden tamamen kaldırıldı', () => {
+    // Kod arşivi artık ne vitrinde ne de panelde yer alıyor.
+    expect(html).not.toContain('id="kod-arsivi"')
+    expect(html).not.toContain('Üyelere Özel Kod Arşivi')
+    expect(html).not.toContain('Kod arşivini gör')
+    // Onun yerine vitrin plan/etkinlik bölümünü gösteriyor.
+    expect(html).toContain('id="etkinlikler"')
+    expect(html).toContain('<dd>plan</dd>')
   })
 
   it('iletişim metni güncel', () => {

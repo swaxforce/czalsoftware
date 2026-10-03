@@ -1,30 +1,40 @@
-/* ============================================================
+﻿/* ============================================================
    ORDEXA Studios — Kulüp işletim sistemi arayüzü
    Modern, katmanlı ve tema duyarlı tasarım sistemi.
    ============================================================ */
 
 :root {
   color-scheme: light;
-  /* Sıcak & modern palet: krem zemin, amber vurgu — klinik yeşil-gri yerine. */
-  --ink: #1d1712;
-  --ink-soft: #50453a;
-  --muted: #8b7d6d;
-  --line: #ece3d6;
-  --line-strong: #ddd1bf;
-  --paper: #fffdf9;
+  /* CANLI İKİLİ PALET: "elektrik indigo + camgöbeği".
+     Eski sıcak krem/amber paleti yerine geçildi: zemin soğuk ve temiz,
+     vurgu çifti (duo) indigo → cyan. Tüm buton/hover parıltıları bu
+     ikiliden beslenir; `--lime` adı eski koddan kaldığı için korundu. */
+  --duo-1: #5b5bf6;          /* indigo — birincil vurgu */
+  --duo-2: #12c8e0;          /* cyan  — ikincil vurgu */
+  --duo-1-deep: #4a3fd6;
+  --duo-2-deep: #0a9fb4;
+  --duo-grad: linear-gradient(135deg, var(--duo-1) 0%, var(--duo-2) 100%);
+  --duo-glow: 91 91 246;     /* RGB üçlüsü: box-shadow/halo için */
+  --duo-glow-2: 18 200 224;
+  --ink: #151933;
+  --ink-soft: #454b6b;
+  --muted: #7a809c;
+  --line: #e6e8f5;
+  --line-strong: #d2d6ea;
+  --paper: #fcfcff;
   --card: #ffffff;
-  --bg: #faf6ef;
-  --bg-soft: #f3ede3;
-  --nav: #211a14;
-  --nav-ink: #efe7db;
-  --nav-muted: #ab9c88;
-  --lime: #ffb454;
-  --lime-ink: #2a1a05;
-  --red: #e05a44;
-  --amber: #d97e1c;
-  --cyan: #3fb8a8;
+  --bg: #f5f6fc;
+  --bg-soft: #eceefa;
+  --nav: #0f1226;
+  --nav-ink: #eef0fb;
+  --nav-muted: #9096b5;
+  --lime: var(--duo-1);
+  --lime-ink: #ffffff;
+  --red: #f0436a;
+  --amber: #e8871a;
+  --cyan: var(--duo-2);
   /* Vitrin (ana giriş) başlıklarındaki vurgulu kısım için marka tonu. */
-  --brand-em: #b4651a;
+  --brand-em: #4a3fd6;
   --radius: 18px;
   --radius-sm: 11px;
 
@@ -35,33 +45,39 @@
   --surface: var(--card);
   --surface-soft: var(--bg-soft);
   --overlay: rgba(28, 20, 12, .5);
-  --shadow-sm: 0 1px 2px rgba(48, 32, 16, .05), 0 10px 24px -18px rgba(48, 32, 16, .5);
-  --shadow-md: 0 24px 50px -30px rgba(48, 32, 16, .5);
-  --ring: 0 0 0 3px rgba(255, 180, 84, .45);
+  --shadow-sm: 0 1px 2px rgba(30, 34, 70, .06), 0 10px 24px -18px rgba(30, 34, 70, .45);
+  --shadow-md: 0 24px 50px -30px rgba(30, 34, 70, .45);
+  /* Odak halkası ve buton halesi ikili paletten; RGB üçlüsüyle çok halka. */
+  --ring: 0 0 0 3px rgba(var(--duo-glow), .38);
+  --ring-2: 0 0 0 3px rgba(var(--duo-glow-2), .34);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  /* Koyu temada da sıcak kömür tonları (soğuk yeşil-siyah yerine). */
-  --ink: #f0e9e0;
-  --ink-soft: #cfc4b6;
-  --muted: #a1937f;
-  --line: #38302a;
-  --line-strong: #4a4038;
-  --paper: #211c18;
-  --card: #241f1a;
-  --bg: #171310;
-  --bg-soft: #1e1915;
-  --nav: #12100e;
-  --nav-ink: #efe7db;
-  --nav-muted: #a89a86;
-  --lime: #ffc061;
-  --lime-ink: #2a1a05;
-  --brand-em: #ffcf8a;
+  /* Koyu temada da aynı ikili: daha açık indigo/cyan, derin lacivert zemin. */
+  --duo-1: #7b7bff;
+  --duo-2: #2ad8ef;
+  --duo-1-deep: #5b5bf6;
+  --duo-2-deep: #12c8e0;
+  --ink: #eef0fb;
+  --ink-soft: #c3c8e0;
+  --muted: #9096b5;
+  --line: #242a48;
+  --line-strong: #333b63;
+  --paper: #0f1329;
+  --card: #141830;
+  --bg: #0b0e1c;
+  --bg-soft: #1a1f3a;
+  --nav: #070a16;
+  --nav-ink: #eef0fb;
+  --nav-muted: #868db0;
+  --lime: var(--duo-1);
+  --lime-ink: #ffffff;
+  --brand-em: #a5a6ff;
   /* Karanlık temada yüzeyler kart rengini yansıtır (beyaz "balon" olmaz). */
-  --panel: #241f1a;
-  --surface: #241f1a;
-  --surface-soft: #1e1915;
+  --panel: #141830;
+  --surface: #141830;
+  --surface-soft: #1a1f3a;
   --overlay: rgba(8, 6, 4, .62);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 26px -20px rgba(0, 0, 0, .8);
   --shadow-md: 0 26px 60px -34px rgba(0, 0, 0, .9);
@@ -114,8 +130,9 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 }
 
 /* --- butonlar --- */
+/* Birincil düğme ikili degrade: hover'da renk değişimi + RGB çevre halesi. */
 .primary-button {
-  background: var(--lime);
+  background: var(--duo-grad);
   color: var(--lime-ink);
   border: 0;
   border-radius: 999px;
@@ -125,10 +142,25 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  box-shadow: var(--shadow-sm);
-  transition: transform .15s ease, filter .15s ease;
+  box-shadow:
+    0 0 0 1px rgb(var(--duo-glow) / .35),
+    0 10px 24px -14px rgb(var(--duo-glow) / .8),
+    var(--shadow-sm);
+  transition:
+    transform .18s cubic-bezier(.2, .8, .3, 1),
+    box-shadow .25s ease,
+    filter .2s ease;
 }
-.primary-button:hover { transform: translateY(-1px); filter: brightness(1.04); }
+.primary-button:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08) saturate(1.1);
+  box-shadow:
+    0 0 0 1px rgb(var(--duo-glow-2) / .6),
+    0 0 0 5px rgb(var(--duo-glow) / .18),
+    0 0 26px -4px rgb(var(--duo-glow-2) / .7),
+    var(--shadow-md);
+}
+.primary-button:active { transform: translateY(0); }
 .primary-button.small { padding: 10px 18px; font-size: 14px; }
 
 .ghost-button, .outline-button {
@@ -160,7 +192,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   white-space: nowrap;
 }
 .role-badge em { font-style: normal; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); }
-.role-badge.admin { background: rgba(255, 180, 84, .22); border-color: rgba(255, 180, 84, .6); }
+.role-badge.admin { background: rgba(var(--duo-glow), .22); border-color: rgba(var(--duo-glow), .6); }
 .role-badge.senior { background: rgba(63, 195, 204, .16); border-color: rgba(63, 195, 204, .45); }
 .role-badge.junior { background: var(--bg-soft); }
 
@@ -168,8 +200,8 @@ input:focus-visible, select:focus-visible, button:focus-visible {
    eşit yetkili ama kurucu başka bir yönetici tarafından düşürülemez. */
 .owner-badge {
   display: inline-flex; align-items: center; gap: 5px;
-  border: 1px solid rgba(201, 138, 28, .55);
-  background: rgba(201, 138, 28, .14);
+  border: 1px solid rgb(var(--duo-glow) / .55);
+  background: rgb(var(--duo-glow) / .14);
   color: var(--amber);
   border-radius: 999px; padding: 4px 10px;
   font-size: 11px; font-weight: 700; white-space: nowrap;
@@ -238,8 +270,8 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   margin: 0;
   padding: 11px 14px;
   border-radius: var(--radius-sm);
-  background: rgba(120, 180, 90, .14);
-  border: 1px solid rgba(120, 180, 90, .35);
+  background: rgb(var(--duo-glow-2) / .14);
+  border: 1px solid rgb(var(--duo-glow-2) / .38);
   color: var(--ink-soft);
   font-size: 13px;
 }
@@ -270,7 +302,7 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
 .pw-bars span { height: 6px; flex: 1; border-radius: 999px; background: var(--line-strong); transition: background .2s ease; }
 .pw-meter.level-1 .pw-bars span.on { background: var(--red); }
 .pw-meter.level-2 .pw-bars span.on { background: var(--amber); }
-.pw-meter.level-3 .pw-bars span.on, .pw-meter.level-4 .pw-bars span.on { background: #6fae4e; }
+.pw-meter.level-3 .pw-bars span.on, .pw-meter.level-4 .pw-bars span.on { background: #0aa5b8; }
 .pw-label { margin: 0; font-size: 12px; color: var(--muted); }
 .pw-label strong { color: var(--ink); }
 .pw-tips { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted); display: grid; gap: 2px; }
@@ -360,8 +392,8 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   justify-content: flex-end;
   gap: 26px;
   padding: clamp(32px, 5vw, 64px);
-  background: linear-gradient(160deg, #2b2118 0%, #171310 60%, #241f1a 100%);
-  color: #f0e9e0;
+  background: linear-gradient(160deg, #1a1f45 0%, #0b0e1c 60%, #141830 100%);
+  color: #eef0fb;
 }
 .login-aside strong {
   position: relative;
@@ -375,7 +407,7 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   position: absolute;
   inset: auto -20% 40% 30%;
   height: 340px;
-  background: radial-gradient(circle, rgba(255, 180, 84, .38), transparent 65%);
+  background: radial-gradient(circle, rgba(var(--duo-glow), .38), transparent 65%);
   filter: blur(10px);
 }
 .login-aside .aside-list {
@@ -388,21 +420,39 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   font-size: 13px;
   color: #b8cbbd;
 }
-.login-aside .aside-list b { color: #f0e9e0; margin-right: 6px; }
+.login-aside .aside-list b { color: #eef0fb; margin-right: 6px; }
 
 /* ============================================================
    Uygulama kabuğu
    ============================================================ */
 
-.app-shell { display: flex; min-height: 100vh; background: var(--bg); }
+/* Kabuk "yığın" (stacking context) olmalı: SectionWatermark `position: fixed`
+   ve `z-index: 0` ile arkada durur; `.content` ise `position: relative`
+   + `z-index: 1` ile onun ÜSTÜNDE çizilir. Z-index'sız durumda filigran
+   metnin önüne geçip okunurluğu bozuyordu. */
+.app-shell {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 100vh;
+  background: var(--bg);
+}
 
 .sidebar {
   position: sticky;
   top: 0;
+  /* Sidebar da filigranın üstünde (koyu zemin zaten opak). */
+  z-index: 2;
   align-self: flex-start;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  /* Dikey ritim tek yerde tanımlanır: grup arası, grup içi ve öğe arası
+     boşluklar eskiden farklı yerlerde dağınıkydı, ekran "dağınık" görünüyordu.
+     --nav-gap: gruplar arası, --nav-item-gap: öğeler arası, --nav-pad: öğe iç boşluğu. */
+  --nav-gap: 12px;
+  --nav-item-gap: 2px;
+  --nav-pad: 8px 11px;
+  gap: var(--nav-gap);
   width: 264px;
   flex: 0 0 264px;
   /* Menü kendi içinde kayar: uzun gruplarda "Hesap" bloğu ekranın dışına
@@ -424,7 +474,11 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   border-radius: 999px;
 }
 
-.nav-group { display: grid; gap: 6px; }
+/* Grup içi boşluk 2px: eskiden 6px idi, gruplar arasıyla aynı ölçüde
+   hissedildiği için liste "kopuk" duruyordu. Grup başlığı ile ilk madde
+   arasında ince bir ayraç var; madde–madde arası boşluk neredeyse hiç yok. */
+.nav-group { display: grid; gap: var(--nav-item-gap); }
+.nav-group + .nav-group { margin-top: 4px; }
 .nav-group.bottom { margin-top: auto; }
 
 /* Gruba ait düz metin başlık ("Hesap"). Buton olmayan sade etiket. */
@@ -451,7 +505,7 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   transition: border-color .15s ease, background .15s ease;
 }
 .nav-search:focus-within {
-  border-color: rgba(255, 180, 84, .55);
+  border-color: rgba(var(--duo-glow), .55);
   background: rgba(255, 255, 255, .08);
 }
 .nav-search-icon {
@@ -497,6 +551,7 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
 }
 
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -505,18 +560,47 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   border: 1px solid transparent;
   background: transparent;
   color: var(--nav-muted);
-  padding: 9px 11px;
+  padding: var(--nav-pad);
   border-radius: 12px;
   font-size: 14px;
   font-weight: 500;
-  transition: background .15s ease, color .15s ease, transform .15s ease;
+  transition:
+    background .18s ease,
+    color .18s ease,
+    transform .18s cubic-bezier(.2, .8, .3, 1),
+    box-shadow .22s ease;
 }
-.nav-item:hover { color: #fff; background: rgba(255, 255, 255, .07); }
+/* Hover: yazı beyazlaşır, yüzey canlı bir tona döner ve hafifçe içeri
+   kayar — "canlı menü" hissi (eskiden yalnız soluk bir yüzey vardı). */
+.nav-item:hover {
+  color: #fff;
+  background: rgb(var(--duo-glow) / .18);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--duo-glow-2) / .35),
+    0 0 18px -8px rgb(var(--duo-glow) / .8);
+  transform: translateX(2px);
+}
+/* Etkin madde: ikili degrade + sol kenarda parlak çubuk. */
 .nav-item.active {
-  color: var(--lime-ink);
-  background: var(--lime);
+  color: #fff;
+  background: var(--duo-grad);
   font-weight: 700;
-  box-shadow: var(--shadow-sm);
+  box-shadow:
+    0 0 0 1px rgb(var(--duo-glow-2) / .5),
+    0 8px 22px -12px rgb(var(--duo-glow) / .9);
+  transform: none;
+}
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 50%;
+  width: 3px;
+  height: 60%;
+  border-radius: 0 3px 3px 0;
+  background: #fff;
+  transform: translateY(-50%);
+  opacity: .9;
 }
 
 /* İkon sabit genişlikte: emojiler satır yüksekliğini bozuyordu. */
@@ -536,7 +620,7 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
    yüzden "Panel özetiBugünün durumu: …" iç içe akıyordu. */
 .nav-text {
   display: grid;
-  gap: 2px;
+  gap: 1px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -545,23 +629,26 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   font-size: 13.5px;
   font-weight: 600;
   letter-spacing: -.01em;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Açıklama TEK satır: iki satıra taşınca her madde ~10px büyüyor ve
+   14 maddelik menü ekranı taşıyordu. Uzun metin "…" ile kısalır. */
 .nav-text small {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
   overflow: hidden;
-  font-size: 11.5px;
-  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.3;
   color: inherit;
-  opacity: .72;
+  opacity: .7;
 }
-.nav-item.active .nav-icon { background: rgba(42, 26, 5, .16); }
-.nav-item.active .nav-text small { opacity: .78; }
-.nav-item.theme-toggle { border-color: rgba(255, 255, 255, .16); }
+.nav-item.active .nav-icon { background: rgb(255 255 255 / .22); }
+.nav-item.active .nav-text small { opacity: .85; color: #fff; }
+.nav-item.theme-toggle { border-color: rgb(var(--duo-glow-2) / .3); }
 /* Menüde düşük stok sayacı: hatırlatıcı yalnızca sayfada kalmasın. */
 .nav-badge {
   margin-left: auto; font-style: normal; font-size: .72rem; font-weight: 800;
@@ -569,7 +656,7 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   background: rgba(255, 255, 255, .14); color: #fff;
 }
 .nav-badge.warn { background: var(--red); color: #fff; }
-.nav-item.active .nav-badge { background: rgba(27, 39, 30, .18); color: var(--lime-ink); }
+.nav-item.active .nav-badge { background: rgb(255 255 255 / .22); color: var(--lime-ink); }
 
 /* ── Mobil kayan menü (hamburger) ─────────────────────────────────────── */
 /* iPhone home bar'ının üstünde kalmak için güvenli alan payı */
@@ -623,7 +710,10 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
 .user-chip-text strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .user-chip-text .role-badge { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .16); color: var(--nav-ink); }
 
+/* İçerik, filigranın (z-index: 0) üstünde çizilir. */
 .content {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   padding: 30px clamp(20px, 3.6vw, 52px) 60px;
@@ -733,7 +823,7 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
 .stat-card span { font: 500 10px/1 'DM Mono', monospace; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 .stat-card strong { font-size: clamp(30px, 3vw, 40px); letter-spacing: -.03em; }
 .stat-card small { color: var(--muted); font-size: 12px; }
-.stat-card.accent { background: linear-gradient(150deg, rgba(255, 180, 84, .22), var(--card) 70%); }
+.stat-card.accent { background: linear-gradient(150deg, rgba(var(--duo-glow), .22), var(--card) 70%); }
 .stat-card.warning strong { color: var(--amber); }
 
 .panel {
@@ -784,7 +874,7 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
 }
 .status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .status.available { color: #2f7d44; background: rgba(63, 195, 108, .14); border-color: rgba(63, 195, 108, .3); }
-.status.in_use { color: var(--amber); background: rgba(201, 138, 28, .14); border-color: rgba(201, 138, 28, .3); }
+.status.in_use { color: var(--amber); background: rgb(var(--duo-glow) / .14); border-color: rgb(var(--duo-glow) / .3); }
 .status.maintenance { color: var(--red); background: rgba(212, 84, 63, .12); border-color: rgba(212, 84, 63, .28); }
 .status.retired { color: var(--muted); }
 
@@ -875,7 +965,7 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
   padding: 22px;
   border-radius: var(--radius);
   border: 1px solid var(--line);
-  background: linear-gradient(150deg, rgba(255, 180, 84, .16), var(--card) 60%);
+  background: linear-gradient(150deg, rgba(var(--duo-glow), .16), var(--card) 60%);
   box-shadow: var(--shadow-sm);
 }
 .identity-card h1 { font-size: clamp(22px, 2.4vw, 30px); }
@@ -907,12 +997,85 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
   padding: 12px;
   font-weight: 600;
 }
-.theme-row button.selected { border-color: var(--lime); background: rgba(255, 180, 84, .18); color: var(--ink); }
+.theme-row button.selected { border-color: var(--lime); background: rgba(var(--duo-glow), .18); color: var(--ink); }
 
 /* ============================================================
-   Yönetim paneli
-   ============================================================ */
+   CANLI BUTONLAR: hover'da renk değişimi + RGB çevre halesi
+   ============================================================
+   Kullanıcı isteği: "butonlara üzerine gelince renk değiştirsin veya
+   etrafında rgb çıksın". Tek bir kural kümesi bunu tüm buton
+   ailelerine (birincil, hayalet, çerçeve, sekme, kart, ikon düğmesi)
+   aynı anda veriyor: hover'da indigo→cyan degrade zemin + iki renkli
+   dış halo (RGB hissi). `rgb(var(--duo-glow) / a)` sayesinde halo rengi
+   paletten gelir, tema değişince otomatik uyar. */
+:is(.primary-button, .outline-button, .ghost-button, .danger-button) {
+  transition:
+    transform .18s cubic-bezier(.2, .8, .3, 1),
+    box-shadow .25s ease,
+    border-color .2s ease,
+    background .2s ease,
+    color .2s ease,
+    filter .2s ease;
+}
+/* Çerçeve/hayalet düğmeler: üzerine gelince marka rengi dolar. */
+.outline-button:hover,
+.ghost-button:hover {
+  border-color: transparent;
+  background: var(--duo-grad);
+  color: #fff;
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 0 1px rgb(var(--duo-glow) / .55),
+    0 0 0 4px rgb(var(--duo-glow) / .18),
+    0 0 22px -4px rgb(var(--duo-glow-2) / .55),
+    var(--shadow-sm);
+}
+/* Tehlike rengi taşıyan düğme: kırmızıya gider, halo da kırmızı. */
+.danger-button:hover {
+  border-color: transparent;
+  background: var(--red);
+  color: #fff;
+  box-shadow:
+    0 0 0 1px rgb(240 67 106 / .5),
+    0 0 20px -6px rgb(240 67 106 / .6);
+}
+/* Küçük yuvarlak düğmeler (tema, yardım, filtre, panel aç/kapa, liste
+   düğmesi): sadece renk + ince halo, yer değiştirme yok. */
+:is(
+  .theme-toggle:not(.nav-item),
+  .panel-collapse,
+  .admin-list-toggle button,
+  .export-buttons button,
+  .plans-filter button,
+  .row-actions button,
+  .combo-list .combo-create
+):hover {
+  border-color: rgb(var(--duo-glow) / .55);
+  color: var(--duo-1-deep);
+  box-shadow:
+    0 0 0 3px rgb(var(--duo-glow) / .14),
+    0 0 18px -6px rgb(var(--duo-glow-2) / .6);
+}
+/* Yönetim paneli sekmeleri: seçili olan hariç herkes canlıya döner. */
+.admin-tabs button:not(.selected):hover {
+  border-color: rgb(var(--duo-glow) / .5);
+  background: rgb(var(--duo-glow) / .08);
+  color: var(--duo-1-deep);
+  box-shadow: 0 0 16px -6px rgb(var(--duo-glow) / .7);
+}
+:root[data-theme='dark'] .outline-button:hover,
+:root[data-theme='dark'] .ghost-button:hover { color: #0b0e1c; }
+:root[data-theme='dark'] :is(
+  .theme-toggle:not(.nav-item),
+  .panel-collapse,
+  .admin-list-toggle button,
+  .export-buttons button,
+  .plans-filter button,
+  .row-actions button,
+  .admin-tabs button:not(.selected):hover
+):hover { color: var(--duo-2); }
 
+/* ── Yönetim paneli ───────────────────────────────────────────── */
 .admin-page { display: grid; gap: 18px; }
 .admin-page .panel-head { padding: 0 0 4px; }
 .role-legend { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -985,7 +1148,7 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
 }
 .brand-text { font: 600 14px/1 'DM Sans', sans-serif; letter-spacing: .16em; text-transform: uppercase; }
 .brand-text em { font-style: normal; font-family: 'Playfair Display', serif; letter-spacing: 0; text-transform: none; color: var(--muted); }
-.nav-label + .brand-badge, .sidebar .brand-badge { color: #f0e9e0; }
+.nav-label + .brand-badge, .sidebar .brand-badge { color: #eef0fb; }
 .sidebar .brand-badge.small { justify-content: flex-start; }
 .sidebar .brand-badge.small .brand-mark { background: var(--lime); }
 
@@ -1007,7 +1170,7 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--line);
 }
-:root[data-theme='dark'] .public-nav { background: rgba(16, 22, 15, .88); }
+:root[data-theme='dark'] .public-nav { background: rgb(11 14 28 / .9); }
 
 .public-links { display: flex; gap: 22px; margin-left: auto; font-size: 14px; font-weight: 500; }
 .public-links a { text-decoration: none; color: var(--muted); }
@@ -1054,15 +1217,15 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
   border-radius: 32px;
   overflow: hidden;
   background:
-    radial-gradient(circle at 26% 16%, rgba(255, 180, 84, .34), transparent 55%),
-    linear-gradient(160deg, #2b2118, #14100d);
+    radial-gradient(circle at 26% 16%, rgba(var(--duo-glow), .34), transparent 55%),
+    linear-gradient(160deg, #1a1f45, #0a0d1e);
   box-shadow: var(--shadow-md);
 }
-.hero-mark { position: relative; font: 700 clamp(60px, 9vw, 118px)/1 'DM Mono', monospace; color: #f5e9d8; letter-spacing: -.05em; }
+.hero-mark { position: relative; font: 700 clamp(60px, 9vw, 118px)/1 'DM Mono', monospace; color: #eef0fb; letter-spacing: -.05em; }
 .glow { position: absolute; border-radius: 50%; filter: blur(34px); }
-.glow-one { width: 200px; height: 200px; top: -40px; right: -30px; background: rgba(255, 180, 84, .42); }
-.glow-two { width: 260px; height: 260px; bottom: -70px; left: -40px; background: rgba(63, 184, 168, .26); }
-.orbit { position: absolute; border-radius: 50%; border: 1px solid rgba(234, 243, 232, .22); }
+.glow-one { width: 200px; height: 200px; top: -40px; right: -30px; background: rgba(var(--duo-glow), .42); }
+.glow-two { width: 260px; height: 260px; bottom: -70px; left: -40px; background: rgb(var(--duo-glow-2) / .3); }
+.orbit { position: absolute; border-radius: 50%; border: 1px solid rgb(238 240 251 / .22); }
 .orbit-one { width: 72%; height: 46%; transform: rotate(-18deg); animation: float 9s ease-in-out infinite; }
 .orbit-two { width: 88%; height: 62%; transform: rotate(12deg); animation: float 12s ease-in-out infinite reverse; }
 
@@ -1096,8 +1259,8 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  background: rgba(255, 180, 84, .22);
-  border: 1px solid rgba(255, 180, 84, .5);
+  background: rgba(var(--duo-glow), .22);
+  border: 1px solid rgba(var(--duo-glow), .5);
   font-size: 16px;
 }
 
@@ -1309,10 +1472,14 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
     transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s ease;
   }
   .mtab:active { transform: scale(.96); }
+  /* Etkin sekme ikili degrade + dış halo (masaüstü butonlarıyla aynı his). */
   .mtab.is-active {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: var(--paper);
+    background: var(--duo-grad);
+    border-color: transparent;
+    color: #fff;
+    box-shadow:
+      0 0 0 1px rgb(var(--duo-glow-2) / .5),
+      0 8px 20px -10px rgb(var(--duo-glow) / .9);
   }
   .mtab-badge {
     font-style: normal;
@@ -1360,20 +1527,21 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
   }
 
   /* Menü maddeleri: 52px dokunma alanı, basınca küçük geri bildirim. */
-  .nav-group { display: grid; gap: 4px; }
+  .nav-group { display: grid; gap: var(--nav-item-gap); }
   .nav-group.bottom { margin-top: 20px; }
   .nav-item { min-height: 52px; padding: 11px 12px; font-size: 15px; border-radius: 15px; }
   .nav-item.active { border-radius: 15px; }
-  .nav-item:active { transform: scale(.98); background: rgba(255, 255, 255, .1); }
+  .nav-item:active { transform: scale(.98); background: rgb(var(--duo-glow) / .3); }
   .nav-icon { width: 32px; height: 32px; font-size: 16px; border-radius: 10px; }
   .nav-text strong { font-size: 14.5px; }
-  .nav-text small { font-size: 12px; -webkit-line-clamp: 2; }
+  /* Dokunmatikte tek satır yeterli; eski iki satır kuralı kalktı. */
+  .nav-text small { font-size: 12px; }
   .nav-search { padding: 0 13px; }
   .nav-search input { padding: 14px 0; font-size: 16px; }
 
   /* Arkada karartma: hafif bulanıklık. */
   .nav-backdrop {
-    background: rgba(20, 14, 8, .42);
+    background: rgba(8, 10, 26, .48);
     -webkit-backdrop-filter: blur(3px);
     backdrop-filter: blur(3px);
     animation: fadeIn .2s ease;
@@ -1505,7 +1673,7 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
 }
 .link-button:hover { text-decoration: underline; }
 
-.attention-panel { border-color: rgba(201, 138, 28, .35); }
+.attention-panel { border-color: rgb(var(--duo-glow) / .4); }
 
 /* (.quick-row kaldırıldı: aynı hedefler sol menüde de vardı — sadeleştirme.) */
 
@@ -1521,8 +1689,8 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
   border-radius: calc(var(--radius) + 6px);
   border: 1px solid var(--line);
   background:
-    radial-gradient(120% 140% at 100% 0%, rgba(255, 180, 84, .16) 0%, transparent 55%),
-    linear-gradient(160deg, var(--nav) 0%, #2b2118 100%);
+    radial-gradient(120% 140% at 100% 0%, rgba(var(--duo-glow), .16) 0%, transparent 55%),
+    linear-gradient(160deg, var(--nav) 0%, #1a1f45 100%);
   color: var(--nav-ink);
   box-shadow: var(--shadow-md);
 }
@@ -1768,13 +1936,13 @@ html[data-motion="off"] *::after {
    gölgeyi taşır, içerik yalnızca dizilimi kurar. */
 .task-card { display: grid; gap: 8px; }
 .task-card.status-done { opacity: 0.72; }
-.task-card.status-in_progress .task-status { background: rgba(255, 180, 84, .18); color: var(--amber); }
+.task-card.status-in_progress .task-status { background: rgba(var(--duo-glow), .18); color: var(--amber); }
 .task-card header { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
 .task-card p { margin: 0; color: var(--muted); font-size: 0.9rem; }
 .task-status { font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--bg-soft); color: var(--ink-soft); }
 .task-status.open { background: var(--bg-soft); }
-.task-status.in_progress { background: rgba(255, 180, 84, .18); color: var(--amber); }
-.task-status.done { background: rgba(63, 184, 168, .18); color: #1c7f6d; }
+.task-status.in_progress { background: rgba(var(--duo-glow), .18); color: var(--amber); }
+.task-status.done { background: rgb(var(--duo-glow-2) / .2); color: #0a7d90; }
 .task-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .task-meta .due { color: var(--muted, #5d6478); font-size: 0.8rem; }
 .task-meta .due.overdue { color: #d94848; font-weight: 700; }
@@ -1926,16 +2094,17 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 }
 
 /* ══ Yüzen sohbet ═════════════════════════════════════════════════ */
+/* Masaüstü: 22px köşede durur, alt bar yok. */
 .chat-fab {
   position: fixed; right: 22px; bottom: calc(22px + var(--safe-b, 0px)); z-index: 60;
   width: 54px; height: 54px; border-radius: 50%;
   border: none; cursor: pointer; font-size: 22px;
-  background: linear-gradient(135deg, #6b8afd, #9d6bff);
-  color: #fff; box-shadow: 0 10px 28px rgba(107, 138, 253, .45);
-  transition: transform .2s ease, box-shadow .2s ease;
+  background: var(--duo-grad);
+  color: #fff; box-shadow: 0 10px 28px rgb(var(--duo-glow) / .45);
+  transition: transform .2s ease, box-shadow .2s ease, opacity .2s ease;
 }
 .chat-fab:hover { transform: translateY(-3px) scale(1.04); }
-.chat-fab.is-open { background: linear-gradient(135deg, #d4543f, #ff8a5b); }
+.chat-fab.is-open { background: linear-gradient(135deg, var(--red), #ff8a5b); }
 .chat-badge {
   position: absolute; top: -3px; right: -3px;
   min-width: 20px; height: 20px; padding: 0 5px;
@@ -2037,7 +2206,27 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 
 @media (max-width: 720px) {
   .chat-panel { right: 12px; left: 12px; width: auto; bottom: 80px; }
-  .chat-fab { right: 14px; bottom: calc(14px + var(--safe-b, 0px)); }
+  .bar-row { grid-template-columns: 90px 1fr; }
+
+  /* ── Alt bar (Dock) çakışması ──────────────────────────────────────
+     Şikâyet: sohbet butonu "Envanter / Duyurular / Üyeler" ikonlarının
+     ÜSTÜNE denk geliyor, o ikonlara basılamıyordu.
+     Sebep: Dock `--mnav-h` (68px) + güvenli alan yüksekliğinde ve
+     `z-index: 70` ile dururken, `.chat-fab` sabit 14px'de kalıyordu.
+     Çözüm: alt barı bir "zemin" gibi düşün — yüzen her şey onun ÜSTÜNDE
+     ve `bottom` değeri alt barın yüksekliğini + payı içerecek şekilde
+     hesaplanır: `--mnav-h + --safe-b + pay`. */
+  .chat-fab {
+    right: 16px;
+    bottom: calc(var(--mnav-h) + var(--safe-b) + 16px);
+    width: 52px; height: 52px;
+    /* Dokunma alanı 52px; ikonların üstüne binmesin diye yatay pay. */
+    z-index: 72;   /* Dock'un (70) üstünde: her zaman basılabilir */
+    box-shadow: 0 8px 22px rgb(var(--duo-glow) / .5);
+  }
+  /* Sohbet açıkken buton gizlenir: çekmece zaten sağdan geliyor. */
+  .chat-fab.is-open { opacity: 0; pointer-events: none; }
+  .chat-panel { bottom: calc(var(--mnav-h) + var(--safe-b) + 76px); }
   .bar-row { grid-template-columns: 90px 1fr; }
   .room-svg svg { min-height: 220px; }
 }
@@ -2122,7 +2311,7 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 .notice-fresh p { margin: 0; }
 .notice-fresh button {
   justify-self: start; border: 0; cursor: pointer; padding: 7px 12px; border-radius: 999px;
-  background: rgba(27, 39, 30, .16); color: inherit; font-weight: 700;
+  background: rgb(255 255 255 / .2); color: inherit; font-weight: 700;
 }
 .notice-backdrop { position: fixed; inset: 0; z-index: 64; }
 .notice-panel {
@@ -2158,18 +2347,49 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 }
 .last-updated button:hover { border-color: var(--line-strong); }
 .offline-banner {
-  position: sticky; top: 0; z-index: 90;
+  position: fixed;
+  /* Mobilde üst bar yapışkan (sticky) ve z-index 60; şerit onun
+     ÜSTÜNDE kalmalı yoksa "çevrimdışı" yazısı başlığın arkasında
+     görünmez oluyordu. */
+  top: 0; left: 0; right: 0; z-index: 91;
   padding: 9px 16px; text-align: center; font-size: .82rem; font-weight: 600;
-  background: var(--amber); color: #1c1300;
+  background: var(--amber); color: #2a1500;
+  box-shadow: 0 4px 14px -8px rgba(0, 0, 0, .5);
+}
+@media (max-width: 900px) {
+  /* Şerit görünürken üst bar aşağı kayar: ikisi üst üste binmesin. */
+  .offline-banner ~ .app-shell .topbar { top: 0; }
 }
 .pwa-hint {
-  position: fixed; left: 18px; bottom: calc(18px + var(--safe-b, 0px)); z-index: 59;
+  position: fixed; left: 18px; bottom: calc(18px + var(--safe-b, 0px)); z-index: 72;
   display: flex; align-items: center; gap: 10px;
   max-width: min(430px, calc(100vw - 110px));
   padding: 10px 12px; border-radius: 14px; font-size: .8rem;
   background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-md);
 }
-.pwa-hint > button:last-child { border: none; background: none; color: var(--muted); font-size: 17px; cursor: pointer; }
+/* Kapatma düğmesi: 44x44 dokunma alanı. Önceki kural `button:last-child`
+   idi ve mobilde alt barın altında kaldığı için basılamıyordu. */
+.pwa-hint__close {
+  flex: 0 0 auto;
+  width: 44px; height: 44px;
+  display: grid; place-items: center;
+  margin: -6px -6px -6px 0;
+  border: none; background: none; color: var(--muted);
+  font-size: 20px; line-height: 1; cursor: pointer;
+  border-radius: 10px;
+  transition: background .15s ease, color .15s ease;
+}
+.pwa-hint__close:hover { background: var(--bg-soft); color: var(--ink); }
+.pwa-hint__close:focus-visible { outline: none; box-shadow: var(--ring); }
+
+@media (max-width: 768px) {
+  /* Alt barın üstüne çık: sohbet butonunun yanına sığmayınca tam yukarıda. */
+  .pwa-hint {
+    left: 12px; right: 12px;
+    bottom: calc(var(--mnav-h) + var(--safe-b) + 76px);
+    max-width: none;
+  }
+}
 
 .resume-grid { display: grid; gap: 16px; }
 @media (min-width: 980px) { .resume-grid { grid-template-columns: repeat(2, 1fr); } }
@@ -2182,7 +2402,7 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 @media (max-width: 900px), (hover: none) { .shortcut-hint { display: none; } }
 
 /* ══ Karanlık tema ince ayarları (kontrast) ═════════════════════════ */
-:root[data-theme='dark'] .status.available { color: #86e3a2; }
+:root[data-theme='dark'] .status.available { color: #4fe3f0; }
 :root[data-theme='dark'] .danger-text,
 :root[data-theme='dark'] .admin-list article.overdue strong { color: #ff8f7a; }
 :root[data-theme='dark'] .bar-fill { background: linear-gradient(90deg, #3f63e8, #7a4ae0); }
@@ -2454,8 +2674,8 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 .quick-card strong { font-size: 14.5px; }
 .quick-card small { color: var(--muted); font-size: 12px; }
 .quick-card.accent { border-color: var(--lime); background: var(--lime); color: var(--lime-ink); }
-.quick-card.accent > span { background: rgba(27, 39, 30, .12); }
-.quick-card.accent small { color: rgba(27, 39, 30, .72); }
+.quick-card.accent > span { background: rgb(255 255 255 / .2); }
+.quick-card.accent small { color: rgb(255 255 255 / .8); }
 
 /* ══ Ödünç talebi: stoktan ürün seçme kartları ════════════════════ */
 .request-grid {
@@ -2610,13 +2830,19 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   .app-dock .dock-panel {
     height: var(--mnav-h) !important;
     border-radius: 22px;
-    margin: 0 12px 10px;
+    /* Sağ kenar payı büyütülür: yüzen sohbet butonu (sağ altta) son
+       ikonun ("Üyeler") üstüne binmesin. 5 ikon + pay dar ekrana sığmazsa
+       gap küçülür, ama çakışma hiçbir genişlikte olmamalı. */
+    margin: 0 76px 10px 12px;
     background: color-mix(in srgb, var(--card) 78%, transparent);
     -webkit-backdrop-filter: saturate(180%) blur(24px);
     backdrop-filter: saturate(180%) blur(24px);
     border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
     box-shadow: 0 12px 32px -12px rgba(0, 0, 0, .3);
   }
+  /* Panel sola yaslanır: ortalı kalırsa sağdaki ikon butonun altında kalır. */
+  .app-dock .dock-outer { justify-content: flex-start; }
+  .app-dock .dock-panel { gap: .45rem; }
   /* Etkin sekme yükselir ve koyulaşır: nerede olduğun belli olsun. */
   .app-dock .dock-item {
     width: 54px;
@@ -2625,16 +2851,24 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
     font-size: 20px;
   }
   .app-dock .dock-item.active {
-    background: var(--ink);
-    border-color: var(--ink);
+    /* Etkin ikon ikili degrade + halo: masaüstü menüsüyle aynı kimlik. */
+    background: var(--duo-grad);
+    border-color: transparent;
     transform: translateY(-3px);
+    box-shadow: 0 10px 24px -10px rgb(var(--duo-glow) / .9);
   }
-  .app-dock .dock-item.active .dock-label { color: var(--paper); }
+  .app-dock .dock-item.active .dock-label { color: var(--ink); }
   /* Alt barda etiket yerine ikon: dar ekranda metin sığmaz. */
   .app-dock .dock-label { display: none; }
 
-  /* İçerik alt barın altında kalmasın (boşluğu .content veriyor). */
-  .toast-stack { bottom: calc(var(--mnav-h) + var(--safe-b) + 14px); }
+  /* İçerik alt barın altında kalmasın (boşluğu .content veriyor).
+     Toast'lar da alt barın ÜSTÜNDE bitmeli; ayrıca sohbet butonuyla
+     yatay çakışmasınlar diye sağdan biraz içeri alınır. */
+  .toast-stack {
+    bottom: calc(var(--mnav-h) + var(--safe-b) + 76px);
+    right: 16px; left: 16px;
+    width: auto;
+  }
 }
 
 /* --- Dar telefonlar: ince ayarlar ------------------------------------ */
@@ -2653,7 +2887,16 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   .mtabs { padding-left: 14px; padding-right: 14px; }
   .topbar-title h2 { font-size: 18px; }
   .stats-grid, .bento-grid { grid-template-columns: 1fr; }
-  .app-dock .dock-panel { margin: 0 8px 8px; }
+  .app-dock .dock-panel { margin: 0 76px 8px 8px; }
+}
+
+/* Alt bar + yüzen buton birlikte dar ekranda: ikon küçülür, pay korunur.
+   Böylece sohbet butonu hiçbir genişlikte ikonun üstüne binmez. */
+@media (max-width: 400px) {
+  .app-dock .dock-item { width: 46px; height: 44px; font-size: 18px; }
+  .app-dock .dock-panel { gap: .3rem; margin-right: 70px; }
+  .chat-fab { width: 48px; height: 48px; right: 12px; }
+  .app-dock .dock-icon { font-size: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2679,7 +2922,10 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   animation: fadeInUp .28s ease both;
 }
 
-/* ── Kod arşivi kartında beğen (PulseHeart) ── */
+/* ── Kod arşivi kartı ──
+   NOT: `.pulse-heart` kuralları artık ölü — beğeni butonu kod arşivi
+   panelinden kaldırıldı. Bileşen (ui/PulseHeart.tsx) dosyada duruyor;
+   yeniden bağlanırsa bu kurallar yerinde hazır. */
 .code-card footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .code-card footer .pulse-heart { margin-left: auto; }
 .code-card footer .pulse-heart__pill { padding: 6px 10px; gap: 6px; }
@@ -2705,8 +2951,11 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   align-items: center;
   gap: 8px;
   width: 100%;
-  margin: 0 0 2px;
-  padding: 4px 8px;
+  /* Sıkı dikey ritim: başlık bloğu eskiden 2 satır + 2px boşluk + 4px
+     padding ile 5 gruba ek olarak ~120px yer kaplıyordu; liste "dağınık"
+     görünüyordu. Artık başlık tek satır, alt metin ikincil renkte. */
+  margin: 0 0 1px;
+  padding: 5px 8px 5px 11px;
   text-align: left;
   border: 0;
   background: transparent;
@@ -2716,34 +2965,38 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   font: inherit;
   letter-spacing: normal;
   text-transform: none;
-  transition: background .15s ease;
+  transition: background .18s ease, color .18s ease;
 }
-.nav-label-toggle:hover { background: rgba(255, 255, 255, .06); }
-.nav-label-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.nav-label-toggle:hover {
+  background: rgb(var(--duo-glow) / .14);
+  color: #fff;
+}
+.nav-label-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .nav-label-text > span {
-  font: 500 10px/1.2 'DM Mono', monospace;
+  font: 600 10px/1.2 'DM Mono', monospace;
   letter-spacing: .18em;
   text-transform: uppercase;
-  color: var(--nav-muted);
+  color: var(--nav-ink);
+  opacity: .72;
 }
 .nav-label-text > small {
   font-size: 11px;
   color: var(--nav-muted);
-  line-height: 1.35;
-  opacity: .78;
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Kapalı grupta saklanan sayfa sayısı: kısa ve renksiz, ritmi bozmaz. */
 .nav-count {
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, .08);
+  background: rgb(255 255 255 / .08);
   color: var(--nav-muted);
-  border: 1px solid rgba(255, 255, 255, .12);
+  border: 1px solid rgb(255 255 255 / .12);
 }
 .nav-caret { transition: transform .18s ease; font-size: 11px; color: var(--nav-muted); }
 
@@ -2859,7 +3112,7 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   transition: opacity .28s ease;
   background: radial-gradient(
     260px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-    rgba(255, 180, 84, .22),
+    rgba(var(--duo-glow), .22),
     transparent 70%
   );
 }

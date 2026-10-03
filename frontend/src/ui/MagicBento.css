@@ -1,4 +1,4 @@
-/* React Bits — MagicBento. Sıcak palete uyarlanmış sade bento yüzeyleri.
+﻿/* React Bits — MagicBento. Sıcak palete uyarlanmış sade bento yüzeyleri.
    Orijinal sürümün koyu mor paleti ve gsap animasyonları yerine hafif, sade
    bir yüzey + imleç takipli kenar ışığı kullanılır. */
 
@@ -11,7 +11,10 @@
 .bento-card {
   --glow-x: 50%;
   --glow-y: 50%;
-  --glow-color: rgba(255, 180, 84, 0.55);
+  /* Varsayılan kenar ışığı: ikili paletin birincil tonu. Değer düşük
+     tutuldu — kartlar yan yana durduğunda halkalar birleşip yüzeyi
+     aşırı parlak gösteriyordu. */
+  --glow-color: rgba(var(--duo-glow), 0.4);
   position: relative;
   overflow: hidden;
   padding: 16px 18px;

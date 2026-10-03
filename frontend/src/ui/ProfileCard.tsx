@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 /**
  * React Bits "ProfileCard" — TS uyarlaması.
@@ -332,7 +332,7 @@ const ProfileCardComponent = ({
         '--icon': iconUrl ? `url(${iconUrl})` : 'none',
         '--grain': grainUrl ? `url(${grainUrl})` : 'none',
         '--inner-gradient': innerGradient ?? DEFAULT_INNER_GRADIENT,
-        '--behind-glow-color': behindGlowColor ?? 'rgba(255, 170, 90, 0.55)',
+        '--behind-glow-color': behindGlowColor ?? 'rgba(91, 91, 246, 0.5)',
         '--behind-glow-size': behindGlowSize ?? '50%',
       }) as React.CSSProperties,
     [iconUrl, grainUrl, innerGradient, behindGlowColor, behindGlowSize],

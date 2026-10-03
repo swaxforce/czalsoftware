@@ -29,7 +29,7 @@ export function parseSpecs(raw?: string | null): { key: string; value: string }[
 
 /**
  * Kulüp Alanları — tek sayfada sekmeli alanlar.
- *  - Hazır Projeler: bitmiş planlar + kod arşivi (yeni üyeler kopyalayıp geliştirir)
+ *  - Hazır Projeler: bitmiş planlar (yeni üyeler kopyalayıp geliştirir)
  *  - Konum sekmeleri: Bilgisayar Odası, Elektronik, Raf, Kutu...
  * Eski SVG oda haritası yerine; ürün kartı + teknik özellik + tek tıkla ödünç talebi.
  */
@@ -43,13 +43,11 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
   const [locations, setLocations] = useState<SpaceLocation[]>([])
   const [tab, setTab] = useState<string>('')
   const [projects, setProjects] = useState<any[]>([])
-  const [codes, setCodes] = useState<any[]>([])
   const [query, setQuery] = useState('')
 
   useEffect(() => {
     void request('/api/v1/locations').then(setLocations).catch(() => setLocations([]))
     void request('/api/v1/plans').then(setProjects).catch(() => setProjects([]))
-    void request('/api/v1/code-archive').then(setCodes).catch(() => setCodes([]))
   }, [request])
 
   /**
@@ -61,7 +59,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
   const isShelfSlot = (l: SpaceLocation) => l.kind === 'shelf' && !!parseShelfCode(l.name)
 
   const tabs = useMemo(() => [
-    { key: 'projects', label: 'Hazır projeler', icon: '🚀', count: codes.length + projects.filter((p) => p.status === 'done').length },
+    { key: 'projects', label: 'Hazır projeler', icon: '🚀', count: projects.filter((p) => p.status === 'done').length },
     ...(shelfRows.length > 0
       ? [{
         key: 'shelf', label: 'Raf sistemi', icon: '🗄️',
@@ -72,7 +70,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
       key: `loc-${l.id}`, label: l.name, icon: kindIcon[l.kind],
       count: items.filter((i) => i.location_id === l.id).length,
     })),
-  ], [locations, items, projects, codes, shelfRows])
+  ], [locations, items, projects, shelfRows])
 
   useEffect(() => {
     if (!tab && tabs.length) setTab(tabs[0].key)
@@ -161,7 +159,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
               <div>
                 <h2>🚀 Hazır projeler</h2>
                 <p className="muted">
-                  Kulüpte bitmiş çalışmalar ve kod arşivi — yeni üyeler bunları kopyalayıp geliştirebilir.
+                  Kulüpte bitmiş çalışmalar — yeni üyeler bunları kopyalayıp geliştirebilir.
                 </p>
               </div>
             </div>
@@ -180,24 +178,10 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
                   </div>
                 </article>
               ))}
-              {codes.map((c) => (
-                <article key={`code-${c.id}`} className="project-card">
-                  <div>
-                    <span className="status in_use">
-                      {c.language || 'kod'}{c.version ? ` · v${c.version}` : ''}
-                    </span>
-                    <h3>{c.title}</h3>
-                    <p>{c.description}</p>
-                    {c.repository_url && (
-                      <a href={c.repository_url} target="_blank" rel="noreferrer noopener">Depoyu aç →</a>
-                    )}
-                  </div>
-                </article>
-              ))}
-              {projects.filter((p) => p.status === 'done').length === 0 && codes.length === 0 && (
+              {projects.filter((p) => p.status === 'done').length === 0 && (
                 <p className="empty">
                   <span className="empty-illustration" aria-hidden="true">🚀</span>
-                  Henüz hazır proje yok. Yönetim panelinden plan veya kod arşivi ekleyebilirsin.
+                  Henüz hazır proje yok. Yönetim panelinden plan ekleyebilirsin.
                 </p>
               )}
             </div>

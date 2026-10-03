@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+﻿import { useCallback, useRef } from 'react'
 import './Spotlight.css'
 
 /**
@@ -32,7 +32,7 @@ export type SpotlightProps = {
 export function Spotlight({
   children,
   className = '',
-  color = 'rgba(255, 180, 84, .30)',
+  color = 'rgba(91, 91, 246, .26)',
   size = 260,
   intensity = 1,
   borderGlow = true,

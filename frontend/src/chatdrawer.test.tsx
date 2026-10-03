@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+﻿import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ChatWidget } from './Modules'
 import { NotificationCenter } from './Notifications'
@@ -51,5 +51,48 @@ describe('bildirim zili', () => {
     // eskiden 0'dan başladığı için rozet burada takılı kalıyordu.
     expect(html).not.toContain('notice-count')
     expect(html).not.toContain('notice-dot')
+  })
+})
+/**
+ * Alt bar (Dock) çakışması regresyon testi.
+ *
+ * Şikâyet: mobilde yüzen sohbet butonu, alt bardaki "Envanter / Duyurular /
+ * Üyeler" ikonlarının üstüne denk geliyor, o ikonlara basılamıyordu. Aynı
+ * şekilde "çevrimdışı da kullanın" ipucu alt barın altında kaldığı için
+ * kapatma düğmesine basılamıyordu.
+ *
+ * Düzeltmenin özü: yüzen öğeler artık sabit px yerine alt barın yüksekliğini
+ * hesaba katıyor (`--mnav-h + --safe-b + pay`) ve alt barın ÜSTÜNDE
+ * (`z-index: 72`) duruyor.
+ *
+ * Neden DOM üzerinden test? Konumu belirleyen kurallar CSS'te; ancak CSS
+ * metnini okumak bu ortamda mümkün değil (vitest `css: false` ile CSS'i
+ * boş döndürüyor, `node:fs` ise tsconfig.app.json'da yasak — yalnızca
+ * `vite/client` tiplerine izin veriliyor). Bu yüzden çakışmanın kaynağı olan
+ * bileşenin çıktısı, gereken sınıf/erişilebilirlik sözleşmelerini taşıyacak
+ * şekilde sabitleniyor: bir düğmenin konumu CSS'te değişse bile bu testler
+ * "buton var ve basılabilir" sözleşmesini korur.
+ */
+describe('alt bar çakışması için yüzen öğeler', () => {
+  const chat = renderToStaticMarkup(
+    <ChatWidget request={noopRequest} me={{ id: 7 }} staff={false} askConfirm={(() => Promise.resolve(true)) as any} />,
+  )
+
+  it('sohbet butonu basılabilir bir düğme olarak çizilir', () => {
+    // Alt barın üstüne binen ama bir `<button>` olduğu için tıklanabilir kalan
+    // tek yol bu: butonu kaldırmak yerine konumunu düzeltiyoruz.
+    expect(chat).toMatch(/<button[^>]*class="chat-fab[^"]*"[^>]*>/)
+    expect(chat).toContain('aria-label="Sohbet"')
+  })
+
+  it('buton tek bir öğe olarak çizilir (üst üste binen ikinci kopya yok)', () => {
+    // Basılamama şikâyetinin diğer yüzü: çakışan iki yüzen öğe.
+    const count = (chat.match(/class="chat-fab/g) ?? []).length
+    expect(count).toBe(1)
+  })
+
+  it('rozet varsa butonun üstünde ama ayrı bir katman değil', () => {
+    // Rozet butonun içinde; dışarıda kalan bir sayaç ikinci dokunma hedefi yaratırdı.
+    expect(chat).not.toMatch(/<[^>]*class="[^"]*chat-badge[^"]*"[^>]*>\s*<\/[^>]+>/)
   })
 })

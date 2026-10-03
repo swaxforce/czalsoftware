@@ -1,10 +1,10 @@
-/* React Bits Spotlight — imlecin gittiği yeri aydınlatan yüzey.
+﻿/* React Bits Spotlight — imlecin gittiği yeri aydınlatan yüzey.
    Konum, JS'in yazdığı --spot-x / --spot-y değişkenlerinden okunur. */
 
 .spotlight {
   --spot-x: 50%;
   --spot-y: 50%;
-  --spot-color: rgba(255, 180, 84, .3);
+  --spot-color: rgba(var(--duo-glow), .3);
   --spot-size: 260px;
   --spot-intensity: 1;
 
@@ -18,7 +18,7 @@
 /* İmleç üzerindeyken hafif büyüme + yükselen gölge: yüzey "geliyor" hissi. */
 .spotlight:hover {
   transform: translateY(-3px);
-  box-shadow: 0 22px 46px -28px rgba(48, 32, 16, .65);
+  box-shadow: 0 22px 46px -28px rgba(30, 34, 70, .6);
 }
 
 .spotlight__light {

@@ -12,7 +12,7 @@ import { useState } from 'react'
 export type View =
   | 'overview' | 'resume' | 'inventory' | 'plans' | 'notes' | 'board'
   | 'loans' | 'map' | 'club' | 'team' | 'members' | 'maintenance'
-  | 'admin' | 'settings'
+  | 'code' | 'admin' | 'settings'
 
 export type NavItem = {
   view: View
@@ -50,9 +50,19 @@ export const NAV_GROUPS: NavGroup[] = [
     title: 'Kulüp',
     blurb: 'Birlikte yaptıklarımız',
     items: [
-      { view: 'club', icon: '📣', label: 'Duyurular', hint: 'Duyurular, başarılar ve kod arşivi' },
+      { view: 'club', icon: '📣', label: 'Duyurular', hint: 'Kulüp akışı: duyurular, başarılar ve taslaklar' },
       { view: 'board', icon: '🤝', label: 'Görevler', hint: 'Ekip görevleri: sorumlu, durum, ilerleme' },
       { view: 'plans', icon: '📅', label: 'Takvim', hint: 'Yaklaşan etkinlik ve hedef tarihler' },
+    ],
+  },
+  {
+    // Kod arşivi kendi kategorisinde: yönetim panelinden kaldırıldı ama
+    // üyeler depoları görmeye devam etsin. Kulüp kategorisine koysaydık
+    // "duyuru/görev/takvim" ile karışırdı.
+    title: 'Kod',
+    blurb: 'Üyelere açık depolar',
+    items: [
+      { view: 'code', icon: '🗂️', label: 'Kod arşivi', hint: 'Kulüp depoları ve projeleri; kopyalayıp geliştirebilirsin' },
     ],
   },
   {
