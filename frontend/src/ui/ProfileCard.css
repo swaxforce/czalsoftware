@@ -86,6 +86,25 @@
   transition: transform 180ms ease-out;
 }
 
+/* JS, imleç girince `active` sınıfını SHELL'e ekliyor (pointerleave ile
+   kaldırılana dek). Wrapper üzerindeki `:hover` kuralı bu yüzden yeterli
+   değil: dokunmatik/masaüstü dışı durumda arka ışık yanmıyordu. */
+.pc-card-shell.active ~ .pc-behind,
+.pc-card-wrapper.active .pc-behind,
+.pc-card-wrapper:hover .pc-behind {
+  opacity: calc(0.8 * var(--card-opacity));
+}
+
+/* Shell aktifken kart da "canlı" moduna geçer (ışık + duruş). */
+.pc-card-shell.active .pc-card {
+  transition: none;
+  transform: translateZ(0) rotateX(var(--rotate-y)) rotateY(var(--rotate-x));
+}
+.pc-card-shell.active .pc-shine {
+  filter: brightness(0.85) contrast(1.5) saturate(0.5);
+  animation-play-state: paused;
+}
+
 .pc-card-shell {
   position: relative;
   z-index: 1;
@@ -104,6 +123,26 @@
   background-image: var(--inner-gradient);
   background-color: rgba(0, 0, 0, 0.9);
   transform: none;
+}
+
+/* ── Hareketli holo gradyanı ───────────────────────────────────────────
+   React Bits'te kartın canlı görünmesini sağlayan asıl parça bu: üst üste
+   iki `repeating-linear-gradient` katmanı `holo-bg` ile 18 saniyede bir
+   yukarıdan aşağıya kayar. `--space`/`--angle` yalnızca bu blokta tanımlı;
+   tanımlanmazsa katmanlar tek renke çöker ve kart DÜZ görünür.
+   Referans CSS'te bu satır vardı; burada eksikti, `animation-play-state`
+   tek başına animasyonu başlatmıyor. */
+.pc-shine {
+  mask-image: var(--icon);
+  mask-mode: luminance;
+  mask-repeat: repeat;
+  mask-size: 150%;
+  mask-position: top calc(200% - (var(--background-y) * 5)) left calc(100% - var(--background-x));
+  transition: filter 0.8s ease;
+  filter: brightness(0.66) contrast(1.33) saturate(0.33) opacity(0.5);
+  animation: holo-bg 18s linear infinite;
+  animation-play-state: running;
+  mix-blend-mode: color-dodge;
 }
 
 .pc-shine,
