@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Request } from './Modules'
 import { Reveal } from './Modules'
+import SpringCheck from './ui/SpringCheck'
 
 /**
  * Kullanıcıya özel notlar / kişisel plan maddeleri.
@@ -168,9 +169,20 @@ export function NotesPanel({ request, motion, setNotice, setError }: {
                 </div>
                 <div className="note-actions">
                   {n.kind === 'plan' && (
-                    <button onClick={() => void toggleDone(n)} title="Tamamlandı işaretle">
-                      {n.done ? '↩ Geri al' : '✓ Tamam'}
-                    </button>
+                    /* Yapıldı işareti: React Bits SpringCheck — yaylı tik + üstü çizili etiket. */
+                    <SpringCheck
+                      className="note-check"
+                      checked={n.done}
+                      label={n.done ? 'Tamamlandı' : 'Tamamla'}
+                      ariaLabel={`${n.title} — tamamlandı olarak işaretle`}
+                      color="var(--ink)"
+                      fillColor="var(--lime, #d8ed3e)"
+                      checkColor="var(--lime-ink, #1b271e)"
+                      boxSize={22}
+                      boxRadius={7}
+                      fontSize={13}
+                      onChange={() => void toggleDone(n)}
+                    />
                   )}
                   <button className="danger-text" onClick={() => void removeNote(n)} title="Notu sil">
                     🗑

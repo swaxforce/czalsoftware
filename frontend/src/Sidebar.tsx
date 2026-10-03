@@ -28,47 +28,47 @@ export type NavGroup = { title: string; blurb: string; items: NavItem[] }
 
 export const NAV_GROUPS: NavGroup[] = [
   {
-    title: 'Hızlı erişim',
-    blurb: 'Güne buradan başla',
+    title: 'Bugün',
+    blurb: 'Güne başlarken ilk baktığın 3 sayfa',
     items: [
       { view: 'overview', icon: '◈', label: 'Panel özeti', hint: 'Bugünün durumu: stok, bekleyen onay, son hareketler' },
       { view: 'resume', icon: '⏱️', label: 'Devam et', hint: 'Yarım kalan işin ve son açtığın sayfa' },
-      { view: 'notes', icon: '🗒️', label: 'Not defteri', hint: 'Kendine not bırak, yapılacakları listele' },
+      { view: 'notes', icon: '🗒️', label: 'Notlar', hint: 'Kendine not bırak, yapılacakları listele' },
     ],
   },
   {
-    title: 'Malzeme işlemleri',
-    blurb: 'Stok, zimmet, yerleşim, bakım',
+    title: 'Depo',
+    blurb: 'Eşya al, ver, onar',
     items: [
       { view: 'inventory', icon: '📦', label: 'Stok listesi', hint: 'Ürün ekle; adet, durum ve raf kodunu düzenle' },
-      { view: 'loans', icon: '🎒', label: 'Zimmet talepleri', hint: 'Ödünç al, onayla, iade et — kayıt altında' },
-      { view: 'map', icon: '🧭', label: 'Oda ve raf haritası', hint: 'Hangi ürün hangi rafta: görsel yerleşim' },
-      { view: 'maintenance', icon: '🔧', label: 'Arıza ve bakım', hint: 'Bozulanı bildir, bakım tarihini takip et' },
+      { view: 'loans', icon: '🎒', label: 'Ödünç (zimmet)', hint: 'Ödünç al, onayla, iade et — kayıt altında' },
+      { view: 'maintenance', icon: '🔧', label: 'Bakım', hint: 'Bozalanı bildir, bakım tarihini takip et' },
+      { view: 'map', icon: '🧭', label: 'Yerleşim', hint: 'Hangi ürün hangi rafta: görsel oda haritası' },
     ],
   },
   {
-    title: 'Kulüp çalışmaları',
-    blurb: 'Duyuru, görev, takvim, kişiler',
+    title: 'Kulüp',
+    blurb: 'Birlikte yaptıklarımız',
     items: [
-      { view: 'club', icon: '📣', label: 'Duyuru akışı', hint: 'Duyurular, başarılar, kod arşivi duyuruları' },
-      { view: 'board', icon: '🤝', label: 'Görev tahtası', hint: 'Ekip görevleri: sorumlu, durum, ilerleme' },
-      { view: 'plans', icon: '📅', label: 'Etkinlik takvimi', hint: 'Yaklaşan etkinlik ve hedef tarihleri' },
-      { view: 'team', icon: '👥', label: 'Kişi rehberi', hint: 'Kim hangi ekipte, kiminle iletişim kurulur' },
-      { view: 'members', icon: '🪪', label: 'Üye listesi', hint: 'Aktif üyeler ve iletişim bilgileri' },
+      { view: 'club', icon: '📣', label: 'Duyurular', hint: 'Duyurular, başarılar ve kod arşivi' },
+      { view: 'board', icon: '🤝', label: 'Görevler', hint: 'Ekip görevleri: sorumlu, durum, ilerleme' },
+      { view: 'plans', icon: '📅', label: 'Takvim', hint: 'Yaklaşan etkinlik ve hedef tarihler' },
     ],
   },
   {
-    title: 'Yönetim',
-    blurb: 'Yalnızca yetkililer görür',
+    title: 'Kişiler',
+    blurb: 'Kimi, ney için arayabilirim',
     items: [
-      { view: 'admin', icon: '⚙️', label: 'Yönetim paneli', hint: 'Başvuru onayı, içerik, kullanıcı ve ayarlar', staffOnly: true },
+      { view: 'members', icon: '🪪', label: 'Üyeler', hint: 'Aktif üyeler, görevleri ve iletişim kartları' },
+      { view: 'team', icon: '👥', label: 'Ekip rehberi', hint: 'Kim hangi ekipte, kiminle iletişim kurulur' },
     ],
   },
   {
-    title: 'Hesap',
-    blurb: 'Profil ve görünüm',
+    title: 'Ayarlar',
+    blurb: 'Hesabın ve kulübün yönetimi',
     items: [
-      { view: 'settings', icon: '👤', label: 'Hesap ayarları', hint: 'Profil, şifre, tema ve bildirim tercihi' },
+      { view: 'admin', icon: '⚙️', label: 'Yönetim', hint: 'Başvuru onayı, içerik, kullanıcı ve ayarlar', staffOnly: true },
+      { view: 'settings', icon: '👤', label: 'Hesabım', hint: 'Profil, şifre, tema ve bildirim tercihi' },
     ],
   },
 ]
@@ -107,6 +107,16 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
   // Gruplar açılıp kapatılabilir: kalabalık menü tek bakışta taranır.
   // Arama yapılırken tüm gruplar zorla açılır (sonuç gizlenmesin).
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  // Ray modu: menü yalnızca ikona daralır. Tercih localStorage'da tutulur,
+  // çünkü "ekranı boşuna yer kaplıyor" hissi kişiseldir.
+  const [rail, setRail] = useState(() => localStorage.getItem('nav_rail') === '1')
+  const toggleRail = () => {
+    setRail((prev) => {
+      const next = !prev
+      try { localStorage.setItem('nav_rail', next ? '1' : '0') } catch { /* gizli mod */ }
+      return next
+    })
+  }
   const searching = query.trim().length > 0
   const isCollapsed = (title: string) => (searching ? false : collapsed[title] === true)
   const toggleGroup = (title: string) => setCollapsed((c) => ({ ...c, [title]: !c[title] }))
@@ -125,9 +135,19 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
     .filter((group) => group.items.length > 0)
 
   return (
-    <nav className={navOpen ? 'sidebar open' : 'sidebar'} aria-label="Ana menü">
+    <nav className={`${navOpen ? 'sidebar open' : 'sidebar'}${rail ? ' rail' : ''}`} aria-label="Ana menü">
       <div className="sidebar-head">
         <span className="brand-badge small"><span className="brand-mark">OX</span></span>
+        {/* Ray modu düğmesi: menüyü ikona daraltır / geri açar. */}
+        <button
+          className="nav-rail-toggle"
+          onClick={toggleRail}
+          aria-pressed={rail}
+          aria-label={rail ? 'Menüyü genişlet' : 'Menüyü ikona daralt'}
+          title={rail ? 'Menüyü genişlet' : 'Menüyü ikona daralt'}
+        >
+          {rail ? '»' : '«'}
+        </button>
         <button className="nav-close" onClick={onClose} aria-label="Menüyü kapat">×</button>
       </div>
 
@@ -149,18 +169,26 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
       {groups.length === 0 && <p className="nav-empty">“{query}” ile eşleşen sayfa yok.</p>}
 
       {groups.map((group) => {
-        const shut = isCollapsed(group.title)
+        // Ray modunda grup başlığı açılıp kapanmaz; yalnızca ince bir ayraç olur.
+        // Blurb tooltip ile hâlâ erişilebilir kalır.
+        const shut = rail ? false : isCollapsed(group.title)
         return (
-          <div className="nav-group" key={group.title}>
+          <div className={`nav-group${rail ? ' rail-group' : ''}`} key={group.title}>
             <button
               type="button"
               className="nav-label nav-label-toggle"
               onClick={() => toggleGroup(group.title)}
               aria-expanded={!shut}
+              aria-hidden={rail}
+              tabIndex={rail ? -1 : 0}
               title={`${group.title}: ${group.blurb}`}
             >
-              <span>{group.title}</span>
-              <small>{group.blurb}</small>
+              <span className="nav-label-text">
+                <span>{group.title}</span>
+                <small>{group.blurb}</small>
+              </span>
+              {/* Kapalıyken kaç sayfa saklandığı rozetle belli olsun. */}
+              {shut && !rail ? <em className="nav-count">{group.items.length} sayfa</em> : null}
               <span className="nav-caret" aria-hidden="true">{shut ? '▸' : '▾'}</span>
             </button>
             {!shut && group.items.map((item) => (
@@ -169,6 +197,8 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
                 className={view === item.view ? 'active nav-item' : 'nav-item'}
                 onClick={() => go(item.view)}
                 aria-current={view === item.view ? 'page' : undefined}
+                // Ray modunda etiket görünmez; ad + açıklama tooltip ile bildirilir.
+                title={rail ? `${item.label} — ${item.hint}` : undefined}
               >
                 <span className="nav-icon" aria-hidden="true">{item.icon}</span>
                 <span className="nav-text">
@@ -207,7 +237,12 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
 
       {me && (
         <div className="user-chip">
-          <span className="avatar">{initials}</span>
+          {/* Varsa profil fotoğrafı, yoksa isimden türetilen avatar. */}
+          {me.avatar_url ? (
+            <img className="avatar" src={me.avatar_url} alt="" loading="lazy" />
+          ) : (
+            <span className="avatar">{initials}</span>
+          )}
           <span className="user-chip-text">
             <strong>{fullName}</strong>
             <small className={`role-badge ${role}`}>{roleLabels[role] ?? 'Junior'}</small>

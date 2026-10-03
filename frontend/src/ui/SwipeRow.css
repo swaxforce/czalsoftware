@@ -1,0 +1,64 @@
+/* React Bits — SwipeRow: yatay kaydırmayla eylem çubuğu açılan satır. */
+
+.swipe-row {
+  --swipe-drawer: 152px;
+  --swipe-x: 0px;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--card);
+  touch-action: pan-y;
+}
+.swipe-row.is-disabled { opacity: .55; }
+
+.swipe-row__actions {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--swipe-drawer);
+  display: flex;
+  align-items: stretch;
+  pointer-events: none;
+}
+.swipe-row__action {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 76px;
+  display: grid;
+  place-items: center;
+  gap: 2px;
+  border: 0;
+  background: var(--bg-soft);
+  color: var(--ink-soft);
+  opacity: 0;
+  transition: opacity .18s ease;
+}
+.swipe-row__action.is-primary { background: var(--lime); color: var(--lime-ink); }
+.swipe-row__action span { font-size: 17px; line-height: 1; }
+.swipe-row__action small { font-size: 10.5px; font-weight: 700; }
+.swipe-row.is-open .swipe-row__action { opacity: 1; pointer-events: auto; }
+
+.swipe-row__surface {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--card);
+  transform: translateX(var(--swipe-x));
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1);
+  cursor: grab;
+}
+.swipe-row.is-open .swipe-row__surface { transition: none; }
+.swipe-row.is-open .swipe-row__surface::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, .04);
+}
+.swipe-row__surface > * { position: relative; }
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-row__surface, .swipe-row__action { transition: none; }
+}

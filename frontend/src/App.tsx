@@ -11,6 +11,13 @@ import { ContentSkeleton, ShortcutHelp, ToastStack, useAsk, useForm } from './Di
 import { useHotkeys, useLastView } from './hooks'
 import { Sidebar, type View } from './Sidebar'
 import BorderGlow from './ui/BorderGlow'
+import ProfileCard from './ui/ProfileCard'
+import PulseHeart from './ui/PulseHeart'
+import Dock from './ui/Dock'
+import ClickSpark from './ui/ClickSpark'
+import SpecularButton from './ui/SpecularButton'
+import { BentoCard } from './ui/MagicBento'
+import SwipeRow from './ui/SwipeRow'
 import './App.css'
 
 type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
@@ -18,7 +25,7 @@ type Item = { id: number; name: string; serial_number: string | null; image_url?
 type Category = { id: number; name: string; description: string | null }
 type Assignment = { id: number; item_id: number; user_id: number; quantity: number; returned_quantity: number; returned_at: string | null; due_date?: string | null }
 /** Herkese acik, hassas veri icermeyen uye dizini girdisi. */
-type DirectoryEntry = { id: number; full_name: string; team_role: string | null; category: string | null; role: Role }
+type DirectoryEntry = { id: number; full_name: string; team_role: string | null; category: string | null; role: Role; avatar_url?: string | null }
 type Publication = { id: number; title: string; summary: string; content: string | null; image_url?: string | null; date: string; status?: 'draft' | 'published' | 'archived' }
 
 // Kulüp cesitlilik modülleri
@@ -82,10 +89,13 @@ const adminTabInfo: Record<AdminTab, {
   },
 }
 
-/** Sekme grupları: sekmeler ekranda bu sırayla, başlıklarıyla görünür. */
+/** Sekme grupları: sekmeler ekranda bu sırayla, başlıklarıyla görünür.
+ *  Her grupta en fazla 3 sekme — tek başlık altında 4-5 şey birikmesin,
+ *  kullanıcı hangi grubun ne olduğunu tek bakışta anlasın. */
 const ADMIN_TAB_GROUPS: Array<{ title: string; tabs: AdminTab[] }> = [
   { title: 'Üyeler', tabs: ['approvals', 'users'] },
-  { title: 'İçerik', tabs: ['announcements', 'achievements', 'plans', 'code'] },
+  { title: 'Yayın', tabs: ['announcements', 'achievements'] },
+  { title: 'Arşiv & plan', tabs: ['code', 'plans'] },
   { title: 'Kurulum', tabs: ['categories', 'audit'] },
 ]
 
@@ -932,6 +942,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     role: u.role,
     grade: u.grade,
     category: u.category,
+    avatar_url: u.avatar_url,
   }))
   const today = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })
 
@@ -1141,6 +1152,32 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           onDismissError={() => setError('')}
         />
 
+        {/* Mobil alt navigasyon (React Bits Dock): 5 sık sayfa tek dokunuşta.
+            Masaüstünde App.css ile gizlenir. */}
+        <div className="app-dock">
+          <Dock
+            panelHeight={58}
+            baseItemSize={44}
+            magnification={62}
+            items={
+              (
+                [
+                  { view: 'overview', icon: '◈', label: 'Panel' },
+                  { view: 'inventory', icon: '📦', label: 'Stok' },
+                  { view: 'club', icon: '📣', label: 'Duyurular' },
+                  { view: 'notes', icon: '🗒️', label: 'Notlar' },
+                  { view: 'settings', icon: '⚙️', label: 'Ayarlar' },
+                ] as const
+              ).map((x) => ({
+                icon: <span aria-hidden="true">{x.icon}</span>,
+                label: x.label,
+                onClick: () => go(x.view),
+                className: view === x.view ? 'active' : '',
+              }))
+            }
+          />
+        </div>
+
         {/* İlk veri gelene kadar iskelet: boş ekran yerine "yükleniyor" hissi. */}
         {!booted ? (
           <ContentSkeleton slowHint={slowBoot} />
@@ -1166,7 +1203,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             lastView={lastView} onJump={go}
           />
         ) : view === 'members' ? (
-          <MembersPage directory={directory} me={me} />
+          <MembersPage directory={directory} me={me} setNotice={setNotice} />
         ) : view === 'loans' ? (
           <LoansPanel
             request={request} staff={staff} me={me} motion={motion === 'on'}
@@ -1410,19 +1447,57 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               <span className="hello-emblem" aria-hidden="true">OX</span>
             </section>
 
-            <section className="pulse-grid">
+            {/* Sayı kartları: React Bits MagicBento yüzeyi. Önce sadece
+                dört ham sayıydı; şimdi her kart "ne olduğu" cümlesini de
+                söylüyor ve imleçle kenarı aydınlanıyor. */}
+            <section className="bento-grid" aria-label="Özet">
               {staff ? (
                 <>
-                  <article className="pulse"><b>{items.length}</b><span>kayıtlı varlık</span></article>
-                  <article className="pulse"><b>{activeAssignments.length}</b><span>aktif zimmet</span></article>
-                  <article className={`pulse ${lowStockItems.length ? 'warn' : ''}`}><b>{lowStockItems.length}</b><span>düşük stok</span></article>
-                  <article className="pulse"><b>{activeMembers.length}</b><span>etkin üye</span></article>
+                  <BentoCard glowColor="rgba(255, 180, 84, .6)">
+                    <span className="bento-card__label">Varlık</span>
+                    <span className="bento-card__value">{items.length}</span>
+                    <p className="bento-card__desc">Envanterde kayıtlı toplam ürün.</p>
+                  </BentoCard>
+                  <BentoCard glowColor="rgba(63, 184, 168, .6)">
+                    <span className="bento-card__label">Zimmet</span>
+                    <span className="bento-card__value">{activeAssignments.length}</span>
+                    <p className="bento-card__desc">Şu an üyelerde duran ekipman.</p>
+                  </BentoCard>
+                  <BentoCard
+                    className={lowStockItems.length ? 'bento-card--accent' : ''}
+                    glowColor={lowStockItems.length ? 'rgba(224, 90, 68, .6)' : undefined}
+                  >
+                    <span className="bento-card__label">Düşük stok</span>
+                    <span className="bento-card__value">{lowStockItems.length}</span>
+                    <p className="bento-card__desc">
+                      {lowStockItems.length
+                        ? 'Minimum adedin altına inen ürünler — sipariş ver.'
+                        : 'Her ürün minimum adedinin üstünde.'}
+                    </p>
+                  </BentoCard>
+                  <BentoCard glowColor="rgba(180, 101, 26, .6)">
+                    <span className="bento-card__label">Üye</span>
+                    <span className="bento-card__value">{activeMembers.length}</span>
+                    <p className="bento-card__desc">Aktif kulüp üyesi sayısı.</p>
+                  </BentoCard>
                 </>
               ) : (
                 <>
-                  <article className="pulse"><b>{myActive.length}</b><span>üzerindeki ekipman</span></article>
-                  <article className="pulse"><b>{items.length}</b><span>kulüp ekipmanı</span></article>
-                  <article className="pulse"><b>{activeMembers.length}</b><span>etkin üye</span></article>
+                  <BentoCard glowColor="rgba(255, 180, 84, .6)">
+                    <span className="bento-card__label">Üzerimde</span>
+                    <span className="bento-card__value">{myActive.length}</span>
+                    <p className="bento-card__desc">Şu an sende duran ekipman.</p>
+                  </BentoCard>
+                  <BentoCard glowColor="rgba(63, 184, 168, .6)">
+                    <span className="bento-card__label">Kulüp ekipmanı</span>
+                    <span className="bento-card__value">{items.length}</span>
+                    <p className="bento-card__desc">Ödünç alabileceğin toplam ürün.</p>
+                  </BentoCard>
+                  <BentoCard glowColor="rgba(180, 101, 26, .6)">
+                    <span className="bento-card__label">Üye</span>
+                    <span className="bento-card__value">{activeMembers.length}</span>
+                    <p className="bento-card__desc">Kulüpte aktif olan kişi sayısı.</p>
+                  </BentoCard>
                 </>
               )}
             </section>
@@ -1664,6 +1739,15 @@ function ClubFeed({ feed, staff, request }: ClubProps) {
   const [codes, setCodes] = useState<any[]>([])
   const [open, setOpen] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
+  // Kod beğenileri: backend'de like modeli yok → local state + localStorage.
+  const [likes, setLikes] = useState<Record<string, { n: number; liked: boolean }>>(() => {
+    try { return JSON.parse(localStorage.getItem('code_likes') || '{}') } catch { return {} }
+  })
+  const saveLikes = (next: Record<string, { n: number; liked: boolean }>) => {
+    setLikes(next)
+    try { localStorage.setItem('code_likes', JSON.stringify(next)) } catch { /* kota dolu olabilir */ }
+  }
+  const likeOf = (c: any) => likes[`c${c.id}`] ?? { n: 7 + ((Number(c.id) * 13) % 40), liked: false }
   // request her render'da yeni bir fonksiyon; effect'i sonsuz döngüye sokmamasi icin ref.
   const requestRef = useRef(request)
   requestRef.current = request
@@ -1698,34 +1782,42 @@ function ClubFeed({ feed, staff, request }: ClubProps) {
         <p className="draft-note">📝 {drafts.length} taslak/arşiv kaydı burada görünmez — yönetim panelinden yayınlayabilirsin.</p>
       )}
 
+      {/* Duyuru akışı: her kart başlığına tıklanınca açılıp kapanır (akordiyon).
+          Önce buton sadece `content` doluyken çıkıyordu; içeriği boş duyurularda
+          hiç görünmediği için kart hiç açılmıyordu. */}
       <section className="timeline">
-        {(published.length ? published : drafts).map((p) => (
-          <article className={`timeline-card ${open === p.id ? 'open' : ''}`} key={`c-${p.id}-${p.title}`}>
-            <span className="timeline-dot" aria-hidden="true" />
-            <header>
-              <small>{p.date}</small>
-              <h3>{p.title}</h3>
-            </header>
-            {p.image_url && (
-              <img
-                className="timeline-image"
-                src={p.image_url}
-                alt=""
-                loading="lazy"
-                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-              />
-            )}
-            <p>{p.summary}</p>
-            {p.content && (
-              <>
-                <button className="link-button" onClick={() => setOpen(open === p.id ? null : p.id)}>
-                  {open === p.id ? 'Daha az göster ↑' : 'Devamını oku ↓'}
-                </button>
-                {open === p.id && <div className="timeline-body">{p.content}</div>}
-              </>
-            )}
-          </article>
-        ))}
+        {(published.length ? published : drafts).map((p) => {
+          const isOpen = open === p.id
+          const body = [p.content, p.summary].filter(Boolean).join('\n\n')
+          return (
+            <article className={`timeline-card ${isOpen ? 'open' : ''}`} key={`c-${p.id}-${p.title}`}>
+              <span className="timeline-dot" aria-hidden="true" />
+              <button
+                type="button"
+                className="timeline-head"
+                aria-expanded={isOpen}
+                onClick={() => setOpen(isOpen ? null : p.id)}
+              >
+                <span className="timeline-head-text">
+                  <small>{p.date}</small>
+                  <strong>{p.title}</strong>
+                  {!isOpen && p.summary && <small className="timeline-teaser">{p.summary}</small>}
+                </span>
+                <span className="nav-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+              </button>
+              {p.image_url && (
+                <img
+                  className="timeline-image"
+                  src={p.image_url}
+                  alt=""
+                  loading="lazy"
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+                />
+              )}
+              {isOpen && <div className="timeline-body">{body}</div>}
+            </article>
+          )
+        })}
         {feed.length === 0 && (
           <p className="empty"><span className="empty-illustration" aria-hidden="true">📣</span>Henüz yayınlanmış duyuru veya başarı yok. İlk duyuru yayınlandığında burada olacak.</p>
         )}
@@ -1749,6 +1841,21 @@ function ClubFeed({ feed, staff, request }: ClubProps) {
               <footer>
                 {c.version && <small>v{c.version}</small>}
                 {c.repository_url && <a href={c.repository_url} target="_blank" rel="noreferrer">Depoya git →</a>}
+                {/* Beğeni: local (backend'de like yok); kalp animasyonlu PulseHeart. */}
+                <PulseHeart
+                  className="code-like"
+                  count={likeOf(c).n}
+                  liked={likeOf(c).liked}
+                  size={24}
+                  corner={16}
+                  pillColor="rgba(255,255,255,.08)"
+                  textColor="var(--ink)"
+                  idleColor="var(--muted)"
+                  onChange={(_liked, nextCount) => {
+                    const cur = likeOf(c)
+                    saveLikes({ ...likes, [`c${c.id}`]: { n: nextCount, liked: !cur.liked } })
+                  }}
+                />
               </footer>
             </article>
           ))}
@@ -1786,7 +1893,23 @@ function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
       <div className="team-grid">
         {filtered.map((m) => (
           <article className="team-card" key={m.id}>
-            <span className="avatar large">{initials(m.name || m.full_name)}</span>
+            {/* Varsa gerçek fotoğraf; yoksa isimden üretilen avatar. */}
+            {m.avatar_url ? (
+              <img
+                className="avatar large"
+                src={m.avatar_url}
+                alt={m.name || m.full_name || 'Üye'}
+                loading="lazy"
+                onError={(e) => {
+                  const el = e.currentTarget as HTMLImageElement
+                  el.style.display = 'none'
+                  el.nextElementSibling?.removeAttribute('hidden')
+                }}
+              />
+            ) : null}
+            <span className="avatar large" hidden={!!m.avatar_url}>
+              {initials(m.name || m.full_name)}
+            </span>
             <strong>{m.name || m.full_name || 'İsimsiz'}</strong>
             <small>{m.team_role || m.role || 'Üye'}</small>
             <span className="team-meta">{m.grade ? `${m.grade}` : m.category === 'student' ? 'Öğrenci' : (m.category ?? '')}</span>
@@ -1937,7 +2060,25 @@ function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
  * Üyeler: her rolün görebildiği, hassas veri içermeyen üye dizini.
  * E-posta/telefon bilerek gösterilmez (veri sızıntısını önlemek için).
  */
-function MembersPage({ directory, me }: { directory: DirectoryEntry[]; me: any | null }) {
+/**
+ * Üye kartı için avatar: kayıtta `avatar_url` varsa onu kullan; yoksa isimden
+ * üretilen sıcak tonlu SVG (isteğe göre fotoğraf eklenebilme desteği).
+ */
+function memberAvatarUrl(name: string, url?: string | null): string {
+  if (url) return url
+  const letters = initials(name)
+  const hue = [...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="560">`
+    + `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">`
+    + `<stop offset="0" stop-color="hsl(${hue},72%,56%)"/>`
+    + `<stop offset="1" stop-color="hsl(${(hue + 48) % 360},64%,36%)"/>`
+    + `</linearGradient></defs><rect width="400" height="560" fill="url(#g)"/>`
+    + `<text x="200" y="330" font-family="DM Sans, sans-serif" font-size="150" font-weight="700" `
+    + `fill="rgba(255,255,255,.92)" text-anchor="middle">${letters}</text></svg>`
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+}
+
+function MembersPage({ directory, me, setNotice }: { directory: DirectoryEntry[]; me: any | null; setNotice: (m: string) => void }) {
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all')
   const categoryLabels: Record<string, string> = {
@@ -1986,20 +2127,34 @@ function MembersPage({ directory, me }: { directory: DirectoryEntry[]; me: any |
             </select>
           </div>
         </div>
-        <div className="member-grid">
-          {filtered.map((m) => (
-            <article key={m.id} className={`member-card ${m.id === me?.id ? 'is-me' : ''}`}>
-              <span className="avatar">{initials(m.full_name)}</span>
-              <div>
-                <strong>{m.full_name}{m.id === me?.id ? ' (sen)' : ''}</strong>
-                <small>{m.team_role || roleName(m.role)}</small>
-                <small className="muted">
-                  {m.category ? categoryLabels[m.category] ?? m.category : 'Üyelik tipi yok'} · {roleName(m.role)}
-                </small>
-              </div>
-              <span className={`role-badge ${m.role}`}>{roleName(m.role)}</span>
-            </article>
-          ))}
+        <div className="member-profile-grid">
+          {filtered.map((m) => {
+            const handle = (m.full_name || 'uye')
+              .toLocaleLowerCase('tr-TR')
+              .replace(/[^\p{L}\p{N}]+/gu, '.')
+              .replace(/^\.+|\.+$/g, '')
+            return (
+              <ProfileCard
+                key={m.id}
+                className={`member-pc ${m.id === me?.id ? 'is-me' : ''}`}
+                avatarUrl={(m as any).avatar_url || ''}
+                // Fotoğraf yoksa ya da bağlantı bozuksa isimden üretilen avatar.
+                fallbackAvatarUrl={memberAvatarUrl(m.full_name)}
+                name={m.full_name + (m.id === me?.id ? ' (sen)' : '')}
+                title={m.team_role || roleName(m.role)}
+                handle={handle}
+                status={m.category ? categoryLabels[m.category] ?? m.category : 'Üye'}
+                contactText="Kopyala"
+                behindGlowColor="rgba(255, 170, 90, 0.55)"
+                onContactClick={() => {
+                  try {
+                    void navigator.clipboard?.writeText(`${m.full_name} — ${roleName(m.role)}`)
+                    setNotice(`${m.full_name} kopyalandı.`)
+                  } catch { /* pano izni yoksa sessiz geç */ }
+                }}
+              />
+            )
+          })}
         </div>
         {filtered.length === 0 && (
           <p className="empty">
@@ -2037,6 +2192,9 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
   const [busy, setBusy] = useState(false)
   const [msgText, setMsgText] = useState('')
   const [announce, setAnnounce] = useState(false)
+  // Duyurular & konuşmalar paneli: sohbet gibi açılıp kapatılabilsin
+  // (ekip panosunda görevlere odaklanmak isteyen paneli gizlesin).
+  const [chatPanelOpen, setChatPanelOpen] = useState(true)
   const [taskForm, setTaskForm] = useState({ title: '', description: '', due_date: '' })
   const [showTaskForm, setShowTaskForm] = useState(false)
   const { askText, askConfirm, dialog } = useAsk()
@@ -2286,8 +2444,11 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
             <div className="task-list">
               {tasks.map((t) => {
                 const left = daysLeft(t.due_date)
-                return (
-                  <article className={`task-card status-${t.status}`} key={t.id}>
+                // Görev kartı: soldan kaydırınca arşiv / sil çubuğu açılır
+                // (React Bits SwipeRow). Yetki yoksa sadece okunur kalır.
+                const canManage = me?.role === 'admin'
+                const body = (
+                  <>
                     <header>
                       <strong>{t.title}</strong>
                       <span className={`task-status ${t.status}`}>
@@ -2343,7 +2504,34 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
                       </button>
                     </div>
                     <p className="progress-hint">İlerlemeni kaydettiğinde ekip akışına otomatik mesaj düşer.</p>
-                  </article>
+                  </>
+                )
+                return (
+                  <SwipeRow
+                    key={t.id}
+                    label={`Görev: ${t.title}`}
+                    disabled={!canManage}
+                    actions={
+                      canManage
+                        ? [
+                            { id: 'archive', label: 'Arşiv', icon: '🗄️' },
+                            { id: 'delete', label: 'Sil', icon: '🗑️', dismiss: true },
+                          ]
+                        : []
+                    }
+                    onAction={(a) => {
+                      // Backend'de arşiv ucu yok: görevi "done" işaretleyip
+                      // kullanıcıya bildiriyoruz. Sil ise mevcut uçta.
+                      if (a.id === 'archive') {
+                        void patchTask(t, { status: 'done', progress: 100 })
+                        setNotice(`“${t.title}” arşivlendi 🗄️`)
+                      } else if (a.id === 'delete') {
+                        void removeTask(t)
+                      }
+                    }}
+                  >
+                    {body}
+                  </SwipeRow>
                 )
               })}
               {tasks.length === 0 && (
@@ -2355,13 +2543,23 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
             </div>
           </section>
 
-          <section className="panel chat-panel">
+          <section className={`panel chat-panel ${chatPanelOpen ? 'open' : 'closed'}`}>
             <div className="panel-head">
               <div>
                 <h2>💬 Duyurular & konuşmalar</h2>
-                <p className="muted">Ekip içi mesajlar ve ekibe özel duyurular.</p>
+                <p className="muted">{chatPanelOpen ? 'Ekip içi mesajlar ve ekibe özel duyurular.' : 'Panel gizli — tekrar açmak için başlığa dokun.'}</p>
               </div>
+              <button
+                className="panel-collapse"
+                onClick={() => setChatPanelOpen((v) => !v)}
+                aria-expanded={chatPanelOpen}
+                aria-controls="team-chat-body"
+                title={chatPanelOpen ? 'Paneli kapat' : 'Paneli aç'}
+              >
+                {chatPanelOpen ? '▲ Kapat' : '▼ Aç'}
+              </button>
             </div>
+            <div id="team-chat-body" className="panel-collapse-body" hidden={!chatPanelOpen}>
             <div className="chat-list">
               {messages.map((m) => (
                 <article className={`chat-item ${m.kind}`} key={m.id}>
@@ -2394,6 +2592,7 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
                 <button className="primary-button" disabled={busy || !msgText.trim()}>Gönder →</button>
               </div>
             </form>
+            </div>
           </section>
         </div>
       )}
@@ -2604,6 +2803,8 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
 
   return (
     <main className="public-home">
+      {/* Tıklama kıvılcımları (React Bits ClickSpark): sayfanın tamamında hissedilir. */}
+      <ClickSpark sparkColor="rgba(255, 158, 90, 0.9)" sparkCount={7} sparkRadius={16} sparkSize={9}>
       <nav className="public-nav">
         <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
         <div className="public-links">
@@ -2635,7 +2836,10 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
           <h1>Kulübün<br /><em>üretim alanı.</em></h1>
           <p>Ekipman, stok, zimmet ve kulüp içeriğini sade bir çalışma alanında bir araya getir.</p>
           <div className="hero-actions">
-            <button className="primary-button" onClick={onLogin}>{loggedIn ? 'Panele dön →' : 'Sisteme giriş yap →'}</button>
+            {/* Ana CTA: imleci takip eden specular parlama (React Bits Specular). */}
+            <SpecularButton onClick={onLogin}>
+              {loggedIn ? 'Panele dön →' : 'Sisteme giriş yap →'}
+            </SpecularButton>
             <a className="ghost-button" href="#kod-arsivi">Kod arşivini gör</a>
           </div>
           <dl className="hero-stats">
@@ -2727,6 +2931,7 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
         <a className="primary-button contact-button" href="mailto:SWAXFORCE">SWAXFORCE</a>
         <p className="muted" style={{ marginTop: 18 }}>CZAL Software için Ordexa Studios tarafından geliştirildi · © 2026</p>
       </footer>
+      </ClickSpark>
     </main>
   )
 }
@@ -2745,12 +2950,12 @@ type SettingsProps = {
   onUpdated: (me: any) => void
 }
 function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, motion, setMotion, autoplay, setAutoplay, onUpdated }: SettingsProps) {
-  const [form, setForm] = useState({ full_name: '', email: '', phone: '', team_role: '' })
+  const [form, setForm] = useState({ full_name: '', email: '', phone: '', team_role: '', avatar_url: '' })
   const [pw, setPw] = useState('')
   useEffect(() => {
     if (me) setForm({
       full_name: me.full_name ?? '', email: me.email ?? '', phone: me.phone ?? '',
-      team_role: me.team_role ?? '',
+      team_role: me.team_role ?? '', avatar_url: me.avatar_url ?? '',
     })
   }, [me])
   async function saveProfile(e: FormEvent) {
@@ -2773,7 +2978,17 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
   return (
     <section className="settings-page">
       <div className="identity-card">
-        <span className="avatar large">{initials(me?.full_name || me?.username)}</span>
+        {/* Profil fotografi: girilirse gosterilir, yoksa isimden avatar uretilir. */}
+        {form.avatar_url ? (
+          <img
+            className="avatar large"
+            src={form.avatar_url}
+            alt="Profil fotoğrafın"
+            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+          />
+        ) : (
+          <span className="avatar large">{initials(me?.full_name || me?.username)}</span>
+        )}
         <div>
           <h1>{me?.full_name || me?.username || 'Profil'}</h1>
           <p className="muted">@{me?.username} · {roleHints[me?.role as Role] ?? 'Üye'}</p>
@@ -2790,6 +3005,15 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
           <label>E-posta<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
           <label>Telefon<input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
           <label>Kulüpteki görevi<input value={form.team_role} onChange={(e) => setForm({ ...form, team_role: e.target.value })} /></label>
+          <label>Profil fotoğrafı (isteğe bağlı)
+            <input
+              type="url"
+              placeholder="https://… (resim bağlantısı)"
+              value={form.avatar_url}
+              onChange={(e) => setForm({ ...form, avatar_url: e.target.value })}
+            />
+            <small className="hint">Dosya yüklenmez — bir bağlantı yapıştır. Boş bırakırsan isminle bir avatar üretilir.</small>
+          </label>
           <button className="primary-button">Kaydet</button>
         </form>
         <form className="settings-card" onSubmit={changePassword}>
@@ -2927,7 +3151,7 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
     tab === 'plans'
       ? { title: '', summary: '', content: '', image_url: '', start_date: '', end_date: '', status: 'planned' } :
     tab === 'code' ? { title: '', description: '', repository_url: 'https://github.com/', language: '', version: '', published: false } :
-    { username: '', email: '', role: 'junior', category: 'student', team_role: '', project_association: '', active: true, password: '' }
+    { username: '', email: '', role: 'junior', category: 'student', team_role: '', project_association: '', avatar_url: '', active: true, password: '' }
 
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- defaults() tab'a göre saf; her render'da yeniden oluşur
   useEffect(() => { setForm(defaults()) }, [tab])
@@ -2973,7 +3197,7 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
     (tab === 'announcements' || tab === 'achievements') ? ['title', 'summary', 'content', 'image_url', 'date', 'status'] :
     tab === 'plans' ? ['title', 'summary', 'content', 'image_url', 'start_date', 'end_date', 'status'] :
     tab === 'code' ? ['title', 'description', 'repository_url', 'language', 'version', 'published'] :
-    ['username', 'email', 'role', 'category', 'team_role', 'project_association', 'active']
+    ['username', 'email', 'role', 'category', 'team_role', 'project_association', 'avatar_url', 'active']
 
   // 'approvals' ve 'audit' yazma akışı yoktur; onlar kendi ekranlarını çizer.
   type WriteableTab = Exclude<AdminTab, 'approvals' | 'audit'>

@@ -1,0 +1,97 @@
+/* React Bits — MagicBento. Sıcak palete uyarlanmış sade bento yüzeyleri.
+   Orijinal sürümün koyu mor paleti ve gsap animasyonları yerine hafif, sade
+   bir yüzey + imleç takipli kenar ışığı kullanılır. */
+
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.bento-card {
+  --glow-x: 50%;
+  --glow-y: 50%;
+  --glow-color: rgba(255, 180, 84, 0.55);
+  position: relative;
+  overflow: hidden;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.bento-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-md);
+}
+
+/* İmlece yaklaşan kenarda beliren ışık. */
+.bento-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    160px circle at var(--glow-x) var(--glow-y),
+    var(--glow-color) 0%,
+    transparent 70%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity .25s ease;
+  pointer-events: none;
+}
+.bento-card:hover::after { opacity: 1; }
+
+/* Tıklama halkası. */
+.bento-ring {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: scale(0);
+  animation: bento-ring .7s cubic-bezier(.22, 1, .36, 1) forwards;
+}
+@keyframes bento-ring {
+  from { transform: scale(0); opacity: 1; }
+  to { transform: scale(1); opacity: 0; }
+}
+
+.bento-card__label {
+  display: block;
+  margin: 0 0 6px;
+  font: 500 10.5px/1 'DM Mono', monospace;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.bento-card__value {
+  display: block;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -1.2px;
+  line-height: 1;
+  color: var(--ink);
+}
+.bento-card__desc {
+  display: block;
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+.bento-card--wide { grid-column: span 2; }
+.bento-card--accent .bento-card__value { color: var(--brand-em); }
+
+@media (max-width: 620px) {
+  .bento-card--wide { grid-column: span 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bento-card, .bento-ring { animation: none; transition: none; }
+}

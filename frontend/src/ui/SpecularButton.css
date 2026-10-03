@@ -1,0 +1,61 @@
+/* SpecularButton — imleci takip eden parlama (React Bits Specular, CSS uyarlaması) */
+
+.specular-button {
+  --spec-x: 50%;
+  --spec-y: 50%;
+  --spec-opacity: 0;
+  --spec-glow: rgba(255, 255, 255, 0.55);
+
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  padding: 13px 22px;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  background: linear-gradient(120deg, var(--lime, #d8ed3e), #f2c14e 130%);
+  color: var(--lime-ink, #1b271e);
+  box-shadow: 0 10px 24px -14px rgba(201, 138, 28, 0.9);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+.specular-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 30px -14px rgba(201, 138, 28, 0.95);
+  filter: saturate(1.05);
+}
+
+.specular-button:active { transform: translateY(0) scale(0.98); }
+
+.specular-button:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+.specular-button__shine {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: var(--spec-opacity);
+  background: radial-gradient(
+    140px circle at var(--spec-x) var(--spec-y),
+    var(--spec-glow) 0%,
+    transparent 65%
+  );
+  mix-blend-mode: soft-light;
+  transition: opacity 0.25s ease;
+}
+
+.specular-button:hover .specular-button__shine { --spec-opacity: 1; }
+
+.specular-button__label { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 6px; }
+
+/* Sıcak tema dışı (koyu yüzey) kullanım: ghost CTA */
+.specular-button.on-dark {
+  background: linear-gradient(120deg, #ffd27d, #ff9d6e 130%);
+  color: #2b1a08;
+}

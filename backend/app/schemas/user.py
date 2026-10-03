@@ -23,6 +23,8 @@ class UserBase(BaseModel):
     project_association: Optional[str] = Field(None, max_length=200)
     full_name: Optional[str] = Field(None, max_length=100)
     phone: Optional[str] = Field(None, max_length=30)
+    # Istege bagli profil fotografi (URL). Bos birakilirsa arayuz avatar uretir.
+    avatar_url: Optional[str] = Field(None, max_length=500)
 
 
 class UserCreate(UserBase):
@@ -47,6 +49,7 @@ class UserUpdate(BaseModel):
     project_association: Optional[str] = Field(None, max_length=200)
     full_name: Optional[str] = Field(None, max_length=100)
     phone: Optional[str] = Field(None, max_length=30)
+    avatar_url: Optional[str] = Field(None, max_length=500)
     password: Optional[str] = Field(None, min_length=8, max_length=100)
 
     @model_validator(mode="before")
@@ -86,6 +89,9 @@ class DirectoryEntry(BaseModel):
     team_role: Optional[str] = None
     category: Optional[str] = None
     role: str
+    # Istege bagli profil fotografi. Uye kartinda gosterilir; bos ise arayuz
+    # isimden avatar uretir. Hassas veri DEGILDIR (herkese acik bir URL).
+    avatar_url: Optional[str] = Field(None, max_length=500)
 
     model_config = ConfigDict(from_attributes=True)
 

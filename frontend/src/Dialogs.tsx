@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import SwipeToast from './ui/SwipeToast'
 
 /**
  * Tarayıcının `window.prompt` / `window.confirm` kutuları yerine
@@ -490,20 +491,11 @@ export function useForm() {
   return { askForm, formDialog }
 }
 
-/** Belirli süre sonra otomatik kapanan bildirim (kullanıcı ×'e basmak zorunda kalmasın). */
-function useAutoDismiss(text: string, dismiss: () => void, ms: number) {
-  const saved = useRef(dismiss)
-  saved.current = dismiss
-  useEffect(() => {
-    if (!text) return
-    const id = window.setTimeout(() => saved.current(), ms)
-    return () => window.clearTimeout(id)
-  }, [text, ms])
-}
-
 /**
- * Uygulama içi bildirimler. Hata uzun süre kalır (okunması gerekir),
- * başarı bildirimi kısa sürede kendiliğinden kaybolur.
+ * Uygulama içi bildirimi.
+ * Görsel katman React Bits SwipeToast: aşağı sürüklenerek kapanır,
+ * alt kenarındaki çizgi süre boyunca yanar ve kendiliğinden kaybolur.
+ * Erişilebilirlik: kart `role="status"`, hata satırı `role="alert"` taşır.
  */
 export function ToastStack({ notice, error, onDismissNotice, onDismissError }: {
   notice: string
@@ -511,29 +503,41 @@ export function ToastStack({ notice, error, onDismissNotice, onDismissError }: {
   onDismissNotice: () => void
   onDismissError: () => void
 }) {
-  useAutoDismiss(notice, onDismissNotice, 5200)
-  useAutoDismiss(error, onDismissError, 11000)
   if (!notice && !error) return null
   return (
     <div className="toast-stack" aria-live="polite">
       {notice && (
-        <div className="toast success" role="status">
-          <span className="toast-icon" aria-hidden="true">✓</span>
-          <p>{notice}</p>
-          <button onClick={onDismissNotice} aria-label="Bildirimi kapat">×</button>
-          <i className="toast-timer" aria-hidden="true" />
-        </div>
+        <SwipeToast
+          key={notice}
+          inline
+          title={notice}
+          icon={<span aria-hidden="true">✓</span>}
+          duration={5200}
+          background="#1f3d2a"
+          color="#eafbe9"
+          fuseColor="#d8ed3e"
+          onClose={onDismissNotice}
+        />
       )}
       {error && (
-        <div className="toast danger" role="alert">
-          <span className="toast-icon" aria-hidden="true">!</span>
-          <p>{error}</p>
-          <button onClick={onDismissError} aria-label="Hatayı kapat">×</button>
+        <div role="alert" style={{ display: 'contents' }}>
+          <SwipeToast
+            key={error}
+            inline
+            title={error}
+            icon={<span aria-hidden="true">!</span>}
+            duration={11000}
+            background="#3d1f1f"
+            color="#ffeaea"
+            fuseColor="#ff8f7a"
+            onClose={onDismissError}
+          />
         </div>
       )}
     </div>
   )
 }
+
 
 /**
  * Veri ilk kez gelene kadar gösterilen iskelet.

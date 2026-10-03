@@ -74,3 +74,6 @@ class User(Base):
     project_association: Mapped[str | None] = mapped_column(String(200), nullable=True)
     full_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # Istege bagli profil fotografi (URL). Dosya yuklenmez; uye kartinda
+    # gorsel olarak gosterilir, resim yoksa arayuz isimden avatar uretir.
+    avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
