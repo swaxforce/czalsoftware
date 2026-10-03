@@ -1784,6 +1784,14 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
   background: var(--bg);
 }
 .code-card header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* Proje ekran görüntüsü (Google Drive thumbnail'ı veya normal resim adresi).
+   Kartın üstünde sabit oranlı kapak gibi durur; hatalı bağlantıda JS gizler. */
+.code-card-media {
+  aspect-ratio: 16 / 10; width: 100%;
+  border-radius: 12px; overflow: hidden;
+  background: var(--bg); border: 1px solid var(--line);
+}
+.code-card-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .code-card p { margin: 0; font-size: 13.5px; color: var(--ink-soft); }
 .code-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .code-card a { color: var(--cyan); font-size: 13px; font-weight: 600; text-decoration: none; }
@@ -2131,14 +2139,14 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 @keyframes chatIn { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
 .chat-head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 12px 14px; background: linear-gradient(135deg, #6b8afd, #9d6bff); color: #fff;
+  gap: 10px; padding: 12px 14px; background: linear-gradient(135deg, #6b8afd, #9d6bff); color: #fff;
+  /* 44px dugmeler sigsin diye baslik en az o kadar yuksek olmali. */
+  min-height: 68px;
 }
+.chat-head > div:first-child { min-width: 0; }
 .chat-head strong { display: block; font-size: .95rem; }
 .chat-head small { display: block; font-size: .72rem; opacity: .9; }
-.chat-clear {
-  border: none; background: rgba(255, 255, 255, .2); color: #fff;
-  border-radius: 10px; padding: 4px 8px; cursor: pointer;
-}
+/* .chat-clear / .chat-close tanimlari asagida (44x44 dokunma alani ile). */
 .chat-rooms { display: flex; gap: 6px; padding: 8px 10px; overflow-x: auto; border-bottom: 1px solid var(--line, rgba(120, 130, 160, .2)); }
 .chat-rooms button {
   white-space: nowrap; border: 1px solid var(--line, rgba(120, 130, 160, .3));
@@ -2230,8 +2238,16 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
     z-index: 72;   /* Dock'un (70) üstünde: her zaman basılabilir */
     box-shadow: 0 8px 22px rgb(var(--duo-glow) / .5);
   }
-  /* Sohbet açıkken buton gizlenir: çekmece zaten sağdan geliyor. */
-  .chat-fab.is-open { opacity: 0; pointer-events: none; }
+  /* Sohbet açıkken FAB gizleniyordu: çekmede kapattıracak düğme
+     kalmadığı için telefon kullanıcısı panelden çıkamıyordu
+     ("bu yer kapatılmıyor" şikâyetinin kökü).
+     Çözüm: FAB artık çekmeceyi kapatır — görünür kalır, ✕ gösterir.
+     Çekmece onun ÜSTÜNDE olduğu için ikisi de basılabilir. */
+  .chat-fab.is-open {
+    opacity: 1; pointer-events: auto;
+    background: linear-gradient(135deg, var(--red), #ff8a5b);
+    z-index: 73;   /* .chat-panel (61) ve Dock (70) üstünde */
+  }
   .chat-panel { bottom: calc(var(--mnav-h) + var(--safe-b) + 76px); }
   .bar-row { grid-template-columns: 90px 1fr; }
   .room-svg svg { min-height: 220px; }
@@ -2745,10 +2761,25 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
    ══════════════════════════════════════════════════════════════════ */
 .chat-head-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .chat-close {
+  /* 44x44 dokunma alani (WCAG 2.5.5): onceden 4px 9px padding ile ~25px
+     idi, telefonda basmak zor oldu. Esnek kutuyu zorlamasin diye esner. */
   border: none; background: rgba(255, 255, 255, .2); color: #fff;
-  border-radius: 10px; padding: 4px 9px; cursor: pointer; font-size: 14px; line-height: 1;
+  border-radius: 10px; cursor: pointer; font-size: 14px; line-height: 1;
+  display: grid; place-items: center;
+  width: 44px; height: 44px; flex: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.chat-clear {
+  border: none; background: rgba(255, 255, 255, .2); color: #fff;
+  border-radius: 10px; cursor: pointer; font-size: 14px; line-height: 1;
+  display: grid; place-items: center;
+  width: 44px; height: 44px; flex: none;
+  -webkit-tap-highlight-color: transparent;
 }
 .chat-close:hover, .chat-clear:hover { background: rgba(255, 255, 255, .32); }
+.chat-close:active, .chat-clear:active { background: rgba(255, 255, 255, .42); }
+/* Kapat dugmesi baslik zemininde kaybolmasin: her iki da durumda gorunur. */
+.chat-head .chat-close, .chat-head .chat-clear { box-shadow: 0 0 0 1px rgba(255, 255, 255, .28); }
 /* Karartma yalnızca telefonda görünür. */
 .chat-backdrop { display: none; }
 @keyframes drawerInRight {
@@ -2782,7 +2813,8 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   }
   /* Sohbet listesi çekmece içinde tam yüksekliği kullanır. */
   .chat-log { max-height: none; }
-  .chat-fab { z-index: 60; }
+  /* Yüzen buton çekmeceyi kapatır: panelin üstünde olmalı. */
+  .chat-fab { z-index: 73; }
 }
 
 /* ══════════════════════════════════════════════════════════════════

@@ -79,6 +79,8 @@ class CodeEntry(Base):
     repository_url: Mapped[str] = mapped_column(String(2048), nullable=False)
     language: Mapped[str] = mapped_column(String(80), nullable=False)
     version: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Proje ekran goruntusu/kapak. Dosya yuklenmez; URL yazilir.
+    image_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     published: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), default=utcnow, nullable=False

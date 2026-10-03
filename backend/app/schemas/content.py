@@ -73,9 +73,12 @@ class MemberRead(MemberBase):
 class CodeEntryBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     description: str = Field(..., min_length=1, max_length=10000)
-    repository_url: AnyHttpUrl
+    # Depo zorunlu DEGIL: bazi kayitlar yalnizca Google Drive/indirme
+    # baglantisi tasir. Once zorunluydu ve Drive linkli kayit girilemiyordu.
+    repository_url: AnyHttpUrl | None = None
     language: str = Field(..., min_length=1, max_length=80)
     version: str | None = Field(None, max_length=80)
+    image_url: AnyHttpUrl | None = None
     published: bool = False
 
 
@@ -89,6 +92,7 @@ class CodeEntryUpdate(BaseModel):
     repository_url: AnyHttpUrl | None = None
     language: str | None = Field(None, min_length=1, max_length=80)
     version: str | None = Field(None, max_length=80)
+    image_url: AnyHttpUrl | None = None
     published: bool | None = None
 
 

@@ -13,9 +13,11 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    assert len(revisions) == 17
-    # En son revision: istege bagli profil fotografi (avatar_url).
-    assert revisions[0].revision == "h4c5d6e7f809"
+    assert len(revisions) == 18
+    # En son revision: kod arsivine gorsel (image_url) alani.
+    assert revisions[0].revision == "i5e6f7a8b901"
+    code_image_revision = next(r for r in revisions if r.revision == "i5e6f7a8b901")
+    assert "image_url" in code_image_revision.doc
     avatar_revision = next(r for r in revisions if r.revision == "h4c5d6e7f809")
     assert "avatar_url" in avatar_revision.doc
     role_revision = next(r for r in revisions if r.revision == "c3d4e5f6a7b8")

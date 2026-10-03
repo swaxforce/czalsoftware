@@ -95,4 +95,21 @@ describe('alt bar çakışması için yüzen öğeler', () => {
     // Rozet butonun içinde; dışarıda kalan bir sayaç ikinci dokunma hedefi yaratırdı.
     expect(chat).not.toMatch(/<[^>]*class="[^"]*chat-badge[^"]*"[^>]*>\s*<\/[^>]+>/)
   })
+it('çekmece açıkken de kapatma yolu var (buton gizlenmiyor)', () => {
+    // Sohbet açıkken FAB gizleniyordu: telefonda çekmeceden çıkış yolu
+    // kalmıyordu ("bu yer kapatılmıyor" şikâyetinin kökü).
+    // Sözleşme: aynı düğme hem açar hem kapatır.
+    expect(chat).toContain('💬')
+    const source = ChatWidget.toString()
+    expect(source, 'toggle mantığı kayboldu').toContain('setOpen((v) => !v)')
+  })
+
+  it('kapatma düğmesi başlıkta, erişilebilir adıyla bulunur', () => {
+    // Düğme ~25px idi; CSS'te 44x44 yapıldı. Erişilebilir ad burada sabit.
+    expect(chat).toContain('aria-label="Sohbet"')
+    const source = ChatWidget.toString()
+    expect(source).toContain('Sohbeti kapat')
+    // Açık durumda düğmenin ✕ göstermesi zorunlu: kapatma yolu tek bu.
+    expect(source, 'açık durumda ✕ gösterilmeli').toMatch(/open\s*\?/)
+  })
 })

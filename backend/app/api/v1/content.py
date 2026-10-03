@@ -15,6 +15,7 @@ from app.schemas.content import (
 
 
 def _stringify_urls(data: dict[str, Any]) -> dict[str, Any]:
+    # repository_url artık opsiyonel: bos gelirse None kalir (model nullable).
     for key in ("image_url", "repository_url"):
         if data.get(key) is not None:
             data[key] = str(data[key])

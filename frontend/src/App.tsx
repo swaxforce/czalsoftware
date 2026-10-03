@@ -34,7 +34,7 @@ type Team = { id: number; name: string; description: string | null }
 type TeamTask = { id: number; team_id: number; title: string; description: string | null; assignee_id: number | null; created_by: number | null; due_date: string | null; progress: number; status: 'open' | 'in_progress' | 'done' }
 type TeamMessage = { id: number; team_id: number; user_id: number | null; content: string; kind: 'message' | 'announcement'; created_at: string }
 
-type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'users' | 'categories' | 'plans' | 'audit'
+type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'users' | 'categories' | 'plans' | 'code' | 'audit'
 
 /**
  * Yönetim paneli sekmelerinin açıklamaları.
@@ -72,6 +72,11 @@ const adminTabInfo: Record<AdminTab, {
     title: 'Planlar & etkinlikler',
     hint: 'Tarih aralığı ve durum ver: “planlandı / devam ediyor / tamamlandı”. Takvim ve durum etiketi buradan beslenir.',
   },
+  code: {
+    icon: '🗂️', label: 'Kod arşivi', group: 'İçerik',
+    title: 'Kod arşivi kayıtları',
+    hint: 'Kulüp depoları ve projeler. Görsel bağlantısı Google Drive paylaşım bağlantısı olabilir; depo alanı boş bırakılabilir.',
+  },
   categories: {
     icon: '🏷️', label: 'Kategoriler', group: 'Kurulum',
     title: 'Kategoriler',
@@ -87,10 +92,11 @@ const adminTabInfo: Record<AdminTab, {
 /** Sekme grupları: sekmeler ekranda bu sırayla, başlıklarıyla görünür.
  *  Her grupta en fazla 3 sekme — tek başlık altında 4-5 şey birikmesin,
  *  kullanıcı hangi grubun ne olduğunu tek bakışta anlasın.
- *  "Kod arşivi" sekmesi kaldırıldı (artık panelden yönetilmiyor). */
+ *  "Kod arşivi" sekmesi "Yayın" grubuna geri eklendi: kayıt girebilmek için
+ *  yönetim panelinde CRUD olmalı; görsel alanı ancak oradan doldurulur. */
 const ADMIN_TAB_GROUPS: Array<{ title: string; tabs: AdminTab[] }> = [
   { title: 'Üyeler', tabs: ['approvals', 'users'] },
-  { title: 'Yayın', tabs: ['announcements', 'achievements'] },
+  { title: 'Yayın', tabs: ['announcements', 'achievements', 'code'] },
   { title: 'Planlar', tabs: ['plans'] },
   { title: 'Kurulum', tabs: ['categories', 'audit'] },
 ]
@@ -109,8 +115,8 @@ const fieldHints: Record<string, string> = {
   team_role: 'Örn. “Yazılım ekibi”. Üye dizininde görünür.',
   password: 'En az 8 karakter; büyük-küçük harf, rakam ve sembol karışık olsun.',
   status: 'Taslak → yalnız yönetim görür. Yayında → vitrinde ve akışta çıkar.',
-  image_url: 'İnternetten görsel bağlantısı (dosya yüklenmez, boş bırakılabilir).',
-  repository_url: 'GitHub / GitLab depo bağlantısı.',
+  image_url: 'İnternetten görsel bağlantısı (dosya yüklenmez, boş bırakılabilir). Google Drive paylaşım bağlantısı da olur.',
+  repository_url: 'Depo (GitHub/GitLab) ya da Google Drive indirme bağlantısı. Boş bırakılabilir.',
   published: 'İşaretliyse yayınlanır ve vitrinde görünür.',
   start_date: 'Etkinlik takviminde görünen başlangıç tarihi.',
   end_date: 'Bitiş tarihi (tek günlük etkinlikte boş bırakılabilir).',
@@ -1237,7 +1243,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             lastView={lastView} onJump={go}
           />
         ) : view === 'members' ? (
-          <MembersPage directory={directory} me={me} setNotice={setNotice} />
+          <MembersPage directory={directory} me={me} go={go} />
         ) : view === 'loans' ? (
           <LoansPanel
             request={request} staff={staff} me={me} motion={motion === 'on'}
@@ -1892,21 +1898,49 @@ function CodeArchivePage({ request }: { request: (path: string, options?: Reques
       </div>
 
       <div className="code-grid">
-        {filtered.map((c) => (
-          <article className="code-card" key={c.id}>
-            <header>
-              <strong>{c.title}</strong>
-              {c.language && <span className="lang-chip">{c.language}</span>}
-            </header>
-            <p>{c.description || 'Açıklama eklenmemiş.'}</p>
-            <footer>
-              {c.version && <small>v{c.version}</small>}
-              {c.repository_url && (
-                <a href={c.repository_url} target="_blank" rel="noreferrer noopener">Depoya git →</a>
+        {filtered.map((c) => {
+          // Drive paylaşım bağlantısı doğrudan <img src> olmaz; thumbnail'a çevir.
+          const thumb = codeImageUrl(c.image_url)
+          const isDrive = /(drive|docs)\.google\.com/i.test(c.repository_url || '')
+          return (
+            <article className="code-card" key={c.id}>
+              {thumb && (
+                <div className="code-card-media">
+                  <img
+                    src={thumb}
+                    alt={c.title ? `${c.title} ekran görüntüsü` : 'Proje görseli'}
+                    loading="lazy"
+                    // Bozuk/izinli olmayan Drive baglantisi karti bosaltmasin:
+                    // gorsel gizlenir, metin ve baglantilar kalir.
+                    onError={(e) => {
+                      const el = e.currentTarget as HTMLImageElement
+                      const box = el.parentElement
+                      if (box) box.style.display = 'none'
+                    }}
+                  />
+                </div>
               )}
-            </footer>
-          </article>
-        ))}
+              <header>
+                <strong>{c.title}</strong>
+                {c.language && <span className="lang-chip">{c.language}</span>}
+              </header>
+              <p>{c.description || 'Açıklama eklenmemiş.'}</p>
+              <footer>
+                {c.version && <small>v{c.version}</small>}
+                {c.repository_url && (
+                  <a
+                    href={c.repository_url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                  >
+                    {/* Drive baglantisi bir depo degil, indirme dosyasi. */}
+                    {isDrive ? 'Dosyayı aç →' : 'Depoya git →'}
+                  </a>
+                )}
+              </footer>
+            </article>
+          )
+        })}
         {loading && <p className="muted">Kod arşivi yükleniyor…</p>}
         {!loading && filtered.length === 0 && (
           <p className="empty">
@@ -2131,7 +2165,41 @@ function memberAvatarUrl(name: string, url?: string | null): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
-function MembersPage({ directory, me, setNotice }: { directory: DirectoryEntry[]; me: any | null; setNotice: (m: string) => void }) {
+/**
+ * Google Drive paylaşım bağlantısını doğrudan gösterilebilir bir görsel
+ * adrese çevirir.
+ *
+ * Neden gerekiyor: Drive'ın normal paylaşım bağlantısı
+ * (/file/d/<id>/view) bir <img src> olarak kullanıldığında çalışmaz —
+ * sayfa döndürür, resim değil. Drive ayrıca "thumbnail" ucu sunar.
+ * Dosya kimliği bu iki biçimden çıkarılır.
+ *
+ * Drive DEĞİLSE bağlantı olduğu gibi döner: normal bir resim adresi
+ * (https://.../gorsel.jpg) zaten doğru çalışır.
+ */
+export function driveThumbnailUrl(raw?: string | null): string {
+  if (!raw) return ''
+  const url = raw.trim()
+  if (!url) return ''
+  if (!/^https?:\/\/(drive|docs)\.google\.com/i.test(url)) return url
+
+  // /file/d/<id>/view  |  /open?id=<id>  |  uc?id=<id>&export=view
+  const match =
+    url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) ||
+    url.match(/[?&]id=([a-zA-Z0-9_-]+)/)
+  const id = match?.[1]
+  if (!id) return url
+
+  // thumbnail ucu CORS'suz ve küçük resim döndürür; boyut kartlara uyar.
+  return `https://drive.google.com/thumbnail?id=${id}&sz=w800`
+}
+
+/** Kod arşivi kartındaki görsel: yüklenemezse boş döner (kart bozulmaz). */
+function codeImageUrl(raw?: string | null): string {
+  return driveThumbnailUrl(raw)
+}
+
+function MembersPage({ directory, me, go }: { directory: DirectoryEntry[]; me: any | null; go: (v: any) => void }) {
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all')
   const categoryLabels: Record<string, string> = {
@@ -2197,13 +2265,16 @@ function MembersPage({ directory, me, setNotice }: { directory: DirectoryEntry[]
                 title={m.team_role || roleName(m.role)}
                 handle={handle}
                 status={m.category ? categoryLabels[m.category] ?? m.category : 'Üye'}
-                contactText="Kopyala"
+                contactText="Notlara git"
                 behindGlowColor="rgba(91, 91, 246, 0.5)"
+                /* Once burada "Kopyala" vardi ve panoya "Ad — Rol" yaziyordu:
+                   kime, neye yazilacagi belli olmadigi icin ise yaramiyordu.
+                   Simdi notlara gidip o uyeye yazmak icin yonlendiriyor. */
                 onContactClick={() => {
                   try {
-                    void navigator.clipboard?.writeText(`${m.full_name} — ${roleName(m.role)}`)
-                    setNotice(`${m.full_name} kopyalandı.`)
+                    void navigator.clipboard?.writeText(m.full_name)
                   } catch { /* pano izni yoksa sessiz geç */ }
+                  go('notes')
                 }}
               />
             )
@@ -3179,6 +3250,7 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
     achievements: { list: '/api/v1/achievements/manage', write: '/api/v1/achievements', title: 'Başarılar' },
     users: { list: '/api/v1/auth/users', write: '/api/v1/auth/users', title: 'Kullanıcılar' },
     plans: { list: '/api/v1/plans', write: '/api/v1/plans', title: 'Planlar' },
+    code: { list: '/api/v1/code-archive/manage', write: '/api/v1/code-archive', title: 'Kod arşivi' },
   } as const
 
   const defaults = () =>
@@ -3187,6 +3259,8 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
       ? { title: '', summary: '', content: '', image_url: '', date: new Date().toISOString().slice(0, 10), status: 'draft' } :
     tab === 'plans'
       ? { title: '', summary: '', content: '', image_url: '', start_date: '', end_date: '', status: 'planned' } :
+    tab === 'code'
+      ? { title: '', description: '', repository_url: '', language: '', version: '', image_url: '', published: true } :
     { username: '', email: '', role: 'junior', category: 'student', team_role: '', project_association: '', avatar_url: '', active: true, password: '' }
 
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- defaults() tab'a göre saf; her render'da yeniden oluşur
@@ -3232,6 +3306,7 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
     tab === 'categories' ? ['name', 'description'] :
     (tab === 'announcements' || tab === 'achievements') ? ['title', 'summary', 'content', 'image_url', 'date', 'status'] :
     tab === 'plans' ? ['title', 'summary', 'content', 'image_url', 'start_date', 'end_date', 'status'] :
+    tab === 'code' ? ['title', 'description', 'repository_url', 'language', 'version', 'image_url', 'published'] :
     ['username', 'email', 'role', 'category', 'team_role', 'project_association', 'avatar_url', 'active']
 
   // 'approvals' ve 'audit' yazma akışı yoktur; onlar kendi ekranlarını çizer.
@@ -3257,6 +3332,12 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
       const payload: Record<string, any> = { ...form }
       if (payload.password === '' || payload.password == null) delete payload.password
       if (typeof payload.image_url === 'string' && payload.image_url.trim() === '') delete payload.image_url
+      // Kod arşivinde depo alani opsiyonel; bos gonderilince 422 doner.
+      if (typeof payload.repository_url === 'string' && payload.repository_url.trim() === '') {
+        delete payload.repository_url
+        payload.repository_url = null
+      }
+      if (tab === 'code' && !editing) payload.repository_url ??= null
       for (const key of ['start_date', 'end_date', 'team_role', 'project_association', 'category']) {
         if (payload[key] === '') delete payload[key]
       }

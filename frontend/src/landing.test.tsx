@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { PublicHome, viewTitles } from './App'
+import { PublicHome, viewTitles, driveThumbnailUrl } from './App'
 import { NAV_GROUPS, matchesNav } from './Sidebar'
 import SectionWatermark, { watermarkGlyphs } from './ui/SectionWatermark'
 
@@ -104,7 +104,8 @@ describe('ana giriş (vitrin)', () => {
     expect(html).not.toContain('Kime ne verildi, ne zaman iade edildi')
   })
 
-  it('bölüm adları sadeleşti, planlar/projeler bağlantıları kaldırıldı', () => {
+  it('hero istatistikleri ve vitrin bölümleri güncel', () => {
+    // Daha önceki konuşma notu: vitrin "0 plan" göstermemeli.
     expect(html).toContain('id="basarilar"')
     expect(html).toContain('<h2>Başarılar</h2>')
     expect(html).toContain('id="etkinlikler"')
@@ -135,5 +136,42 @@ describe('ana giriş (vitrin)', () => {
   it('iletişim metni güncel', () => {
     expect(html).toContain('Kulüp üyeliği, ekipman talepleri ve iş birliği için bizimle iletişime geçin.')
     expect(html).not.toContain('bize yazın')
+  })
+})
+
+/**
+ * Kod arşivi görselleri: kullanıcı Google Drive paylaşım bağlantısı
+ * yapıştırıyor. Drive'ın /file/d/<id>/view adresi <img src> olarak
+ * çalışmaz (HTML döndürür); thumbnail ucuna çevrilmeli.
+ */
+describe('kod arşivi görsel bağlantısı', () => {
+  it('Drive /file/d/<id>/view bağlantısını thumbnail adresine çevirir', () => {
+    const out = driveThumbnailUrl('https://drive.google.com/file/d/1AbC-dEfGh_12345/view?usp=sharing')
+    expect(out).toBe('https://drive.google.com/thumbnail?id=1AbC-dEfGh_12345&sz=w800')
+  })
+
+  it('Drive /open?id=<id> ve uc?id=<id> biçimlerini de çevirir', () => {
+    expect(driveThumbnailUrl('https://drive.google.com/open?id=XYZ123'))
+      .toContain('thumbnail?id=XYZ123')
+    expect(driveThumbnailUrl('https://drive.google.com/uc?id=ABC789&export=view'))
+      .toContain('thumbnail?id=ABC789')
+  })
+
+  it('Drive olmayan normal resim adresine dokunmaz', () => {
+    const url = 'https://cdn.example.com/gorsel/kapak.png'
+    expect(driveThumbnailUrl(url)).toBe(url)
+    const http = 'http://ornek.com/a.jpg'
+    expect(driveThumbnailUrl(http)).toBe(http)
+  })
+
+  it('boş ve geçersiz girdide çökmez, boş döner', () => {
+    expect(driveThumbnailUrl(undefined)).toBe('')
+    expect(driveThumbnailUrl(null)).toBe('')
+    expect(driveThumbnailUrl('')).toBe('')
+    expect(driveThumbnailUrl('   ')).toBe('')
+    // Drive alan adı ama dosya kimliği çıkarılamıyor: olduğu gibi bırakılır
+    // (uydurma adres üretmektense kırık bağlantı olduğunu belli eder).
+    expect(driveThumbnailUrl('https://drive.google.com/drive/folders/abc'))
+      .toBe('https://drive.google.com/drive/folders/abc')
   })
 })
