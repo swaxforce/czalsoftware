@@ -119,9 +119,17 @@ describe('ana giriş (vitrin)', () => {
     expect(html).not.toContain('id="kod-arsivi"')
     expect(html).not.toContain('Üyelere Özel Kod Arşivi')
     expect(html).not.toContain('Kod arşivini gör')
-    // Onun yerine vitrin plan/etkinlik bölümünü gösteriyor.
+  })
+
+  it('planlar üyelere özel: yanlış sayaç yerine kilit rozeti gösteriyor', () => {
+    // /api/v1/plans oturumsuz 401 döner; vitrinde "0 plan" yazmak yanlış
+    // bilgi olurdu. Bu yüzden sayaç kaldırıldı, yerine rozet kondu.
+    expect(html).not.toContain('<dd>plan</dd>')
+    expect(html).toContain('<dd>üyelere özel takvim</dd>')
+    // Etkinlikler bölümü boş liste değil, girişe yönlendiren bir çağrı.
     expect(html).toContain('id="etkinlikler"')
-    expect(html).toContain('<dd>plan</dd>')
+    expect(html).toContain('<h3>Etkinlik takvimi panelde</h3>')
+    expect(html).not.toContain('Planlar hazırlanıyor')
   })
 
   it('iletişim metni güncel', () => {

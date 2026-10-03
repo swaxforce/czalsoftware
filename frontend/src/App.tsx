@@ -2824,7 +2824,6 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
 }) {
   const [announcements, setAnnouncements] = useState<Publication[]>([])
   const [achievements, setAchievements] = useState<Publication[]>([])
-  const [planlar, setPlanlar] = useState<Plan[]>([])
   const [statsReady, setStatsReady] = useState(false)
 
   useEffect(() => {
@@ -2832,12 +2831,14 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
     // Sayfa degisip geri gelinince eski sayilar ekranda kalmasin.
     setAnnouncements([])
     setAchievements([])
-    setPlanlar([])
     setStatsReady(false)
     const get = async (path: string) => {
       const response = await fetch(`${API}${path}`)
       return response.ok ? response.json() : []
     }
+    // NOT: /api/v1/plans BILERE OZEL (oturumsuz 401). Vitrin herkese acik
+    // oldugu icin cekilemez; bu yuzden sayac da tutulmaz. Yanlis bilgi
+    // gostermek yerine hero'da kilit rozeti kullanilir.
     void Promise.all([
       get('/api/v1/announcements'),
       get('/api/v1/achievements'),
@@ -2846,8 +2847,6 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
         if (!alive) return
         setAnnouncements(Array.isArray(a) ? a : [])
         setAchievements(Array.isArray(b) ? b : [])
-        // Planlar üyelere özel: herkese açık vitrinde çekilmez.
-        setPlanlar([])
         setStatsReady(true)
       })
       .catch(() => { if (alive) setStatsReady(true) })
@@ -2897,7 +2896,8 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
           <dl className="hero-stats">
             <div><dt>{statsReady ? announcements.length : '…'}</dt><dd>duyuru</dd></div>
             <div><dt>{statsReady ? achievements.length : '…'}</dt><dd>başarı</dd></div>
-            <div><dt>{statsReady ? planlar.length : '…'}</dt><dd>plan</dd></div>
+            {/* Planlar üyelere özel; sayı vermek yerine kapı rozeti gösterilir. */}
+            <div><dt aria-hidden="true">🔒</dt><dd>üyelere özel takvim</dd></div>
           </dl>
         </div>
         <div className="hero-art">
@@ -2945,19 +2945,20 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
         </div>
       </section>
 
+      {/* Etkinlikler/plans herkese acik DEGIL (/api/v1/plans oturumsuz 401).
+          Vitrinde sayi vermek yaniltici olurdu; onun yerine uyelere
+          yonlendiren bir cagri yapilir. Gercek takvim panelde "Takvim"dedir. */}
       <section className="content-preview" id="etkinlikler">
         <h2>Etkinlikler</h2>
         <div className="public-card-grid">
-          {planlar.slice(0, 6).map((p) => (
-            <article className={`public-card plan-card-mini ${p.status}`} key={p.id}>
-              <small>📅 {p.start_date ? `${p.start_date}${p.end_date ? ` → ${p.end_date}` : ''}` : 'Tarih yakında'}</small>
-              <h3>{p.title}</h3>
-              <p>{p.summary}</p>
-            </article>
-          ))}
-          {planlar.length === 0 && (
-            <article className="public-card"><small>YAKINDA</small><h3>Planlar hazırlanıyor</h3><p>Yeni hedefler ve etkinlikler burada duyurulacak.</p></article>
-          )}
+          <article className="public-card public-card-cta">
+            <small>ÜYELERE ÖZEL</small>
+            <h3>Etkinlik takvimi panelde</h3>
+            <p>Yaklaşan etkinlikler, hedef tarihler ve durumları giriş yaptıktan sonra Takvim bölümünde görünür.</p>
+            <button className="primary-button small" onClick={onLogin}>
+              {loggedIn ? 'Panele dön →' : 'Sisteme giriş yap →'}
+            </button>
+          </article>
         </div>
       </section>
 
