@@ -21,7 +21,7 @@ Aşağıdaki talimatları birebir uygula:
 > - `backend/app/api/v1/` — endpoint modülleri (`auth, items, categories, locations, stock_movements, audit_logs, content, club, assignments, exports, chat, notes`).
 > - `backend/app/api/deps.py` — `get_current_active_user`, `require_admin`, `require_staff` (senior+admin). **Yetki kontrollerini asla frontend'e bırakma.**
 > - `backend/app/models/` — SQLAlchemy modelleri; `models/__init__.py`'ye import + `__all__` eklemeyi unutma.
-> - `backend/alembic/versions/` — migration zinciri. En son head: `d1e2f3a4b5c6_add_user_notes.py`. **Yeni migration yazarken `down_revision` = mevcut head.** `tests/test_alembic.py` revision sayısını ve head'i assert eder — migration ekleyince bu testi de güncelle.
+> - `backend/alembic/versions/` — migration zinciri. En son head: `i5e6f7a8b901_add_code_archive_image.py`. **Yeni migration yazarken `down_revision` = mevcut head.** `tests/test_alembic.py` revision sayısını ve head'i assert eder — migration ekleyince bu testi de güncelle.
 > - `backend/tests/conftest.py` — her testte DB sıfırlanır; rol atayıp login eden `register()` helper'ı dosyalarda tanımlıdır.
 > - `frontend/src/App.tsx` (~3100 satır) — ana bileşen: state, `request()`, görünüm yönlendirme (`view` union tipi + `go(view)` + `viewTitles`), sidebar nav, topbar, ana sayfa. **Yeni sayfa eklerken 4 yere dokun:** (1) `useState<...>` union'ı, (2) `viewTitles`, (3) sidebar nav butonu, (4) render zincirindeki `: view === 'x' ? (...)` dalı.
 > - `frontend/src/` — diğer bileşenler: `Modules.tsx` (LoansPanel, MaintenancePanel, StatsBoard, ChatWidget, `Request` tipi), `AddItem.tsx`, `ShelfBoard.tsx` + `shelf.ts` (raf kodu sistemi), `NotesPanel.tsx` (kişisel not/plan), `ClubSpaces.tsx`, `Dialogs.tsx`, `Notifications.tsx`, `hooks.ts`.
@@ -41,12 +41,16 @@ Aşağıdaki talimatları birebir uygula:
 > 12. **Yönetim paneli listesi:** formu aşağı itmesin diye aç/kapa (`listOpen` + `.admin-list-toggle`); mobilde satırlar tek kolona düşer.
 > 13. **Vitrin (ana giriş) metinleri:** özellik kartları **Stok / Zimmet / Üyelik / Vitrin**; bölümler **Başarılar** ve **Etkinlikler**. `landing.test.tsx` bu metinleri ve kaldırılan \"Giriş yap ve projeleri gör\" düğmesini koruyor. Tema düğmesi `.theme-toggle:not(.nav-item)` ile pill biçiminde (`appearance: none` → tarayıcının maviye kayan varsayılanı engellenir).
 >
+> 14. **Mobil gezinme:** telefonda sol menü gizlidir; tek erişim yolu `mobileTabs` (`App.tsx`) + alt `Dock`'tur. **`mobileTabs` listesine yeni görünüm eklerken aynı anda `ALL_VIEWS` sözleşmesini de güncelle** (`smoke.test.tsx` her görünümün mobilde erişilebilir olduğunu assert eder). Sekme listeleri `role="tablist"` ise ok tuşu gezinmesi (`ArrowLeft/Right`) + `aria-selected` + `tabIndex` şart (WCAG 2.1.1) — `MobileTabs`, `ClubSpaces`, `NotesPanel` ve ekip sekmeleri örnek.
+> 15. **Kod arşivi:** `/api/v1/code-archive` üzerinden çalışır, `image_url` alanı vardır (Google Drive paylaşım bağlantısı `driveThumbnailUrl()` ile thumbnail'a çevrilir). Kayıt girişi yönetim panelinde **Yayın → Kod arşivi** sekmesinden yapılır. Vitrinde yoktur.
+> 16. **Planlar üyelere özeldir** (`/api/v1/plans` oturumsuz 401). Bu yüzden herkese açık vitrinde **plan sayacı tutulmaz**; hero'da 🔒 rozeti, "Etkinlikler" bölümünde girişe yönlendiren kart gösterilir. Yanlış bilgi göstermemek bu yüzden önemli.
+>
 > ## Doğrulama komutları (her işin SONUNDA çalıştır, hepsini geçir)
 > ```
 > cd frontend && npx tsc -b --force && npx oxlint src && npx vitest run && npm run build
 > cd backend  && python -m pytest -q
 > ```
-> Şu an hepsi yeşil: frontend 21 test, backend 48 test.
+> Şu an hepsi yeşil: frontend 66 test, backend 54 test.
 >
 > ## Render/Neon notları
 > - Render servis adı = `onrender.com` alt alan adı; servis adında alt tire (`_`) geçerli değil, tire (`-`) kullan. Frontend servisi `czal-software` (→ `czal-software.onrender.com`), backend `klup-envanter-api`.

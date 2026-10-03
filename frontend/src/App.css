@@ -113,11 +113,20 @@ input, select, textarea {
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 
-input:focus-visible, select:focus-visible, button:focus-visible {
-  outline: none;
+/* Klavye odağı: once `outline: none` vardı ve yalnizca ince bir golge
+   kaliyordu. Klavye kullananlar odagin nereye gittigini goremiyordu
+   (WCAG 2.4.7). Artik hem halka hem belirgin kenarlik var. */
+input:focus-visible,
+select:focus-visible,
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--duo-2);
+  outline-offset: 2px;
   border-color: var(--line-strong);
   box-shadow: var(--ring);
 }
+/* Klavye gostergesi acikken halkayi kaldirma (fare ile odaklanma). */
+:focus:not(:focus-visible) { outline: none; }
 
 .muted { color: var(--muted); font-size: 13px; }
 
@@ -200,8 +209,65 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 /* Birincil düğme kendi kuralını korur (degrade + parlaklık). */
 .primary-button:hover { color: var(--lime-ink); }
 
-/* Giriş/çıkış gibi geri alınamaz eylemler kırmızıya kaymamalı. */
-:where(button):not(:disabled):hover { -webkit-tap-highlight-color: transparent; }
+/* Dokunma hedefi en az 44x44px (WCAG 2.5.5). Kucuk "x", rozet ve sifre
+   dugmeleri fiziksel olarak buyutulur; gorunum degismez, alan buyur. */
+:where(.password-toggle, .chat-clear, .chat-close, .pwa-hint__close,
+       .swipe-toast__close, .notice-bell, .mtab-badge) {
+  min-width: 44px;
+  min-height: 44px;
+}
+/* Rozet gibi dekoratif ogeler buyutulmez (yer kaplamamalari icin). */
+:where(.chat-badge, .mtab-badge, .pc-contact-btn) {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   Geçiş animasyonları — sayfa değişimi ve girişler
+   ──────────────────────────────────────────────────────────────────
+   İstek: "her şeye animasyon ekle". Burada kapsam bilinçli dar tutuldu:
+   sayfa geçişi, liste girişi ve düğme basma tepkileri. Sürekli dönen
+   efektler (nabız, parıltı) zaten var ve `motion: off` ayarıyla kapanır.
+   ══════════════════════════════════════════════════════════════════ */
+@keyframes pageEnter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* İçerik alanı sayfa değiştikçe yumuşakça girer. */
+.view-body {
+  animation: pageEnter .32s cubic-bezier(.2, .8, .3, 1) both;
+}
+
+/* Kart listelerinde kademeli giriş: aynı anda hepsi belirmez. */
+.stagger > * {
+  animation: pageEnter .34s cubic-bezier(.2, .8, .3, 1) both;
+}
+.stagger > *:nth-child(1) { animation-delay: .02s; }
+.stagger > *:nth-child(2) { animation-delay: .06s; }
+.stagger > *:nth-child(3) { animation-delay: .1s; }
+.stagger > *:nth-child(4) { animation-delay: .14s; }
+.stagger > *:nth-child(5) { animation-delay: .18s; }
+.stagger > *:nth-child(6) { animation-delay: .22s; }
+.stagger > *:nth-child(7) { animation-delay: .26s; }
+.stagger > *:nth-child(n + 8) { animation-delay: .3s; }
+
+/* Düğmeye basılınca hafifçe içeri gider (basma hissi). */
+:where(button, .btn):not(:disabled):active {
+  transform: translateY(1px) scale(.985);
+  filter: brightness(.97);
+}
+
+/* Ayarlar > Animasyonlar kapalıyken veya hareket azaltma tercihi varsa
+   bunlar da durur. */
+html[data-motion='off'] .view-body,
+html[data-motion='off'] .stagger > * { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .view-body,
+  .stagger > * { animation: none; }
+  :where(button, .btn):not(:disabled):active { transform: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   :where(button, .btn, .link-button):not(:disabled) { transition: none; }

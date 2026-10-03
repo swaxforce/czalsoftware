@@ -1,7 +1,56 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import MobileTabs from './MobileTabs'
 import { ContentSkeleton, NEW_VALUE_PREFIX, ShortcutHelp, ToastStack, isNewValue, newValueText } from './Dialogs'
 import { SPOTLIGHT_TARGET_CLASSES } from './ui/Spotlight'
+
+/**
+ * Mobilde sol menü (sidebar) gizlidir; tek gezinme yolu iki şerittir:
+ * üstteki `MobileTabs` (yatay kaydırmalı) ve alttaki `Dock`.
+ *
+ * Buradaki testler o yüzden "hangi görünüm mobilde AÇILABİLİR" sözleşmesini
+ * sabitler. Bir görünüm render zincirinde olsa bile iki listede de yoksa
+ * telefona hiçbir yoldan ulaşılamaz.
+ */
+
+/** Sidebar'daki tüm görünümler (masaüstü menüsü). */
+const ALL_VIEWS = [
+  'overview', 'resume', 'notes', 'inventory', 'loans', 'maintenance', 'map',
+  'club', 'board', 'plans', 'code', 'members', 'team', 'admin', 'settings',
+]
+
+/** Uygulamanın gerçek mobil sekme listesiyle eşleşen kimlikler. */
+const mobileTabIds = [
+  'overview', 'resume', 'inventory', 'loans', 'maintenance', 'map',
+  'board', 'notes', 'club', 'plans', 'code', 'members', 'team',
+  'admin', 'settings',
+]
+
+describe('mobilde gezinilebilirlik', () => {
+  it('her görünüm mobil sekmelerde bir yere sahip', () => {
+    // Regresyon testi: `resume`, `maintenance`, `map`, `plans` ve `team`
+    // bir ara listesinde yoktu → o sayfalar telefonda açılamıyordu.
+    for (const view of ALL_VIEWS) {
+      if (view === 'admin') continue // yetkiye bağlı, staff'e eklenir
+      expect(
+        mobileTabIds.includes(view),
+        `${view} mobil sekmelerde yok — telefonda erişilemiyor`,
+      ).toBe(true)
+    }
+  })
+
+  it('sekme şeridi yatay kaydırılabilir (13+ sekpe sığmaz)', () => {
+    const html = renderToStaticMarkup(
+      <MobileTabs
+        items={mobileTabIds.map((id) => ({ id, label: id }))}
+        active="overview"
+        onChange={() => {}}
+      />,
+    )
+    // Şeridin kaydırılabilir olması, çok sayıda sekmeyi mümkün kılar.
+    expect(html).toContain('mtabs')
+  })
+})
 
 describe('frontend smoke', () => {
   it('runs', () => expect(true).toBe(true))

@@ -50,6 +50,13 @@
   0%, 100% { transform: translate3d(0, 0, 0) rotate(-3deg); }
   50% { transform: translate3d(0, -18px, 0) rotate(3deg); }
 }
+/* Sayfa değişiminde filigran hafifçe belirir: `key={view}` sayfa başına
+   yeniden kurar, bu yüzden her geçişte bir kez oynar. */
+@keyframes watermark-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.section-watermark { animation: watermark-in .5s ease-out both; }
 @keyframes watermark-spin {
   to { transform: rotate(360deg); }
 }
@@ -65,7 +72,8 @@
 @media (prefers-reduced-motion: reduce) {
   .section-watermark__art,
   .section-watermark__ring,
-  .section-watermark__glyph { animation: none; }
+  .section-watermark__glyph,
+  .section-watermark { animation: none; }
 }
 
 /* Dar ekranda küçük motif: yazı alanını kapatmasın. */

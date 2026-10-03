@@ -137,10 +137,21 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
       </Reveal>
 
       <Reveal motion={motion}>
-        <div className="space-tabs" role="tablist" aria-label="Kulüp alanları">
+        <div className="space-tabs" role="tablist" aria-label="Kulüp alanları"
+          onKeyDown={(e) => {
+            // Sekme kalıbı (WCAG 2.1.1): ok tuşlarıyla gezinilebilir olmalı.
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+            e.preventDefault()
+            const i = tabs.findIndex((t) => t.key === tab)
+            if (i < 0 || tabs.length === 0) return
+            const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]
+            if (next) { setTab(next.key); setQuery('') }
+          }}
+        >
           {tabs.map((t) => (
             <button
               key={t.key} role="tab" aria-selected={tab === t.key}
+              tabIndex={tab === t.key ? 0 : -1}
               className={tab === t.key ? 'selected' : ''}
               onClick={() => { setTab(t.key); setQuery('') }}
             >

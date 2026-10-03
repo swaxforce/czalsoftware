@@ -937,15 +937,24 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
    * junior "Yönetim" sekmesini hiç görmemeli.
    */
   const mobileTabs = useMemo<MobileTabItem[]>(() => {
+    /* ÖNEMLİ: Buradaki liste mobilde TEK erişim yoludur; sol menü (sidebar)
+       telefonda gizlidir. Önceden `resume`, `maintenance`, `map`, `plans` ve
+       `team` eksikti → o beş sayfa telefonda HİÇ açılamıyordu.
+       Şerit yatay kaydırılabilir olduğu için hepsi burada yer alır. */
     const base: MobileTabItem[] = [
       { id: 'overview', label: 'Panel', icon: '◈' },
+      { id: 'resume', label: 'Devam et', icon: '⏱️' },
       { id: 'inventory', label: 'Stok', icon: '📦', badge: lowStockItems.length },
       { id: 'loans', label: 'Zimmet', icon: '🎒' },
+      { id: 'maintenance', label: 'Bakım', icon: '🔧' },
+      { id: 'map', label: 'Yerleşim', icon: '🧭' },
       { id: 'board', label: 'Görevler', icon: '🤝' },
       { id: 'notes', label: 'Notlar', icon: '🗒️' },
       { id: 'club', label: 'Duyurular', icon: '📣' },
+      { id: 'plans', label: 'Takvim', icon: '📅' },
       { id: 'code', label: 'Kod', icon: '🗂️' },
       { id: 'members', label: 'Üyeler', icon: '🪪' },
+      { id: 'team', label: 'Ekip', icon: '👥' },
     ]
     if (staff) base.push({ id: 'admin', label: 'Yönetim', icon: '⚙️' })
     base.push({ id: 'settings', label: 'Ayarlar', icon: '👤' })
@@ -1142,6 +1151,11 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
 
       <SectionWatermark view={view} />
 
+      {/* Sayfa gövdesi: `key={view}` sayfa değişince DOM düğümünü yeniden
+          kurar; CSS geçiş animasyonu (pageEnter) böyle tetiklenir.
+          Üstteki topbar bu sarmalayıcının DIŞINDA kalır — odak yönetimi
+          bozulmaz. `motion: off` veya hareket azaltma tercihinde bu
+          animasyon CSS tarafında devre dışı kalır. */}
       <section className="content">
         <header className="topbar">
           {/* Mobil hamburger: kayan menüyü açar (geniş ekranda gizli) */}
@@ -1220,7 +1234,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         {!booted ? (
           <ContentSkeleton slowHint={slowBoot} />
         ) : (
-          <> 
+          <>
         {view === 'settings' ? (
           <SettingsPanel
             me={me} request={request} setNotice={setNotice} setError={setError}
@@ -2513,12 +2527,23 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
       )}
 
       {teams.length > 0 && (
-        <div className="team-tabs" role="tablist">
+        <div className="team-tabs" role="tablist" aria-label="Ekip sekmeleri"
+          onKeyDown={(e) => {
+            // Sekme kalıbı (WCAG 2.1.1): ok tuşlarıyla gezinilebilir olmalı.
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+            e.preventDefault()
+            const i = teams.findIndex((t) => t.id === teamId)
+            if (i < 0) return
+            const next = teams[(i + (e.key === 'ArrowRight' ? 1 : teams.length - 1)) % teams.length]
+            if (next) setTeamId(next.id)
+          }}
+        >
           {teams.map((t) => (
             <button
               key={t.id}
               role="tab"
               aria-selected={teamId === t.id}
+              tabIndex={teamId === t.id ? 0 : -1}
               className={teamId === t.id ? 'selected' : ''}
               onClick={() => setTeamId(t.id)}
             >

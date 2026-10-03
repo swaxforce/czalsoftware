@@ -150,10 +150,29 @@ export function NotesPanel({ request, motion, setNotice, setError }: {
               <h2>Notlarım</h2>
               <p className="muted">{notes.length} kayıt</p>
             </div>
-            <div className="segmented" role="tablist" aria-label="Not filtresi">
-              <button className={filter === 'all' ? 'selected' : ''} onClick={() => setFilter('all')}>Tümü</button>
-              <button className={filter === 'note' ? 'selected' : ''} onClick={() => setFilter('note')}>Notlar</button>
-              <button className={filter === 'plan' ? 'selected' : ''} onClick={() => setFilter('plan')}>Planlar</button>
+            <div className="segmented" role="tablist" aria-label="Not filtresi"
+              onKeyDown={(e) => {
+                // Sekme kalıbı (WCAG 2.1.1): ok tuşlarıyla gezinilebilir olmalı.
+                const order = ['all', 'note', 'plan'] as const
+                if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+                e.preventDefault()
+                const i = order.indexOf(filter)
+                const next = (i + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length
+                setFilter(order[next])
+              }}
+            >
+              {(['all', 'note', 'plan'] as const).map((key) => (
+                <button
+                  key={key}
+                  role="tab"
+                  aria-selected={filter === key}
+                  tabIndex={filter === key ? 0 : -1}
+                  className={filter === key ? 'selected' : ''}
+                  onClick={() => setFilter(key)}
+                >
+                  {key === 'all' ? 'Tümü' : key === 'note' ? 'Notlar' : 'Planlar'}
+                </button>
+              ))}
             </div>
           </div>
           <div className="notes-list">

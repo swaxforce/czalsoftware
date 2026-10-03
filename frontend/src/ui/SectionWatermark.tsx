@@ -109,7 +109,10 @@ export default function SectionWatermark({ view }: { view: string }) {
   const glyph = useMemo(() => GLYPHS[view] ?? FALLBACK, [view])
 
   return (
-    <div className="section-watermark" aria-hidden="true">
+    /* `key={view}` sayfa değiştikçe bu düğümü yeniden kurar; CSS'teki
+       `.section-watermark` giriş animasyonu (pageEnter) böyle her sayfada
+       yeniden tetiklenir. Ayrı bir sarmalayıcı eklemeye gerek kalmaz. */
+    <div className="section-watermark" aria-hidden="true" key={view}>
       <svg
         className="section-watermark__art"
         viewBox="0 0 24 24"
