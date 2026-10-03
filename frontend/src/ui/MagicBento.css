@@ -49,6 +49,25 @@
 }
 .bento-card:hover::after { opacity: 1; }
 
+/* ── Spotlight: imlecin gittiği yerin aydınlanması ───────────────────────
+   Kenar ışığı (::after) kartın çevresini parlatır; bu leke ise kartın
+   İÇİNDE takip eden ışık bırakır. İkisi birlikte "aydınlanan yüzey"
+   hissini verir. */
+.bento-card__spot {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .3s ease;
+  background: radial-gradient(
+    240px circle at var(--glow-x) var(--glow-y),
+    color-mix(in srgb, var(--glow-color) 55%, transparent),
+    transparent 70%
+  );
+}
+.bento-card:hover .bento-card__spot { opacity: 1; }
+
 /* Tıklama halkası. */
 .bento-ring {
   position: absolute;
@@ -63,6 +82,8 @@
 }
 
 .bento-card__label {
+  position: relative;
+  z-index: 1;
   display: block;
   margin: 0 0 6px;
   font: 500 10.5px/1 'DM Mono', monospace;
@@ -71,6 +92,8 @@
   color: var(--muted);
 }
 .bento-card__value {
+  position: relative;
+  z-index: 1;
   display: block;
   font-size: 30px;
   font-weight: 700;
@@ -79,6 +102,8 @@
   color: var(--ink);
 }
 .bento-card__desc {
+  position: relative;
+  z-index: 1;
   display: block;
   margin: 6px 0 0;
   font-size: 13px;

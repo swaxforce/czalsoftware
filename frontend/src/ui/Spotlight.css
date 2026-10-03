@@ -1,0 +1,82 @@
+/* React Bits Spotlight — imlecin gittiği yeri aydınlatan yüzey.
+   Konum, JS'in yazdığı --spot-x / --spot-y değişkenlerinden okunur. */
+
+.spotlight {
+  --spot-x: 50%;
+  --spot-y: 50%;
+  --spot-color: rgba(255, 180, 84, .3);
+  --spot-size: 260px;
+  --spot-intensity: 1;
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--radius, 18px);
+  transition: transform .25s cubic-bezier(.2, .8, .3, 1), box-shadow .25s ease;
+}
+
+/* İmleç üzerindeyken hafif büyüme + yükselen gölge: yüzey "geliyor" hissi. */
+.spotlight:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 22px 46px -28px rgba(48, 32, 16, .65);
+}
+
+.spotlight__light {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .3s ease;
+  background: radial-gradient(
+    circle var(--spot-size) at var(--spot-x) var(--spot-y),
+    var(--spot-color),
+    transparent 70%
+  );
+}
+.spotlight:hover .spotlight__light { opacity: var(--spot-intensity); }
+
+/* Kenar ışığı: imlecin bulunduğu kenarda ince bir parlaklık. */
+.spotlight__rim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  padding: 1px;
+  opacity: 0;
+  transition: opacity .3s ease;
+  background: radial-gradient(
+    180px circle at var(--spot-x) var(--spot-y),
+    var(--spot-color),
+    transparent 65%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.spotlight:hover .spotlight__rim { opacity: calc(var(--spot-intensity) * 1.1); }
+
+.spotlight__body {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight,
+  .spotlight__light,
+  .spotlight__rim { transition: none; }
+  .spotlight:hover { transform: none; }
+}
+
+/* Aynı tercih genel spotlight lekesi için de geçerli: ışık yine görünür
+   (bir aydınlatma, bir hareket değil) ama yumuşak geçiş uygulanmaz. */
+@media (prefers-reduced-motion: reduce) {
+  .stat-card::before,
+  .quick-card::before,
+  .team-card::before,
+  .bento-card__spot { transition: none; }
+}

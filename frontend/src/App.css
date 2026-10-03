@@ -402,22 +402,97 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   align-self: flex-start;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
   width: 264px;
   flex: 0 0 264px;
-  min-height: 100vh;
+  /* Menü kendi içinde kayar: uzun gruplarda "Hesap" bloğu ekranın dışına
+     taşmasın. Önceden yalnız min-height vardı, içerik taşıyordu. */
+  height: 100vh;
+  max-height: 100vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 26px 18px;
   background: var(--nav);
   color: var(--nav-ink);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, .18) transparent;
+}
+.sidebar::-webkit-scrollbar { width: 6px; }
+.sidebar::-webkit-scrollbar-track { background: transparent; }
+.sidebar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, .16);
+  border-radius: 999px;
 }
 
 .nav-group { display: grid; gap: 6px; }
 .nav-group.bottom { margin-top: auto; }
+
+/* Gruba ait düz metin başlık ("Hesap"). Buton olmayan sade etiket. */
 .nav-label {
   margin: 0 0 2px 12px;
   font: 500 10px/1 'DM Mono', monospace;
   letter-spacing: .18em;
   text-transform: uppercase;
+  color: var(--nav-muted);
+}
+
+/* ── Menü arama kutusu ────────────────────────────────────────────────
+   Önceden hiç kuralı yoktu: global `input` stilleri (padding 12px 14px,
+   beyaz zemin) doğrudan uygulanıyor, ikon havada duruyordu. */
+.nav-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, .1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .05);
+  transition: border-color .15s ease, background .15s ease;
+}
+.nav-search:focus-within {
+  border-color: rgba(255, 180, 84, .55);
+  background: rgba(255, 255, 255, .08);
+}
+.nav-search-icon {
+  flex: 0 0 auto;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--nav-muted);
+}
+.nav-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nav-ink);
+  padding: 12px 0;
+  font-size: 13.5px;
+  border-radius: 0;
+}
+.nav-search input:focus-visible { box-shadow: none; border: 0; }
+.nav-search input::placeholder { color: var(--nav-muted); }
+.nav-search input::-webkit-search-cancel-button { display: none; }
+.nav-search button {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .12);
+  color: var(--nav-ink);
+  font-size: 13px;
+  line-height: 1;
+}
+.nav-search button:hover { background: rgba(255, 255, 255, .22); }
+
+.nav-empty {
+  margin: 4px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
   color: var(--nav-muted);
 }
 
@@ -430,7 +505,7 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   border: 1px solid transparent;
   background: transparent;
   color: var(--nav-muted);
-  padding: 11px 13px;
+  padding: 9px 11px;
   border-radius: 12px;
   font-size: 14px;
   font-weight: 500;
@@ -443,6 +518,49 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   font-weight: 700;
   box-shadow: var(--shadow-sm);
 }
+
+/* İkon sabit genişlikte: emojiler satır yüksekliğini bozuyordu. */
+.nav-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+  line-height: 1;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .06);
+}
+
+/* Başlık + açıklama AYRI SATIRLARDA olmalıydı. Kuralı hiç yoktu; bu
+   yüzden "Panel özetiBugünün durumu: …" iç içe akıyordu. */
+.nav-text {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.nav-text strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-text small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: inherit;
+  opacity: .72;
+}
+.nav-item.active .nav-icon { background: rgba(42, 26, 5, .16); }
+.nav-item.active .nav-text small { opacity: .78; }
 .nav-item.theme-toggle { border-color: rgba(255, 255, 255, .16); }
 /* Menüde düşük stok sayacı: hatırlatıcı yalnızca sayfada kalmasın. */
 .nav-badge {
@@ -610,18 +728,8 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   display: grid;
   gap: 6px;
 }
-.stat-card::after {
-  content: '';
-  position: absolute;
-  inset: auto -30% -60% auto;
-  width: 160px;
-  height: 160px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 180, 84, .35), transparent 70%);
-  opacity: 0;
-  transition: opacity .2s ease;
-}
-.stat-card:hover::after { opacity: 1; }
+/* Sabit köşe parlaması kaldırıldı: imleci takip etmeyen bir lekeydi.
+   Yerine uygulama geneli spotlight (aşağıdaki blok) kullanılıyor. */
 .stat-card span { font: 500 10px/1 'DM Mono', monospace; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 .stat-card strong { font-size: clamp(30px, 3vw, 40px); letter-spacing: -.03em; }
 .stat-card small { color: var(--muted); font-size: 12px; }
@@ -2358,19 +2466,40 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 .spring-check.note-check .spring-check__rule { opacity: .6; }
 
 /* ── Sidebar kapalı durum rozeti + grup başlığı düzeni ── */
+/* Grup başlığı bir <button>; `.nav-label` ile birlikte geldiği için hem
+   tarayıcının gri buton yüzeyi hem de uppercase/monospace biçimi
+   alt metne bulaşıyordu. Button sıfırlaması + ayrı tipografi şart. */
 .nav-label-toggle {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
+  margin: 0 0 2px;
+  padding: 4px 8px;
   text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--nav-ink);
+  border-radius: 9px;
+  /* `.nav-label`'in devraldığı harf aralığı/büyük harf burada geçersiz. */
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  transition: background .15s ease;
 }
+.nav-label-toggle:hover { background: rgba(255, 255, 255, .06); }
 .nav-label-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-.nav-label-text > span { font-size: 12.5px; }
+.nav-label-text > span {
+  font: 500 10px/1.2 'DM Mono', monospace;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--nav-muted);
+}
 .nav-label-text > small {
   font-size: 11px;
   color: var(--nav-muted);
   line-height: 1.35;
+  opacity: .78;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2458,7 +2587,7 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   .sidebar.rail .nav-search button { display: inline; }
   .sidebar.rail .nav-item { justify-content: flex-start; padding: 11px 13px; }
   .sidebar.rail .nav-label-toggle {
-    height: auto; margin: 0 0 2px 12px; padding: 0; background: none;
+    height: auto; margin: 0 0 2px; padding: 4px 8px; background: transparent;
   }
   .sidebar.rail .nav-label-text { display: flex; }
   .sidebar.rail .nav-caret { display: inline; }
@@ -2474,6 +2603,47 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 /* ── Toast şeridi: SwipeToast dikey akışta dizilir ── */
 .toast-stack { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
 .toast-stack > .swipe-toast { width: min(356px, calc(100vw - 36px)); }
+
+/* ── Uygulama geneli imleç aydınlatması (Spotlight) ─────────────────────
+   `initPointerSpotlight()` (ui/Spotlight.tsx) imlecin altındaki yüzeyi
+   bulup --spot-x / --spot-y yazıyor. Aşağıdaki kural o ışığı kartın
+   İÇİNDE gösterir: mouse'un gittiği yer aydınlanır.
+   Metin `position: relative; z-index: 1` ile lekenin üstünde kalır. */
+.stat-card,
+.quick-card,
+.team-card {
+  position: relative;
+  isolation: isolate;
+}
+
+.stat-card::before,
+.quick-card::before,
+.team-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .28s ease;
+  background: radial-gradient(
+    260px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(255, 180, 84, .22),
+    transparent 70%
+  );
+}
+.stat-card:hover::before,
+.quick-card:hover::before,
+.team-card:hover::before { opacity: 1; }
+
+/* Lekenin altında kalmaması için kart içeriği öne geçer. */
+.stat-card > span,
+.stat-card > strong,
+.stat-card > small,
+.quick-card > span,
+.quick-card > strong,
+.quick-card > small,
+.team-card > * { position: relative; z-index: 1; }
 
 /* ── Hero sadeleştirme: daha az gölge, daha temiz hiyerarşi ── */
 .hero-section { padding-top: 10px; }

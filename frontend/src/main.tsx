@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { useOnline } from './hooks'
+import { initPointerSpotlight } from './ui/Spotlight'
 import App from './App.tsx'
 
 /**
@@ -39,3 +40,11 @@ createRoot(document.getElementById('root')!).render(
 )
 
 registerServiceWorker()
+
+/**
+ * Kartların üzerine gelince imlecin olduğu yeri aydınlatan global efekt.
+ * Erişilebilirlik: kullanıcı "azaltılmış hareket" tercihi verdiyse kurulmaz.
+ */
+if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+  initPointerSpotlight()
+}

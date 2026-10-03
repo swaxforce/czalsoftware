@@ -60,6 +60,8 @@ function BentoCard({ children, className = '', glowColor, clickEffect = true }: 
       onPointerMove={onPointerMove}
       onClick={onClick}
     >
+      {/* İmleci takip eden aydınlatma lekesi (metnin altında kalır). */}
+      <span className="bento-card__spot" aria-hidden="true" />
       {children}
     </div>
   )
