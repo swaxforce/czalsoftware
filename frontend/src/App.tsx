@@ -9,6 +9,8 @@ import { ShelfBoard } from './ShelfBoard'
 import { LastUpdated, NotificationCenter } from './Notifications'
 import { ContentSkeleton, ShortcutHelp, ToastStack, useAsk, useForm } from './Dialogs'
 import { useHotkeys, useLastView } from './hooks'
+import { Sidebar, type View } from './Sidebar'
+import BorderGlow from './ui/BorderGlow'
 import './App.css'
 
 type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
@@ -26,6 +28,94 @@ type TeamTask = { id: number; team_id: number; title: string; description: strin
 type TeamMessage = { id: number; team_id: number; user_id: number | null; content: string; kind: 'message' | 'announcement'; created_at: string }
 
 type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'code' | 'users' | 'categories' | 'plans' | 'audit'
+
+/**
+ * Yönetim paneli sekmelerinin açıklamaları.
+ *
+ * Neden? Sekmeler eskiden yalnızca ikon + ad idi ("Planlar", "Kod arşivi") ve
+ * hangi sekmenin ne yaptığı, hangi alanın ne işe yaradığı yazmıyordu. Artık her
+ * sekmenin bir başlığı ve tek satırlık "nasıl kullanılır" notu var; sekmeler de
+ * anlamlı gruplara ayrıldı (Üyeler / İçerik / Kurulum).
+ */
+const adminTabInfo: Record<AdminTab, {
+  icon: string; label: string; title: string; hint: string; group: string
+}> = {
+  approvals: {
+    icon: '✅', label: 'Başvurular', group: 'Üyeler',
+    title: 'Üyelik başvuruları',
+    hint: 'Başvuruyu incele, rol seç ve onayla. Onaylanan üye hemen giriş yapabilir; reddedilen başvuru listeden düşer.',
+  },
+  users: {
+    icon: '👥', label: 'Kullanıcılar', group: 'Üyeler',
+    title: 'Kullanıcılar ve roller',
+    hint: 'Panel hesaplarını ve rollerini yönet. Tüm adminler eşit yetkilidir; yalnız 👑 kurucu hesabın rolü düşürülemez.',
+  },
+  announcements: {
+    icon: '📢', label: 'Duyurular', group: 'İçerik',
+    title: 'Duyurular',
+    hint: '“Yayında” olan duyuru ana sayfada ve kulüp akışında görünür. Taslaklar yalnızca burada kalır.',
+  },
+  achievements: {
+    icon: '🏆', label: 'Başarılar', group: 'İçerik',
+    title: 'Başarılar',
+    hint: 'Görsel bağlantısı eklersen ana sayfadaki slaytta döner; boş bırakırsan metin olarak listelenir.',
+  },
+  code: {
+    icon: '🗂️', label: 'Kod arşivi', group: 'İçerik',
+    title: 'Kod arşivi',
+    hint: 'Üyelere açık depo kayıtları. Başlık ve depo adresi yeterli; sürüm/dil alanları isteğe bağlı.',
+  },
+  plans: {
+    icon: '📅', label: 'Planlar', group: 'İçerik',
+    title: 'Planlar & etkinlikler',
+    hint: 'Tarih aralığı ve durum ver: “planlandı / devam ediyor / tamamlandı”. Takvim ve durum etiketi buradan beslenir.',
+  },
+  categories: {
+    icon: '🏷️', label: 'Kategoriler', group: 'Kurulum',
+    title: 'Kategoriler',
+    hint: 'Kategoriler yalnızca envanteri gruplar (örn. Elektronik, Mekanik Eşya). Üyelik tipi (öğrenci/mezun) ile ilişkisi yoktur.',
+  },
+  audit: {
+    icon: '🧾', label: 'Denetim kaydı', group: 'Kurulum',
+    title: 'Denetim kaydı',
+    hint: 'Kim, neyi, ne zaman değiştirdi? Onay, rol değişimi, silme ve stok işlemleri burada listelenir.',
+  },
+}
+
+/** Sekme grupları: sekmeler ekranda bu sırayla, başlıklarıyla görünür. */
+const ADMIN_TAB_GROUPS: Array<{ title: string; tabs: AdminTab[] }> = [
+  { title: 'Üyeler', tabs: ['approvals', 'users'] },
+  { title: 'İçerik', tabs: ['announcements', 'achievements', 'plans', 'code'] },
+  { title: 'Kurulum', tabs: ['categories', 'audit'] },
+]
+
+/** Yayın durumu etiketleri (duyuru/başarı/kod arşivi listelerinde). */
+const publicationStatus: Record<string, string> = {
+  draft: '📝 Taslak', published: '✅ Yayında', archived: '📦 Arşiv',
+}
+
+/** Alan ipuçları: formda etiketin altında görünür (yanlış doldurmayı önler). */
+const fieldHints: Record<string, string> = {
+  username: 'Panele girişte kullanılacak kısa ad (boşluksuz).',
+  email: 'Aynı e-posta ikinci kez kaydedilemez.',
+  role: 'Junior: görüntüleme · Senior: ekleme/düzenleme · Admin: tam yetki.',
+  active: 'İşaretli değilse hesap panele giremez.',
+  team_role: 'Örn. “Yazılım ekibi”. Üye dizininde görünür.',
+  password: 'En az 8 karakter; büyük-küçük harf, rakam ve sembol karışık olsun.',
+  status: 'Taslak → yalnız yönetim görür. Yayında → vitrinde ve akışta çıkar.',
+  image_url: 'İnternetten görsel bağlantısı (dosya yüklenmez, boş bırakılabilir).',
+  repository_url: 'GitHub / GitLab depo bağlantısı.',
+  published: 'İşaretliyse üyeler kod arşivinde görebilir.',
+  start_date: 'Etkinlik takviminde görünen başlangıç tarihi.',
+  end_date: 'Bitiş tarihi (tek günlük etkinlikte boş bırakılabilir).',
+  name: 'Kısa ve anlaşılır bir ad seç (örn. Mekanik Eşya).',
+  description: 'Bir cümlelik açıklama (isteğe bağlı).',
+  summary: 'Kartlarda görünen tek cümlelik özet.',
+  content: 'İsteğe bağlı uzun metin; kart açıldığında görünür.',
+  language: 'Örn. Python, TypeScript.',
+  version: 'Örn. 1.0.0 (isteğe bağlı).',
+  category: 'Üyelik tipi: öğrenci, mezun, öğretmen veya diğer.',
+}
 
 type Role = 'admin' | 'senior' | 'junior'
 
@@ -115,7 +205,7 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [view, setView] = useState<'overview' | 'resume' | 'inventory' | 'club' | 'team' | 'board' | 'plans' | 'notes' | 'members' | 'loans' | 'maintenance' | 'map' | 'admin' | 'settings'>('overview')
+  const [view, setView] = useState<View>('overview')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('theme') as 'light' | 'dark') || 'light')
   const [me, setMe] = useState<any | null>(null)
   // Cikis yapmadan siteye donmek icin: token varken PublicHome gosterilir.
@@ -169,7 +259,7 @@ export default function App() {
   const [addOpen, setAddOpen] = useState(false)
 
   /** Sayfa değiştirir ve mobil menüyü kapatır. */
-  function go(next: typeof view) {
+  function go(next: View) {
     setView(next)
     setNavOpen(false)
   }
@@ -999,61 +1089,18 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       {/* Mobil: menü açıkken arkayı karart */}
       {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
 
-      <nav className={navOpen ? 'sidebar open' : 'sidebar'} aria-label="Ana menü">
-        <div className="sidebar-head">
-          <span className="brand-badge small"><span className="brand-mark">OX</span></span>
-          <button className="nav-close" onClick={() => setNavOpen(false)} aria-label="Menüyü kapat">×</button>
-        </div>
-        <p className="nav-label">CZAL SOFTWARE</p>
-        <div className="nav-group">
-          <p className="nav-label">Çalışma alanı</p>
-          <button className={view === 'overview' ? 'active nav-item' : 'nav-item'} onClick={() => go('overview')}>◈ Genel görünüm</button>
-          <button className={view === 'resume' ? 'active nav-item' : 'nav-item'} onClick={() => go('resume')}>⏱️ Kaldığım yer</button>
-          <button className={view === 'inventory' ? 'active nav-item' : 'nav-item'} onClick={() => go('inventory')}>
-            📦 Envanter
-            {/* Düşük stok hatırlatıcısı: menüden bakınca da göze çarpsın. */}
-            {lowStockItems.length > 0 && (
-              <em className="nav-badge warn" title={`${lowStockItems.length} ürün minimum stok altında`}>
-                {lowStockItems.length}
-              </em>
-            )}
-          </button>
-          <button className={view === 'plans' ? 'active nav-item' : 'nav-item'} onClick={() => go('plans')}>📅 Planlar</button>
-          <button className={view === 'notes' ? 'active nav-item' : 'nav-item'} onClick={() => go('notes')}>🗒️ Notlarım</button>
-          <button className={view === 'board' ? 'active nav-item' : 'nav-item'} onClick={() => go('board')}>🤝 Ekip panosu</button>
-          <button className={view === 'loans' ? 'active nav-item' : 'nav-item'} onClick={() => go('loans')}>🎒 Ödünç talepleri</button>
-          <button className={view === 'map' ? 'active nav-item' : 'nav-item'} onClick={() => go('map')}>🧭 Kulüp alanları</button>
-        </div>
-        <div className="nav-group">
-          <p className="nav-label">Kulüp</p>
-          <button className={view === 'club' ? 'active nav-item' : 'nav-item'} onClick={() => go('club')}>📣 Kulüp akışı</button>
-          <button className={view === 'team' ? 'active nav-item' : 'nav-item'} onClick={() => go('team')}>👥 Ekip rehberi</button>
-          <button className={view === 'members' ? 'active nav-item' : 'nav-item'} onClick={() => go('members')}>🪪 Üyeler</button>
-          <button className={view === 'maintenance' ? 'active nav-item' : 'nav-item'} onClick={() => go('maintenance')}>🔧 Bakım</button>
-        </div>
-        {isStaff(me?.role) && (
-          <div className="nav-group">
-            <p className="nav-label">Yönetim</p>
-            <button className={view === 'admin' ? 'active nav-item' : 'nav-item'} onClick={() => go('admin')}>⚙ Yönetim paneli</button>
-          </div>
-        )}
-        <div className="nav-group bottom">
-          <p className="nav-label">Hesap</p>
-          <button className={view === 'settings' ? 'active nav-item' : 'nav-item'} onClick={() => go('settings')}>👤 Ayarlar</button>
-          <button className="nav-item" onClick={() => { setShowPublic(true); setNavOpen(false) }}>🌐 Siteyi gör</button>
-          <button className="nav-item theme-toggle" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙 Koyu tema' : '☀️ Açık tema'}</button>
-          <button className="nav-item" onClick={() => void confirmLogout()}>↪ Çıkış yap</button>
-        </div>
-        {me && (
-          <div className="user-chip">
-            <span className="avatar">{initials(me.full_name || me.username)}</span>
-            <span className="user-chip-text">
-              <strong>{me.full_name || me.username}</strong>
-              <small className={`role-badge ${me.role}`}>{roleName(me.role)}</small>
-            </span>
-          </div>
-        )}
-      </nav>
+      <Sidebar
+        view={view}
+        go={go}
+        me={me}
+        lowStockCount={lowStockItems.length}
+        navOpen={navOpen}
+        onClose={() => setNavOpen(false)}
+        theme={theme}
+        onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+        onShowPublic={() => { setShowPublic(true); setNavOpen(false) }}
+        onLogout={() => void confirmLogout()}
+      />
 
       <section className="content">
         <header className="topbar">
@@ -2661,12 +2708,15 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
       <section className="content-preview" id="kod-arsivi">
         <div className="public-announcements">
           <h2>Kod arşivi</h2>
-          <article>
-            <h3>🔒 Üyelere Özel Kod Arşivi</h3>
-            <p>Kulüp projeleri ve kod depoları yalnızca oturum açmış kulüp üyelerine ve yetkililere açıktır.</p>
-            {/* "Giriş yap ve projeleri gör" düğmesi kaldırıldı: kod arşivinin
-                varlığı yukarıda tanıtılıyor, giriş yapan zaten panelde görür. */}
-          </article>
+          {/* Hover'da kenarından ışık yayan sade çerçeve (React Bits BorderGlow). */}
+          <BorderGlow borderRadius={18} glowIntensity={0.9} backgroundColor="transparent" className="kod-arsivi-glow">
+            <article>
+              <h3>🔒 Üyelere Özel Kod Arşivi</h3>
+              <p>Kulüp projeleri ve kod depoları yalnızca oturum açmış kulüp üyelerine ve yetkililere açıktır.</p>
+              {/* "Giriş yap ve projeleri gör" düğmesi kaldırıldı: kod arşivinin
+                  varlığı yukarıda tanıtılıyor, giriş yapan zaten panelde görür. */}
+            </article>
+          </BorderGlow>
         </div>
       </section>
 
@@ -2856,6 +2906,8 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
   const [feedback, setFeedback] = useState('')
   // Liste çok uzunsa (mobilde) form ekrandan aşağı itilmesin: aç/kapa.
   const [listOpen, setListOpen] = useState(true)
+  // Liste arama: çok kayıt olduğunda arananı bulmak için (tüm alanlarda arar).
+  const [rowFilter, setRowFilter] = useState('')
   const { askText, askConfirm, dialog } = useAsk()
 
   // list: rolleri/gizli taslaklari getiren yol, write: POST/PUT/DELETE'in gittigi yol.
@@ -3008,7 +3060,7 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
       <div className="panel-head">
         <div>
           <h1>Yönetim paneli</h1>
-          <p className="muted">Başvuruları onayla, kulüp içeriğini ve kullanıcı rollerini yönet.</p>
+          <p className="muted">Bir başlık seç, formu doldur, kaydet. Her sekmenin ne yaptığı altındaki notta yazıyor.</p>
         </div>
         <div className="role-legend">
           {(Object.keys(roleLabels) as Role[]).map((role) => (
@@ -3016,9 +3068,29 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
           ))}
         </div>
       </div>
+      {/* Sekmeler gruplandı: Üyeler / İçerik / Kurulum. Hangi başlığın nerede
+          olduğunu bulmak için 8 sekmeyi baştan sona okumak gerekmiyor. */}
       <div className="admin-tabs">
-        {Object.entries({ approvals: '✅ Onaylar', plans: '📅 Planlar', announcements: '📢 Duyurular', achievements: '🏆 Başarılar', code: 'Kod arşivi', users: '👥 Kullanıcılar', categories: 'Kategoriler', audit: '🧾 Denetim kaydı' })
-          .map(([key, label]) => <button className={tab === key ? 'selected' : ''} key={key} onClick={() => { setTab(key as AdminTab); setEditing(null) }}>{label}</button>)}
+        {ADMIN_TAB_GROUPS.map((group) => (
+          <div className="admin-tabgroup" key={group.title}>
+            <span className="admin-tabgroup-title">{group.title}</span>
+            {group.tabs.map((key) => (
+              <button
+                key={key}
+                className={tab === key ? 'selected' : ''}
+                onClick={() => { setTab(key); setEditing(null); setRowFilter('') }}
+                title={adminTabInfo[key].hint}
+              >
+                <span aria-hidden="true">{adminTabInfo[key].icon}</span> {adminTabInfo[key].label}
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+      {/* Seçili başlığın ne yaptığını söyleyen tek satırlık not. */}
+      <div className="admin-tab-intro">
+        <h2>{adminTabInfo[tab].icon} {adminTabInfo[tab].title}</h2>
+        <p className="muted">{adminTabInfo[tab].hint}</p>
       </div>
       {feedback && (
         <p className={`admin-feedback ${feedback.startsWith('⚠️') ? 'danger' : 'success'}`} role="status" aria-live="polite">
@@ -3078,6 +3150,8 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
             : f === 'status' ? (tab === 'plans' ? planStatusLabels : selectOptions.status)
             : selectOptions[f]
           const label = fieldLabels[f] ?? f
+          // Alan ipucu: formda etiketin altında görünür (yanlış doldurmayı önler).
+          const hint = fieldHints[f]
           if (options) {
             return (
               <label key={f}>{label}
@@ -3085,6 +3159,7 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
                   <option value="">Seçiniz…</option>
                   {Object.entries(options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
                 </select>
+                {hint && <em className="field-hint">{hint}</em>}
               </label>
             )
           }
@@ -3100,6 +3175,7 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
                 onChange={(e) => setForm({ ...form, [f]: isCheckbox ? e.currentTarget.checked : e.currentTarget.value })}
                 placeholder={f === 'image_url' ? 'https://…/gorsel.jpg' : undefined}
               />
+              {hint && <em className="field-hint">{hint}</em>}
             </label>
           )
         })}
@@ -3120,12 +3196,27 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
         </button>
       </div>
       {listOpen && (
+      <>
+      {/* Liste arama: uzun listelerde aranan kaydı filtreler (tüm alanlarda arar). */}
+      <input
+        className="admin-row-filter"
+        type="search"
+        value={rowFilter}
+        onChange={(e) => setRowFilter(e.target.value)}
+        placeholder="Kayıtlarda ara…"
+        aria-label="Kayıtlarda ara"
+      />
       <div className="admin-list">
-        {(tab === 'categories' ? categories : rows).map((row: any) => (
+        {(tab === 'categories' ? categories : rows).filter((row: any) =>
+          !rowFilter.trim()
+            || Object.values(row).some((v) => String(v ?? '').toLowerCase().includes(rowFilter.trim().toLowerCase()))
+        ).map((row: any) => (
           <article key={row.id}>
             <div>
               <strong>{row.title || row.name || row.username}</strong>
               <small>{row.summary || row.email || row.description || row.role || ''}</small>
+              {/* Yayın durumu rozeti: taslak/yayında/arşiv satırda hemen görünür. */}
+              {row.status && <span className={`pub-badge ${row.status}`}>{publicationStatus[row.status] ?? row.status}</span>}
             </div>
             <div className="row-actions">
               {tab === 'users' && <span className={`role-badge ${row.role}`}>{roleName(row.role)}</span>}
@@ -3144,6 +3235,7 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
           </article>
         ))}
       </div>
+      </>
       )}
       </>
       )}
