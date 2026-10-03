@@ -1,0 +1,27 @@
+/* MobileTabs — mobil sayfa geçiş şeridi.
+   Masaüstünde gizli; telefonda sol menüye alternatif olarak çalışır.
+   Stiller App.css'teki `.mtabs*` kurallarıyla birlikte tanımlanır; bu dosya
+   yalnızca sekmenin iç yapısını (ikon/rozet) tanımlar. */
+
+.mtabs-outer {
+  /* Masaüstünde görünmez. */
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .mtabs-outer { display: block; }
+}
+
+.mtab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mtab-badge {
+  font-style: normal;
+  line-height: 1;
+}
+
+/* Etkin sekmede ikon ve rozet kontrastı korunur. */
+.mtab.is-active .mtab-icon { filter: brightness(1.6); }

@@ -10,6 +10,7 @@ import { LastUpdated, NotificationCenter } from './Notifications'
 import { ContentSkeleton, ShortcutHelp, ToastStack, useAsk, useForm } from './Dialogs'
 import { useHotkeys, useLastView } from './hooks'
 import { Sidebar, type View } from './Sidebar'
+import MobileTabs, { type MobileTabItem } from './MobileTabs'
 import BorderGlow from './ui/BorderGlow'
 import ProfileCard from './ui/ProfileCard'
 import PulseHeart from './ui/PulseHeart'
@@ -924,6 +925,29 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     ? lowStock
     : items.filter((i) => i.quantity <= i.min_quantity)
   const staff = isStaff(me?.role)
+
+  /**
+   * Mobil sekme şeridi içeriği.
+   *
+   * Masaüstünde 14 sayfa sol menüde duruyor; telefonda hepsini göstermek
+   * hem yer hem okunabilirlik açısından imkânsız. Bu yüzden sadece 5 ana
+   * sayfa şeritte yer alır, kalanı çekmecede kalır. Yetkiye göre filtrelenir:
+   * junior "Yönetim" sekmesini hiç görmemeli.
+   */
+  const mobileTabs = useMemo<MobileTabItem[]>(() => {
+    const base: MobileTabItem[] = [
+      { id: 'overview', label: 'Panel', icon: '◈' },
+      { id: 'inventory', label: 'Stok', icon: '📦', badge: lowStockItems.length },
+      { id: 'loans', label: 'Zimmet', icon: '🎒' },
+      { id: 'board', label: 'Görevler', icon: '🤝' },
+      { id: 'notes', label: 'Notlar', icon: '🗒️' },
+      { id: 'club', label: 'Duyurular', icon: '📣' },
+      { id: 'members', label: 'Üyeler', icon: '🪪' },
+    ]
+    if (staff) base.push({ id: 'admin', label: 'Yönetim', icon: '⚙️' })
+    base.push({ id: 'settings', label: 'Ayarlar', icon: '👤' })
+    return base
+  }, [staff, lowStockItems.length])
   const lastView = useLastView(view, [
     'overview', 'inventory', 'plans', 'board', 'club', 'members',
     'loans', 'maintenance', 'map', 'admin', 'team', 'settings',
@@ -1145,6 +1169,14 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           </div>
         </header>
 
+        {/* Mobil sayfa şeridi: masaüstünde gizli (CSS), telefonda sol menü
+            yerine geçer. Aktif sekme kendiliğinden görünür alana kayar. */}
+        <MobileTabs
+          items={mobileTabs}
+          active={view}
+          onChange={(id) => go(id as View)}
+        />
+
         <ToastStack
           notice={notice}
           error={error}
@@ -1152,8 +1184,9 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           onDismissError={() => setError('')}
         />
 
-        {/* Mobil alt navigasyon (React Bits Dock): 5 sık sayfa tek dokunuşta.
-            Masaüstünde App.css ile gizlenir. */}
+        {/* Mobil alt navigasyon (React Bits Dock): en sık 5 sayfa. Masaüstünde
+            App.css ile gizlenir. Etiketler CSS'te kapatılır (yalnız ikon),
+            böylece dar ekranda 5 ikon rahat sığar. */}
         <div className="app-dock">
           <Dock
             panelHeight={58}
@@ -1164,9 +1197,9 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                 [
                   { view: 'overview', icon: '◈', label: 'Panel' },
                   { view: 'inventory', icon: '📦', label: 'Stok' },
+                  { view: 'loans', icon: '🎒', label: 'Zimmet' },
                   { view: 'club', icon: '📣', label: 'Duyurular' },
-                  { view: 'notes', icon: '🗒️', label: 'Notlar' },
-                  { view: 'settings', icon: '⚙️', label: 'Ayarlar' },
+                  { view: 'members', icon: '🪪', label: 'Üyeler' },
                 ] as const
               ).map((x) => ({
                 icon: <span aria-hidden="true">{x.icon}</span>,
