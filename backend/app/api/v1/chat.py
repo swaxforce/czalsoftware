@@ -491,13 +491,29 @@ async def dashboard_stats(
     most_assigned = [{"name": r[0], "count": int(r[1])} for r in top_rows]
 
     # Aylık stok hareketleri (son 6 ay)
-    month_rows = (await db.execute(
+    #
+    # NOT: strftime() YALNIZCA SQLite'ta vardır; canlı veritabanı PostgreSQL
+    # olduğu için burada dialect'e göre fonksiyon seçiliyor. Daha önce burada
+    # strftime sabit yazılıydı ve canlıda şu hata patlıyordu:
+    #   function strftime(character varying, timestamp) does not exist
+    # (SQLite'a özgü bir fonksiyon olduğu için testler geçiyor, canlı patlıyordu.)
+    dialect = db.bind.dialect.name if db.bind is not None else ""
+    month_expr = (
+        func.to_char(StockMovement.timestamp, "YYYY-MM")
+        if dialect == "postgresql"
+        else func.strftime("%Y-%m", StockMovement.timestamp)
+    )
+    # Önce YENİŞTEN ESKİYE sırala + 6 al, sonra ters çevir: aksi halde
+    # artan sıralama + LIMIT 6 en ESKİ 6 ayı getirirdi ("son 6 ay" değil).
+    month_rows_desc = (await db.execute(
         select(
-            func.strftime("%Y-%m", StockMovement.timestamp).label("month"),
+            month_expr.label("month"),
             func.count(StockMovement.id),
-        ).group_by("month").order_by("month").limit(6)
+        ).group_by(month_expr).order_by(month_expr.desc()).limit(6)
     )).all()
-    monthly_movements = [{"month": r[0], "count": int(r[1])} for r in month_rows if r[0]]
+    monthly_movements = [
+        {"month": r[0], "count": int(r[1])} for r in reversed(month_rows_desc) if r[0]
+    ]
 
     return {
         "totals": totals,
