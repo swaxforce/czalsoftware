@@ -1,9 +1,35 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ContentSkeleton, NEW_VALUE_PREFIX, ShortcutHelp, ToastStack, isNewValue, newValueText } from './Dialogs'
+import { SPOTLIGHT_TARGET_CLASSES } from './ui/Spotlight'
 
 describe('frontend smoke', () => {
   it('runs', () => expect(true).toBe(true))
+})
+
+/**
+ * İmleç takipli aydınlatma: istek "her dikdörtgenin üstüne gelince
+ * mouse'un olduğu yer parlasın". Yeni yüzey eklendiğinde buraya da
+ * eklenmeli, yoksa o kart aydınlanmaz.
+ */
+describe('imleç aydınlatma kapsamı', () => {
+  it('temel kart sınıfları listede', () => {
+    for (const cls of ['.code-card', '.feature-card', '.public-card', '.note-card']) {
+      expect(SPOTLIGHT_TARGET_CLASSES, `${cls} kapsam dışı`).toContain(cls)
+    }
+  })
+
+  it('her hedef `.` ile başlar (CSS seçici olarak geçerli)', () => {
+    // Bir güncel sınıf noktasız yazılırsa `closest()` sessizce hiçbir şey
+    // bulmaz ve aydınlatma sessizce çalışmaz.
+    for (const cls of SPOTLIGHT_TARGET_CLASSES) {
+      expect(cls.startsWith('.'), `${cls} nokta ile başlamıyor`).toBe(true)
+    }
+  })
+
+  it('tekrar eden sınıf yok', () => {
+    expect(new Set(SPOTLIGHT_TARGET_CLASSES).size).toBe(SPOTLIGHT_TARGET_CLASSES.length)
+  })
 })
 
 /**

@@ -72,6 +72,100 @@
   .spotlight:hover { transform: none; }
 }
 
+/* ══════════════════════════════════════════════════════════════════
+   Genel yüzey aydınlatması (initPointerSpotlight)
+   ──────────────────────────────────────────────────────────────────
+   `initPointerSpotlight` imlecin altındaki yüzeyi bulup --spot-x/--spot-y
+   yazar. Buradaki kurallar o yüzeylerde aynı lekeyi ÜRETİR; JSX'te
+   <span class="spotlight__light"> olmadan da çalışır (pseudo-element).
+   ══════════════════════════════════════════════════════════════════ */
+.code-card,
+.feature-card,
+.public-card,
+.plan-card-mini,
+.room-card,
+.shelf-card,
+.item-card,
+.bento-card,
+.request-card,
+.note-card,
+.task-card,
+.plan-card,
+.stat-card,
+.quick-card,
+.team-card,
+.announcement {
+  position: relative;
+  isolation: isolate;
+}
+
+.code-card::after,
+.feature-card::after,
+.public-card::after,
+.plan-card-mini::after,
+.room-card::after,
+.shelf-card::after,
+.item-card::after,
+.bento-card::after,
+.request-card::after,
+.note-card::after,
+.task-card::after,
+.plan-card::after,
+.stat-card::after,
+.quick-card::after,
+.team-card::after,
+.announcement::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity .3s ease;
+  background: radial-gradient(
+    circle var(--spot-size, 240px) at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(var(--duo-glow), .22),
+    transparent 70%
+  );
+}
+
+/* İmleç yüzeyin üzerindeyken leke belirir. */
+.code-card:hover::after,
+.feature-card:hover::after,
+.public-card:hover::after,
+.plan-card-mini:hover::after,
+.room-card:hover::after,
+.shelf-card:hover::after,
+.item-card:hover::after,
+.bento-card:hover::after,
+.request-card:hover::after,
+.note-card:hover::after,
+.task-card:hover::after,
+.plan-card:hover::after,
+.stat-card:hover::after,
+.quick-card:hover::after,
+.team-card:hover::after,
+.announcement:hover::after { opacity: 1; }
+
+/* İçerik lekenin üstünde kalsın (aksi hâlde yazılar solar). */
+.code-card > *,
+.feature-card > *,
+.public-card > *,
+.plan-card-mini > *,
+.room-card > *,
+.shelf-card > *,
+.item-card > *,
+.bento-card > *,
+.request-card > *,
+.note-card > *,
+.task-card > *,
+.plan-card > *,
+.stat-card > *,
+.quick-card > *,
+.team-card > *,
+.announcement > * { position: relative; z-index: 1; }
+
 /* Aynı tercih genel spotlight lekesi için de geçerli: ışık yine görünür
    (bir aydınlatma, bir hareket değil) ama yumuşak geçiş uygulanmaz. */
 @media (prefers-reduced-motion: reduce) {

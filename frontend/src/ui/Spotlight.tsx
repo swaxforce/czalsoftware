@@ -80,7 +80,7 @@ export default Spotlight
  * Aydınlanacak yüzeyler. JSX'i değiştirmeden, tek bir dinleyiciyle hepsini
  * kapsar: yeni bir kart eklendiğinde buraya sınıf eklemek yeterli.
  */
-const SPOTLIGHT_TARGETS = [
+export const SPOTLIGHT_TARGET_CLASSES = [
   '.stat-card',
   '.quick-card',
   '.team-card',
@@ -90,7 +90,20 @@ const SPOTLIGHT_TARGETS = [
   '.note-card',
   '.task-card',
   '.announcement',
-].join(', ')
+  // Yeni yüzeyler: hepsi aynı imleç lekesini alsın.
+  '.code-card',
+  '.feature-card',
+  '.public-card',
+  '.plan-card-mini',
+  '.panel',
+  '.room-card',
+  '.shelf-card',
+  '.item-card',
+  '.contact-section',
+] as const
+
+/** `closest()` için tek seçici dizesi. */
+const SPOTLIGHT_TARGETS = SPOTLIGHT_TARGET_CLASSES.join(', ')
 
 /**
  * Belge genelinde tek bir `pointermove` dinleyicisi kurar.

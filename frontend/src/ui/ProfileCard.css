@@ -398,12 +398,18 @@
   mix-blend-mode: luminosity;
 }
 
+/* İsim/rol bloğu kartın ORTASINDA değil, avatarın hemen ALTINDA durmalı.
+   `top: 3em` degeri kartin ortasina yakin yere koyuyordu; sonuc: isim,
+   alt siradaki kullanici seridiyle (handle + buton) ust uste biniyordu.
+   Yukseklik karta gore hesaplanir, icerik akisa gore degismez. */
 .pc-details {
   width: 100%;
   position: absolute;
-  top: 3em;
+  top: 44%;
   display: flex;
   flex-direction: column;
+  z-index: 6;
+  padding: 0 14px;
 }
 
 .pc-details h3 {
@@ -481,7 +487,7 @@
 /* ── Üye dizini için ölçek ayarı (kartlar küçük grid hücrelerinde durur) ── */
 .member-profile-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 18px;
   justify-items: center;
 }
@@ -493,15 +499,48 @@
   max-width: 260px;
 }
 
-.member-profile-grid .pc-details { top: 1.6em; }
-.member-profile-grid .pc-details h3 { font-size: 26px; }
-.member-profile-grid .pc-details p { font-size: 13px; top: -8px; }
-.member-profile-grid .pc-user-info { --ui-inset: 12px; padding: 9px 10px; }
-.member-profile-grid .pc-mini-avatar { width: 30px; height: 30px; }
-.member-profile-grid .pc-user-details { gap: 8px; }
-.member-profile-grid .pc-handle { font-size: 12px; }
-.member-profile-grid .pc-status { font-size: 10px; }
-.member-profile-grid .pc-contact-btn { padding: 6px 10px; font-size: 10px; border-radius: 50px; }
+/* Alt şerit (handle + buton) kaldırıldı: isim artık kartın altında,
+   avatarla çakışmadan duruyor. `showUserInfo={false}` ile gizli. */
+.member-profile-grid .pc-details { top: auto; bottom: 26px; }
+.member-profile-grid .pc-details h3 {
+  font-size: 24px; line-height: 1.2;
+  /* "Site Yöneticisi (sen)" gibi uzun isimler kartı taşırmasın:
+     uzun kelime ortasından kırılır, isim kart içinde kalır. */
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.member-profile-grid .pc-details p {
+  font-size: 13px; top: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 100%;
+}
+
+/* Avatar kartın ÜST kısmını kaplar (önceden `bottom: -1px` ile alta
+   yapışıktı ve isim blokla üst üste biniyordu). */
+.member-profile-grid .pc-avatar-content .avatar {
+  inset: 0 0 auto 0;
+  width: 100%;
+  height: 62%;
+  bottom: auto;
+  object-fit: cover;
+  object-position: center 28%;
+}
+
+/* `luminosity` blend koyu temada fotoğrafı neredeyse siyah yapıyordu:
+   profil görünmüyordu. Üye kartlarında normal karışım kullan. */
+.member-profile-grid .pc-avatar-content { mix-blend-mode: normal; }
+
+/* Alt kısımda okunur bir geçiş: fotoğraf isme doğru solmaz. */
+.member-profile-grid .pc-details {
+  text-align: center;
+}
+.member-profile-grid .pc-details h3,
+.member-profile-grid .pc-details p {
+  text-shadow: 0 2px 10px rgba(6, 8, 20, .85);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .pc-card { animation: none; transition: none; }

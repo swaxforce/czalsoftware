@@ -163,6 +163,51 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .primary-button:active { transform: translateY(0); }
 .primary-button.small { padding: 10px 18px; font-size: 14px; }
 
+.primary-button:disabled { opacity: .7; cursor: wait; transform: none; }
+
+/* ══════════════════════════════════════════════════════════════════
+   Tüm düğmelerde ortak hover tepkisi
+   ──────────────────────────────────────────────────────────────────
+   İstek: "butonun üstüne gelince rengi değişsin" — tek bir kural ailesi
+   ile HER düğmeye uygulandı. Düğme kendi rengini korur, hover'da marka
+   ikilisine (indigo/cyan) kayar ve çevresinde RGB halesi belirir.
+   Erişilebilirlik: hareket azaltma tercihinde geçişler kapanır.
+   ══════════════════════════════════════════════════════════════════ */
+:where(button, .btn, .link-button):not(:disabled):not(.chat-fab):not(.no-hover-shift) {
+  transition:
+    color .2s ease,
+    background-color .2s ease,
+    border-color .2s ease,
+    box-shadow .25s ease,
+    filter .2s ease,
+    transform .18s cubic-bezier(.2, .8, .3, 1);
+}
+
+/* Hover: hafif yükselme + marka halesi. `transform` zaten kullanan
+   düğmeler için translate eklenmez (aksi hâlde çift kayma olur). */
+:where(button, .btn, .link-button):not(:disabled):hover {
+  box-shadow:
+    0 0 0 1px rgb(var(--duo-glow) / .55),
+    0 0 0 4px rgb(var(--duo-glow) / .16),
+    0 8px 22px -10px rgb(var(--duo-glow-2) / .7);
+}
+
+/* Metin rengi taşıyan yüzey düğmeleri (koyu zeminde okunur kalsın). */
+:where(button, .btn):not(:disabled):hover {
+  color: var(--ink);
+}
+
+/* Birincil düğme kendi kuralını korur (degrade + parlaklık). */
+.primary-button:hover { color: var(--lime-ink); }
+
+/* Giriş/çıkış gibi geri alınamaz eylemler kırmızıya kaymamalı. */
+:where(button):not(:disabled):hover { -webkit-tap-highlight-color: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  :where(button, .btn, .link-button):not(:disabled) { transition: none; }
+  :where(button, .btn, .link-button):not(:disabled):hover { transform: none; }
+}
+
 .ghost-button, .outline-button {
   background: transparent;
   color: inherit;

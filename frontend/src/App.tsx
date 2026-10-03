@@ -1243,7 +1243,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             lastView={lastView} onJump={go}
           />
         ) : view === 'members' ? (
-          <MembersPage directory={directory} me={me} go={go} />
+          <MembersPage directory={directory} me={me} />
         ) : view === 'loans' ? (
           <LoansPanel
             request={request} staff={staff} me={me} motion={motion === 'on'}
@@ -2199,7 +2199,7 @@ function codeImageUrl(raw?: string | null): string {
   return driveThumbnailUrl(raw)
 }
 
-function MembersPage({ directory, me, go }: { directory: DirectoryEntry[]; me: any | null; go: (v: any) => void }) {
+function MembersPage({ directory, me }: { directory: DirectoryEntry[]; me: any | null }) {
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all')
   const categoryLabels: Record<string, string> = {
@@ -2265,17 +2265,10 @@ function MembersPage({ directory, me, go }: { directory: DirectoryEntry[]; me: a
                 title={m.team_role || roleName(m.role)}
                 handle={handle}
                 status={m.category ? categoryLabels[m.category] ?? m.category : 'Üye'}
-                contactText="Notlara git"
-                behindGlowColor="rgba(91, 91, 246, 0.5)"
-                /* Once burada "Kopyala" vardi ve panoya "Ad — Rol" yaziyordu:
-                   kime, neye yazilacagi belli olmadigi icin ise yaramiyordu.
-                   Simdi notlara gidip o uyeye yazmak icin yonlendiriyor. */
-                onContactClick={() => {
-                  try {
-                    void navigator.clipboard?.writeText(m.full_name)
-                  } catch { /* pano izni yoksa sessiz geç */ }
-                  go('notes')
-                }}
+                /* "Notlara git" butonu kaldirildi: kartin altindaki kullanici
+                   seridini isimlerle birlestiriyor, isim altta gorusunmuyordu.
+                   Kullaniciya ulasmanin yolu kulup sohbeti. */
+                showUserInfo={false}
               />
             )
           })}
