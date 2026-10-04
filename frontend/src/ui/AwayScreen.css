@@ -1,0 +1,196 @@
+/* ══════════════════════════════════════════════════════════════════
+   MASADAN KALKTIM — animasyonlu bekleme ekranı
+   ──────────────────────────────────────────────────────────────────
+   Tam ekran, sabit katman. İçerikten bağımsız çalışır: tıklamayı
+   engellemez çünkü kullanıcı zaten bilinçli olarak açtı; kapatmanın
+   üç yolu var (Geri döndüm / Ekranı gizle / Esc).
+   ══════════════════════════════════════════════════════════════════ */
+.away-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 90;                 /* Bildirim/sohbet çekmecelerinin (61-73) üstünde */
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  padding: 24px;
+  padding-bottom: calc(24px + var(--safe-b, 0px));
+  overflow: hidden;
+  background:
+    radial-gradient(120% 120% at 20% 10%, rgb(var(--duo-glow) / .35), transparent 60%),
+    radial-gradient(100% 100% at 90% 90%, rgb(var(--duo-glow-2) / .28), transparent 60%),
+    linear-gradient(160deg, #0a0d1e, #131a3a 60%, #0d1128);
+  animation: away-in .28s ease both;
+}
+@keyframes away-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+/* ── Süzülen ışık küreleri ─────────────────────────────────────── */
+.away-screen__orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(46px);
+  opacity: .5;
+  pointer-events: none;
+}
+.away-screen__orb--1 {
+  width: 320px; height: 320px;
+  top: -60px; left: -40px;
+  background: rgb(var(--duo-glow) / .55);
+  animation: away-float 16s ease-in-out infinite;
+}
+.away-screen__orb--2 {
+  width: 380px; height: 380px;
+  bottom: -80px; right: -60px;
+  background: rgb(var(--duo-glow-2) / .45);
+  animation: away-float 21s ease-in-out infinite reverse;
+}
+@keyframes away-float {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(28px, -34px, 0) scale(1.08); }
+}
+/* ── Kart ──────────────────────────────────────────────────────── */
+.away-screen__card {
+  position: relative;
+  z-index: 1;
+  width: min(460px, 100%);
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 30px 26px 26px;
+  border-radius: 26px;
+  border: 1px solid rgb(255 255 255 / .14);
+  background: rgb(12 16 34 / .72);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  color: #eef0fb;
+  text-align: center;
+  box-shadow: 0 30px 80px -30px rgb(0 0 0 / .8);
+  animation: away-card-in .34s cubic-bezier(.2, .8, .3, 1) both;
+}
+@keyframes away-card-in {
+  from { opacity: 0; transform: translateY(14px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+.away-screen__card h2 {
+  margin: 0;
+  font-size: clamp(22px, 3.4vw, 30px);
+  letter-spacing: -.02em;
+}
+.away-screen__status {
+  margin: 0;
+  color: #b9c0e0;
+  font-size: 14px;
+  line-height: 1.6;
+  max-width: 34ch;
+}
+.away-screen__status b { color: #fff; }
+/* ── Saat animasyonu ───────────────────────────────────────────── */
+.away-screen__art {
+  position: relative;
+  width: 176px;
+  height: 176px;
+  display: grid;
+  place-items: center;
+}
+.away-screen__clock { width: 100%; height: 100%; }
+.away-screen__ring {
+  stroke: rgb(var(--duo-glow-2) / .7);
+  stroke-width: 1.4;
+  stroke-dasharray: 4 8;
+  transform-origin: 60px 60px;
+  animation: away-spin 26s linear infinite;
+}
+.away-screen__ring--2 {
+  stroke: rgb(var(--duo-glow) / .8);
+  stroke-dasharray: 2 6;
+  animation-duration: 16s;
+  animation-direction: reverse;
+}
+@keyframes away-spin {
+  to { transform: rotate(360deg); }
+}
+.away-screen__hand {
+  stroke: #eef0fb;
+  stroke-width: 3;
+  stroke-linecap: round;
+  transform-origin: 60px 60px;
+}
+.away-screen__hand--minute { animation: away-spin 6s linear infinite; }
+.away-screen__hand--hour { animation: away-spin 72s linear infinite; }
+.away-screen__pivot { fill: var(--duo-2, #12c8e0); }
+/* Uyku "z"leri: alttan yükselip söner. */
+.away-screen__zzz {
+  position: absolute;
+  left: 68%;
+  top: 40%;
+  font-weight: 800;
+  font-size: 20px;
+  color: rgb(var(--duo-glow-2) / .9);
+  animation: away-zzz 4.2s ease-in-out infinite;
+}
+.away-screen__zzz--2 { left: 78%; top: 30%; font-size: 16px; animation-delay: 1.4s; }
+.away-screen__zzz--3 { left: 86%; top: 22%; font-size: 13px; animation-delay: 2.8s; }
+@keyframes away-zzz {
+  0% { opacity: 0; transform: translate3d(0, 8px, 0) scale(.8); }
+  40% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(10px, -30px, 0) scale(1.15); }
+}
+/* ── Düğmeler ──────────────────────────────────────────────────── */
+.away-screen__actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.away-screen__durations {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.away-chip {
+  border: 1px solid rgb(255 255 255 / .22);
+  background: rgb(255 255 255 / .08);
+  color: #eef0fb;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+.away-chip:hover {
+  background: rgb(var(--duo-glow) / .35);
+  border-color: rgb(var(--duo-glow-2) / .6);
+  transform: translateY(-1px);
+}
+.away-screen .ghost-button {
+  color: #d7dbf2;
+  border-color: rgb(255 255 255 / .24);
+}
+.away-screen .ghost-button:hover { background: rgb(255 255 255 / .1); border-color: #fff; }
+.away-screen__hint {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  color: rgb(238 240 251 / .55);
+  font-size: 12px;
+  text-align: center;
+}
+/* Telefonda kart tam genişlik, sanat alanı biraz küçülür. */
+@media (max-width: 560px) {
+  .away-screen__art { width: 140px; height: 140px; }
+  .away-screen__card { padding: 24px 18px 20px; gap: 12px; }
+}
+/* Hareket azaltma tercihi: döngüler durur, ekran yine çalışır. */
+@media (prefers-reduced-motion: reduce) {
+  .away-screen,
+  .away-screen__card,
+  .away-screen__orb,
+  .away-screen__ring,
+  .away-screen__hand,
+  .away-screen__zzz {
+    animation: none;
+  }
+}

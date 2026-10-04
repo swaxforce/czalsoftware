@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
+import { normalizeDepartment, type DepartmentCode } from '../departments'
 import './SectionWatermark.css'
-
 /**
  * BÖLÜME GÖRE ANİMASYONLU FİLİGRAN
  * ────────────────────────────────
@@ -16,7 +16,6 @@ import './SectionWatermark.css'
  * render'da yeniden çizilirdi; burada tek bir `<svg>` ve `useMemo`'lanmış
  * `path` listesi var.
  */
-
 /** Görünüm → filigran sembolü. Semboller 24x24 kutuda çizgisel olarak yazıldı. */
 const GLYPHS: Record<string, { label: string; paths: string[] }> = {
   // Panel özeti: nabız/gösterge — uygulamanın kalbi
@@ -98,21 +97,61 @@ const GLYPHS: Record<string, { label: string; paths: string[] }> = {
     paths: ['M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z', 'M4.5 21a7.5 7.5 0 0 1 15 0'],
   },
 }
-
 /** Görünüm bilinmiyorsa (ileride eklenen bir sayfa) genel yazılım sembolü. */
 const FALLBACK = {
   label: 'yazılım',
   paths: ['M9 8l-5 4 5 4', 'M15 8l5 4-5 4', 'M13 5l-2 14'],
 }
-
-export default function SectionWatermark({ view }: { view: string }) {
-  const glyph = useMemo(() => GLYPHS[view] ?? FALLBACK, [view])
-
+/**
+ * BÖLÜM → filigran sembolü.
+ *
+ * Kullanıcı isteği: "bölüm kısmına yazmalı değil seçmeli yapsana; yazılım,
+ * mekanik, karışık ... ona göre olsun filigran". Yani filigran artık yalnızca
+ * SAYFAYA göre değil, kişinin KENDİ BÖLÜMÜNE göre de seçilebiliyor:
+ * bölüm tanınıyorsa (yazılım/mekanik/karışık/diğer) her sayfada o bölümün
+ * motifi görünür; tanınmıyorsa (ör. "Başkan") aşağıdaki sayfa motiflerine düşer.
+ */
+const DEPARTMENT_GLYPHS: Record<DepartmentCode, { label: string; paths: string[] }> = {
+  // Yazılım: kod parantezleri + imleç
+  yazilim: { label: 'yazılım bölümü', paths: ['M9 8l-5 4 5 4', 'M15 8l5 4-5 4', 'M13 5l-2 14'] },
+  // Mekanik: dişli + çevresel dişler
+  mekanik: {
+    label: 'mekanik bölümü',
+    paths: [
+      'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
+      'M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1',
+    ],
+  },
+  // Karışık: hem dişli hem kod parantezi — iki işi birlikte yapanın motifi
+  karisik: {
+    label: 'karışık bölüm',
+    paths: [
+      'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
+      'M12 2v3M12 19v3M2 12h3M19 12h3',
+      'M8.5 14.5L6 12l2.5-2.5',
+      'M15.5 9.5L18 12l-2.5 2.5',
+    ],
+  },
+  // Diğer: pusula yıldızı (tasarım / organizasyon işleri)
+  diger: {
+    label: 'diğer bölüm',
+    paths: ['M12 3l2.3 6.2L20.5 12l-6.2 2.3L12 21l-2.3-6.7L3.5 12l6.2-2.8z'],
+  },
+}
+export default function SectionWatermark({ view, dept }: { view: string; dept?: string | null }) {
+  // Kişinin bölümü tanınıyorsa bölüm motifi, değilse sayfaya özel motif.
+  const code = useMemo(() => normalizeDepartment(dept), [dept])
+  const glyph = useMemo(
+    () => (code ? DEPARTMENT_GLYPHS[code] : GLYPHS[view] ?? FALLBACK),
+    [code, view],
+  )
+  // Motif değişince düğüm yeniden kurulsun (giriş animasyonu tekrar oynar).
+  const artKey = `${view}:${code ?? ''}`
   return (
     /* `key={view}` sayfa değiştikçe bu düğümü yeniden kurar; CSS'teki
        `.section-watermark` giriş animasyonu (pageEnter) böyle her sayfada
        yeniden tetiklenir. Ayrı bir sarmalayıcı eklemeye gerek kalmaz. */
-    <div className="section-watermark" aria-hidden="true" key={view}>
+    <div className="section-watermark" aria-hidden="true" key={artKey}>
       <svg
         className="section-watermark__art"
         viewBox="0 0 24 24"
@@ -133,6 +172,7 @@ export default function SectionWatermark({ view }: { view: string }) {
     </div>
   )
 }
-
 /** Testler/harici kullanım için sembol eşlemesini dışa aç. */
 export const watermarkGlyphs = GLYPHS
+/** Testler/harici kullanım için bölüm motifleri. */
+export const departmentGlyphs = DEPARTMENT_GLYPHS

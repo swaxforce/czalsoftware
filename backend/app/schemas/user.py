@@ -2,11 +2,8 @@ from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator
 from typing import Any, Optional
 from datetime import datetime
 from app.models.user import MemberCategory, UserRole
-
-
 class UserBase(BaseModel):
     """Kullanıcı temel şeması.
-
     Notlar:
     - "sınıf/bölüm" (grade) alanı kullanıcı kaydından kaldırıldı;
       sadece eski kayıtlar için UserRead içinde dönüyor.
@@ -25,17 +22,12 @@ class UserBase(BaseModel):
     phone: Optional[str] = Field(None, max_length=30)
     # Istege bagli profil fotografi (URL). Bos birakilirsa arayuz avatar uretir.
     avatar_url: Optional[str] = Field(None, max_length=500)
-
-
 class UserCreate(UserBase):
     """Kullanıcı oluşturma şeması (yazılırken e-posta biçimi doğrulanır)."""
     email: EmailStr = Field(..., max_length=100, description="E-posta adresi")
     password: str = Field(..., min_length=8, max_length=100, description="Şifre")
-
-
 class UserUpdate(BaseModel):
     """Kullanıcı güncelleme şeması (parçalı — istenen alanlar güncellenir).
-
     Formdan boş gelen değerler ("" / sadece boşluk) None kabul edilir; böylece
     "boş bırakılan alan değiştirilmez" akışı bozulmaz ve Pydantic'in İngilizce
     "String should have at least 8 characters" hatası kullanıcıya sızmaz.
@@ -51,7 +43,6 @@ class UserUpdate(BaseModel):
     phone: Optional[str] = Field(None, max_length=30)
     avatar_url: Optional[str] = Field(None, max_length=500)
     password: Optional[str] = Field(None, min_length=8, max_length=100)
-
     @model_validator(mode="before")
     @classmethod
     def _bos_degerleri_none_yap(cls, data: Any) -> Any:
@@ -61,11 +52,8 @@ class UserUpdate(BaseModel):
                 for key, value in data.items()
             }
         return data
-
-
 class UserRead(UserBase):
     """Kullanıcı okuma şeması (yanıt için).
-
     `is_owner` yalnızca OKUMA tarafında döner: kurucu hesap başka bir
     yönetici tarafından düşürülemez. Yazma şemalarına bilerek eklenmedi;
     böylece "owner" işareti API üzerinden değiştirilemez.
@@ -74,13 +62,9 @@ class UserRead(UserBase):
     created_at: datetime
     is_owner: bool = False
     grade: Optional[str] = Field(None, max_length=50, description="Eski kayıtlar için sınıf/bölüm")
-
     model_config = ConfigDict(from_attributes=True)
-
-
 class DirectoryEntry(BaseModel):
     """Aktif uye dizini girdisi.
-
     Bilerek MINIMAL: e-posta, telefon ve kullanici adi gibi hassas alanlar
     yer almaz. Junior da bu listeyi gorebilir (kim, hangi rolde).
     """
@@ -92,29 +76,24 @@ class DirectoryEntry(BaseModel):
     # Istege bagli profil fotografi. Uye kartinda gosterilir; bos ise arayuz
     # isimden avatar uretir. Hassas veri DEGILDIR (herkese acik bir URL).
     avatar_url: Optional[str] = Field(None, max_length=500)
-
     model_config = ConfigDict(from_attributes=True)
-
-
 class PasswordResetRequest(BaseModel):
     """Sifre sifirlama baglantisi istiyorum.
-
     Kullanici kullanici adini VEYA e-posta adresini yazabilir.
     """
-
     identifier: str = Field(..., min_length=3, max_length=100, description="Kullanici adi veya e-posta")
-
-
 class PasswordResetConfirm(BaseModel):
     """E-postadaki jetonla yeni sifre belirleme."""
-
     token: str = Field(..., min_length=20, max_length=200, description="E-postadaki sifre sifirlama jetonu")
     new_password: str = Field(..., min_length=8, max_length=100, description="Yeni sifre")
-
-
 class UserReadWithTokens(UserRead):
     """Token ile birlikte kullanıcı yanıtı."""
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
     expires_in: int
+class MailTestRequest(BaseModel):
+    """Yonnetici e-posta testi istegi (POST /auth/mail-test).
+    Bos birakilirsa yonetcinin kendi adresine gonderilir.
+"""
+    to: Optional[EmailStr] = None
