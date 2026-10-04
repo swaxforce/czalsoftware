@@ -263,8 +263,8 @@ Staff her mesajı düzenleyip silebilir.
 1. **Ekip panosu → + Ekip kur** (ad + kısa açıklama).
 2. Ekip seçiliyken **+ Ekip üyesi ekle** → öğrencileri ekle.
 3. **+ Görev ver** → sorumlu, son teslim tarihi.
-4. Öğrenci **Kaydır ve bırak** ile ilerleme paylaşır (ayrı "Paylaş"
-   düğmesi yok; otomatik kaydedilir ve ekip akışına düşer).
+4. Öğrenci **✓ Tamamlandı** düğmesiyle görevi bitirir (görev panodan düşer,
+   durumu `done` olarak kaydedilir ve ekip akışına mesaj düşer).
 5. Ekip sohbetinden ekibe özel duyuru yaz. Önemliyse 📌 ile sabitle
    (sabit duyuru haftalık temizlikte gitmez).
 

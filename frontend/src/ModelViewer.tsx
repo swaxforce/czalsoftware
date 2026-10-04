@@ -127,6 +127,89 @@ const DesktopControls: FC<{
   );
 };
 
+/**
+ * TELEFON KONTROLLERİ.
+ *
+ * Neden ayrı: masaüstünde dönüş kendi (fare + hover) yapılır, dokunmatikte
+ * `DesktopControls` hiç render EDİLMEZ (`{!isTouch && ...}`). Sonuç:
+ * telefonda model ne döndürülebiliyor ne yakınlaştırılabiliyordu —
+ * yani vitrin "kullanılması çok zor" diye bir ekrandı.
+ *
+ * Dokunmatik çözüm:
+ *   - TEK parmak → sürükle (yörünge ekseninde döndürür)
+ *   - İKİ parmak → pinch ile yakınlaştır + iki parmakla kaydırma
+ *   - `touchAction: 'none'` ZORUNLU: aksi halde tarayıcı sayfayı kaydırır,
+ *     model dönmez. Dikey sayfa kaydırma bu yüzden modelin ÜSTÜNDE/ALTINDA
+ *     yapılabilir (aşağıdaki bileşende `touchAction: 'pan-y'` sadece
+ *     tutamaçlarda uygulanır).
+ *   - `enableDamping` ile hareket yumuşak, `makeDefault` ile ModelInner
+ *     kendi kamerasıyla çakışmaz.
+ */
+const TouchControls: FC<{
+  pivot: THREE.Vector3;
+  min: number;
+  max: number;
+}> = ({ pivot, min, max }) => {
+  const ref = useRef<any>(null);
+  useFrame(() => ref.current?.target.copy(pivot));
+  return (
+    <OrbitControls
+      ref={ref}
+      makeDefault
+      enablePan={false}
+      enableRotate
+      enableZoom
+      enableDamping
+      dampingFactor={0.08}
+      rotateSpeed={0.9}
+      zoomSpeed={0.8}
+      minDistance={min}
+      maxDistance={max}
+      // Sayfa kaydırması modelin üstünde çalışmasın.
+      touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
+    />
+  );
+};
+
+/**
+ * Telefonda yakınlaştırma için düğmeler: OrbitControls'in iki parmak
+ * hareketi tek elle zor yapılır. Bu üç düğme (yakınlaştır / uzaklaştır /
+ * sığdır) tek elle erişilebilir ve `touch-action: manipulation` taşır,
+ * yani dokunulduğunda sayfa da kaymaz.
+ *
+ * Canvas DIŞINDA çizilir: düğmeler DOM'da olmalı ki ekran okuyucu onları
+ * duyurabilsin ve 44px dokunma alanı garantisini CSS versin.
+ */
+const TouchZoomBar: FC<{
+  min: number;
+  max: number;
+  uzaklik: number | null;
+  onZoom: (delta: number) => void;
+  onReset: () => void;
+}> = ({ min, max, uzaklik, onZoom, onReset }) => (
+  <div className="mv-zoombar" role="group" aria-label="Yakınlaştırma">
+    <button
+      type="button"
+      aria-label="Yakınlaştır"
+      onClick={() => onZoom(1)}
+      disabled={uzaklik != null && uzaklik <= min}
+    >
+      ➕
+    </button>
+    <button
+      type="button"
+      aria-label="Uzaklaştır"
+      onClick={() => onZoom(-1)}
+      disabled={uzaklik != null && uzaklik >= max}
+    >
+      ➖
+    </button>
+    <button type="button" aria-label="Modeli sığdır" onClick={onReset}>
+      ⤢
+    </button>
+  </div>
+);
+
 interface ModelInnerProps {
   url: string;
   xOff: number;
@@ -532,6 +615,9 @@ const ModelViewer: FC<ViewerProps> = ({
   // Yukleniyor / hata durumu: model agdan geldigi icin kullanici bos
   // ekrana bakmasin diye Canvas disinda bir katman gosterilir.
   const [durum, setDurum] = useState<'yukleniyor' | 'hata' | null>('yukleniyor');
+  // Telefondaki yakınlaştırma düğmeleri kameraya bağlıdır: düğmelerin
+  // "sınıra dayandım" durumu buradan okunur. `null` = sahne hazır değil.
+  const [uzaklik, setUzaklik] = useState<number | null>(null);
   const durumMesaji = durum === 'hata'
     ? 'Model yüklenemedi. Sunucuya ulaşılamıyor olabilir — biraz sonra tekrar dene veya bağlantını kontrol et.'
     : '3B model yükleniyor…';
@@ -577,10 +663,44 @@ const ModelViewer: FC<ViewerProps> = ({
         width,
         height,
         position: 'relative',
-        touchAction: 'pan-y pinch-zoom'
+        /* Dokunmatikte `none` ZORUNLU: 'pan-y' olursa tarayıcı dikey
+           hareketi sayfa kaydırmaya ayırır ve model parmakla DÖNMEZ.
+           Dikey kaydırma, modelin altındaki/üstündeki diğer öğelerde
+           yapılabilir; kullanıcı istediği yeri kaydırır. */
+        touchAction: isTouch ? 'none' : 'pan-y pinch-zoom',
       }}
     >
       <StatusOverlay durum={durum} mesaj={durumMesaji} />
+
+      {/* Telefonda yakınlaştırma tutamaçları (Canvas dışında: DOM'da
+          olmalı ki ekran okuyucu duyurabilsin ve 44px alan garantisi
+          CSS'ten gelsin). Sahne hazır olmadan gösterilmez. */}
+      {isTouch && durum === null && (
+        <TouchZoomBar
+          min={minZoomDistance}
+          max={maxZoomDistance}
+          uzaklik={uzaklik}
+          onZoom={(delta) => {
+            const cam = cameraRef.current as THREE.PerspectiveCamera | null
+            if (!cam) return
+            const hedef = THREE.MathUtils.clamp(
+              cam.position.length() * (delta > 0 ? 0.8 : 1.25),
+              minZoomDistance,
+              maxZoomDistance,
+            )
+            cam.position.setLength(hedef)
+            setUzaklik(hedef)
+            rendererRef.current && invalidate()
+          }}
+          onReset={() => {
+            const cam = cameraRef.current as THREE.PerspectiveCamera | null
+            if (!cam) return
+            cam.position.setLength(camZ)
+            setUzaklik(camZ)
+            rendererRef.current && invalidate()
+          }}
+        />
+      )}
 
       {showScreenshotButton && (
         <button
@@ -612,7 +732,7 @@ const ModelViewer: FC<ViewerProps> = ({
           gl.outputColorSpace = THREE.SRGBColorSpace;
         }}
         camera={{ fov: 50, position: [0, 0, camZ], near: 0.01, far: 100 }}
-        style={{ touchAction: 'pan-y pinch-zoom' }}
+        style={{ touchAction: isTouch ? 'none' : 'pan-y pinch-zoom' }}
       >
         {/* Ortam haritasi yerine SADECE yerel isiklar kullanilir.
          *  drei <Environment preset=...> bir CDN'den HDR indirir ve o
@@ -655,6 +775,11 @@ const ModelViewer: FC<ViewerProps> = ({
 
         {!isTouch && (
           <DesktopControls pivot={pivot} min={minZoomDistance} max={maxZoomDistance} zoomEnabled={enableManualZoom} />
+        )}
+        {/* Telefonda model döndürülebilir/yakınlaştırılabilir olmalı;
+            yoksa sahne elle tutulan bir resim gibi duruyor. */}
+        {isTouch && (
+          <TouchControls pivot={pivot} min={minZoomDistance} max={maxZoomDistance} />
         )}
       </Canvas>
     </div>

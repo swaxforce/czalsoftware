@@ -2058,6 +2058,34 @@ html[data-motion="off"] *::after {
 }
 .progress-actions button:hover { background: #4a7cff; color: #fff; }
 .progress-hint { margin: 0; font-size: 0.72rem; color: var(--muted, #5d6478); opacity: 0.85; }
+/* Görev kartındaki "Tamamlandı" eylemi. İlerleme kaydırıcısı kaldırıldığı
+   için görevi bitirmenin TEK yolu bu; bu yüzden 44px dokunma alanı ve
+   tam genişlik (telefonda rahat basılır). */
+.task-done-btn { width: 100%; min-height: 44px; margin-top: 4px; }
+/* Vitrin: telefon yakınlaştırma tutamaçları. Model alanının altında durur,
+   `touch-action` taşımaz → dokununca sayfa da kaymaz. */
+.mv-zoombar {
+  position: absolute; left: 50%; bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 11;
+  display: flex; gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 13, 20, .62);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, .14);
+}
+.mv-zoombar button {
+  width: 44px; height: 44px;
+  display: grid; place-items: center;
+  border: none; border-radius: 999px;
+  background: rgba(255, 255, 255, .10);
+  color: #fff; font-size: 18px; line-height: 1;
+  cursor: pointer; touch-action: manipulation;
+}
+.mv-zoombar button:disabled { opacity: .4; cursor: not-allowed; }
+.mv-zoombar button:not(:disabled):active { background: rgba(255, 255, 255, .22); }
 .chat-panel { display: flex; flex-direction: column; gap: 12px; }
 .chat-list { display: grid; gap: 10px; max-height: 420px; overflow-y: auto; padding-right: 4px; }
 .chat-item {

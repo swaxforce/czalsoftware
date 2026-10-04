@@ -2010,8 +2010,9 @@ function ShowroomPage() {
           <p className="eyebrow">CZAL SOFTWARE · KULÜP VITRİNİ</p>
           <h1>Vitrin</h1>
           <p className="muted">
-            Modeli fareyle (telefonda parmağınla) döndür, tekerlekle yakınlaştır.
-            İstersen ekran görüntüsü al.
+            Modeli sürükleyerek döndür (telefonda parmağınla). Yakınlaştırmak için
+            iki parmağını aç-kapat ya da alttaki ➕ ➖ düğmelerini kullan.
+            ⤢ ile modeli sığdır.
           </p>
         </div>
         <div className="club-counts">
@@ -2821,53 +2822,19 @@ return (
                         <button className="link-button" onClick={() => void removeTask(t)}>Sil</button>
                       )}
                     </footer>
-                    <div className="progress-row">
-                      <div className="progress-track" aria-hidden="true">
-                        <span style={{ width: `${t.progress}%` }} />
-                      </div>
-                      <strong>%{t.progress}</strong>
-                    </div>
-                    {/* Sürekli kullanılacak araç: sürükle-bırak bırakıldığında
-                        KENDİSİ kaydeder. Eskiden ayrı "Paylaş" düğmesi
-                        gerekiyordu; bu, her gün kullanılan bir ekranda
-                        gereksiz iki adım demekti. Sürükleme BİTMEDEN kaydetmiyoruz
-                        (aksi halde saniyede 20 istek gider); bırakınca (change)
-                        tek istek atılır. */}
-                    <input
-                      className="progress-range"
-                      type="range" min={0} max={100} step={5}
-                      value={t.progress}
-                      aria-label={`İlerleme: %${t.progress}`}
-                      onChange={(e) => {
-                        const value = Number(e.target.value)
-                        setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, progress: value } : x)))
-                      }}
-                      // `onMouseUp`/`onTouchEnd`: sürükleme bitti → kaydet.
-                      onMouseUp={() => {
-                        const el = document.activeElement
-                        void patchTask(t, {
-                          progress: t.progress,
-                          status: t.progress >= 100 ? 'done' : t.progress > 0 ? 'in_progress' : 'open',
-                        })
-                        void el
-                      }}
-                      onTouchEnd={() => {
-                        void patchTask(t, {
-                          progress: t.progress,
-                          status: t.progress >= 100 ? 'done' : t.progress > 0 ? 'in_progress' : 'open',
-                        })
-                      }}
-                      onKeyUp={(e) => {
-                        // Klavye ile de (ok tuşları) otomatik kaydeder.
-                        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
-                          void patchTask(t, {
-                            progress: t.progress,
-                            status: t.progress >= 100 ? 'done' : t.progress > 0 ? 'in_progress' : 'open',
-                          })
-                        }
-                      }}
-                    />
-                    <p className="progress-hint">Kaydır ve bırak — ilerlemen otomatik kaydedilir ve ekibe düşer.</p>
+                    {/* İLERLEME KAYDIRICIĞI KALDIRILDI (kullanıcı isteği).
+                        Yüzde ince ayar gereksiz yere alan kaplıyor ve
+                        telefonda kullanışlı değildi. Yerine tek bir net
+                        eylem var: "Tamamlandı". Görev ya açıktır ya bitti —
+                        kısmi ilerleme takibi gereksiz karmaşıklıktı.
+                        Sunucuda `progress` alanı KORUNUR (100'e çekilir),
+                        böylece geçmiş veri tutarlı kalır. */}
+                    <button
+                      className="primary-button small task-done-btn"
+                      onClick={() => void patchTask(t, { progress: 100, status: 'done' })}
+                    >
+                      ✓ Tamamlandı
+                    </button>
                   </>
                 )
                 return (

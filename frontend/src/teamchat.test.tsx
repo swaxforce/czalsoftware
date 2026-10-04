@@ -122,16 +122,25 @@ describe('okundu işareti kullanıcıya özeldir', () => {
   })
 })
 
-describe('ilerleme çubuğu basit akış', () => {
-  it('ayrı "Paylaş" düğmesi kaldırıldı (otomatik kayıt)', () => {
-    // Sürekli kullanılan ekranda iki adım zorlayıcıydı.
+describe('görev tamamlama akışı (ilerleme kaydırıcısı yerine "Tamamlandı")', () => {
+  it('kaydırıcı kaldırıldı, yerine net bir eylem var', () => {
+    // Kullanıcı isteği: yüzde ince ayar gereksiz alan kaplıyordu ve
+    // telefonda kullanışlı değildi. Görev ya açık ya bitti.
+    expect(appSource, 'ilerleme kaydırıcısı geri geldi').not.toContain('progress-range')
+    expect(appSource, 'otomatik kaydetme ipucu kaldı').not.toContain('otomatik kaydedilir')
     expect(appSource).not.toContain('>Paylaş<')
-    expect(appSource).toContain('progress-range')
-    expect(appSource).toContain('otomatik kaydedilir')
+    expect(appSource, '"Tamamlandı" düğmesi yok').toContain('Tamamlandı')
   })
 
-  it('bırakınca kaydeder', () => {
-    expect(appSource).toContain('onTouchEnd')
-    expect(appSource).toContain('onMouseUp')
+  it('"Tamamlandı" tek istekte 100 + done gönderiyor', () => {
+    // Sunucudaki `progress` alanı korunur; 0-100 aralığında kısmi değer
+    // UI'dan üretilmiyor ama geçmiş veri tutarlı kalıyor.
+    expect(appSource).toContain("patchTask(t, { progress: 100, status: 'done' })")
+    expect(appSource).toContain('task-done-btn')
+  })
+
+  it('sürükleme olayları temizlendi (gereksiz kod kalmasın)', () => {
+    expect(appSource, 'onTouchEnd kalıntısı').not.toContain('onTouchEnd')
+    expect(appSource, 'onMouseUp kalıntısı').not.toContain('onMouseUp')
   })
 })

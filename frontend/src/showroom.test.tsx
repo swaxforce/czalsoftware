@@ -334,3 +334,53 @@ describe('görev %100 olunca panodan düşer', () => {
     expect(kalan.map((t) => t.progress)).toEqual([0, 55, 95])
   })
 })
+
+/**
+ * VİTRİN — MOBİL KULLANILABİLİRLİK.
+ *
+ * Şikâyet: "mobilde vitrin çok zor kullanılıyor". İki AYRI sebep vardı ve
+ * ikisi de düzeltildi:
+ *
+ * 1) `touchAction: 'pan-y pinch-zoom'` → tarayıcı dikey hareketi sayfa
+ *    kaydırmaya ayırıyor, model parmakla DÖNMÜYORDU.
+ *    Dokunmatikte `none` şart.
+ * 2) `DesktopControls` yalnız `!isTouch` ile çiziliyordu → telefonda
+ *    ne dönüş ne yakınlaştırma vardı. Artık `TouchControls` (tek parmak
+ *    döndürür, iki parmak yakınlaştırır) + tek elle erişilebilir
+ *    yakınlaştırma düğmeleri var.
+ *
+ * Sözleşme testte sabitlenir: geri dönerse telefon vitrini yeniden
+ * kullanılamaz hâle gelir.
+ */
+describe('vitrin mobilde kullanılabilir', () => {
+  it('dokunmatikte touch-action "none" (sayfa kaydırma modeli çalmasın)', () => {
+    // 'pan-y' kalırsa tarayıcı dikey hareketi kendine alır, model dönmez.
+    expect(viewerSource, 'dokunmatik touch-action "none" değil').toContain(
+      "touchAction: isTouch ? 'none'",
+    )
+    expect(viewerSource, 'sabit pan-y kuralı mobilde kullanılıyor')
+      .not.toMatch(/touchAction: 'pan-y pinch-zoom'\s*\}\s*>/)
+  })
+
+  it('telefonda dönüş ve yakınlaştırma kontrolleri var', () => {
+    expect(viewerSource, 'dokunmatik kontroller yok').toContain('TouchControls')
+    // Tek parmak döndürür, iki parmak yakınlaştırır.
+    expect(viewerSource).toContain('THREE.TOUCH.ROTATE')
+    expect(viewerSource).toContain('THREE.TOUCH.DOLLY_PAN')
+    // Masaüstü kontrolleri telefonda hâlâ çizilmemeli.
+    expect(viewerSource).toContain('{!isTouch && (')
+  })
+
+  it('tek elle erişilebilir yakınlaştırma düğmeleri DOM\'da', () => {
+    // İki parmak hareketi tek elle zor; düğmeler 44px ve erişilebilir.
+    expect(viewerSource).toContain('mv-zoombar')
+    expect(viewerSource).toContain('aria-label="Yakınlaştır"')
+    expect(viewerSource).toContain('aria-label="Uzaklaştır"')
+    expect(viewerSource).toContain('aria-label="Modeli sığdır"')
+    // Canvas dışında çizilmeli: düğmeler DOM'da olmalı.
+    const zoomIdx = viewerSource.indexOf('<TouchZoomBar')
+    const canvasEnd = viewerSource.indexOf('</Canvas>')
+    expect(zoomIdx, 'yakınlaştırma çubuğu Canvas içinde kalmış')
+      .toBeLessThan(canvasEnd)
+  })
+})
