@@ -112,4 +112,25 @@ it('çekmece açıkken de kapatma yolu var (buton gizlenmiyor)', () => {
     // Açık durumda düğmenin ✕ göstermesi zorunlu: kapatma yolu tek bu.
     expect(source, 'açık durumda ✕ gösterilmeli').toMatch(/open\s*\?/)
   })
+
+  /**
+   * Oda çubuğu (Kulüp Geneli / Donanım Ekibi / Yazılım ...) bir zamanlar
+   * bozuldu: düğmeler `flex-shrink` yapılmadığı için geniş metin komşusunu
+   * sıkıştırıyor ("Donanım" → "Don") ve kaydırma çubuğu görünmüyordu.
+   *
+   * Çubuk çekmece AÇIKKEN çizilir (kapalıyken DOM'da bulunmaz); bu yüzden
+   * render edilen çıktıda `open` durumu oluşturulmadan test edilemez.
+   * Sözleşme kaynakta sabitlenir: erişimsiz odalar devre dışı (403 dönerdi).
+   */
+  it('oda çubuğu kaynakta mevcut (erişimsiz oda devre dışı)', () => {
+    const source = ChatWidget.toString()
+    expect(source, 'oda çubuğu render edilmiyor').toContain('chat-rooms')
+    expect(source).toContain('can_access')
+  })
+
+  it('yüzen sohbet butonu tek ve basılabilir', () => {
+    expect(chat).toContain('chat-fab')
+    expect(chat).toContain('aria-label="Sohbet"')
+    expect((chat.match(/class="chat-fab/g) ?? []).length).toBe(1)
+  })
 })
