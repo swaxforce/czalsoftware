@@ -110,7 +110,7 @@ const roleLabels: Record<string, string> = { admin: 'Admin', senior: 'Senior', j
  *  2. Her maddenin altında tek satır açıklama vardır.
  *  3. Gruplar açılıp kapatılabilir; arama ad VEYA açıklamadan bulur.
  */
-export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, onToggleTheme, onShowPublic, onLogout }: {
+export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, onToggleTheme, onShowPublic, onLogout, onOpenChat, chatUnread = 0 }: {
   view: View
   go: (next: View) => void
   me: any | null
@@ -122,6 +122,10 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
   onToggleTheme: () => void
   onShowPublic: () => void
   onLogout: () => void
+  /** Yuzen sohbet balonunu acar (ekstra menu girdisi). */
+  onOpenChat?: () => void
+  /** Sohbette okunmamis mesaj sayisi (rozet). */
+  chatUnread?: number
 }) {
   const [query, setQuery] = useState('')
   // Gruplar açılıp kapatılabilir: kalabalık menü tek bakışta taranır.
@@ -235,6 +239,26 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
           </div>
         )
       })}
+
+      {/* EKSTRA GİRDİ: sohbet bir GÖRÜNÜM de değil, yüzen bir eylem. Yine de
+          menüde görünmesi, özellikle telefonda yüzen butonu kaçıranlar için
+          düzenli bir erişim yolu bırakır. */}
+      {onOpenChat && (
+        <div className="nav-group">
+          <button className="nav-item nav-chat" onClick={() => { onOpenChat(); onClose() }}>
+            <span className="nav-icon" aria-hidden="true">💬</span>
+            <span className="nav-text">
+              <strong>Sohbet</strong>
+              <small>Kulüp ve ekip odalarında yazış</small>
+            </span>
+            {chatUnread > 0 && (
+              <em className="nav-badge warn" title={`${chatUnread} okunmamış mesaj`}>
+                {chatUnread > 9 ? '9+' : chatUnread}
+              </em>
+            )}
+          </button>
+        </div>
+      )}
 
       <div className="nav-group bottom">
         <p className="nav-label">Hesap</p>

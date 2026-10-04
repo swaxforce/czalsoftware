@@ -6,6 +6,10 @@ import { NAV_GROUPS, matchesNav } from './Sidebar'
 import ProfileCard from './ui/ProfileCard'
 import SectionWatermark, { watermarkGlyphs } from './ui/SectionWatermark'
 
+/** Kaynak metin (`node:fs` tsconfig.app.json'da yasak → `?raw` sorgusu). */
+import sidebarSource from './Sidebar.tsx?raw'
+import appSource from './App.tsx?raw'
+
 /**
  * Kod arşivi artık YALNIZCA sidebar'da, kendi kategorisinde.
  * Bu testler o yerleşimi sabitler: hem panelden hem vitrinden kalırken
@@ -44,6 +48,26 @@ describe('kod arşivi sidebar kategorisi', () => {
       .map((i) => i.view)
       .filter((v) => !(v in viewTitles))
     expect(missing).toEqual([])
+  })
+
+  /**
+   * Sohbet menüde EKSTRA bir girdi olarak var (bir `view` değil!).
+   *
+   * Kullanıcı isteği: "notlar, yönetim paneli, stok listesi falan vardı ya,
+   * oraya ekstradan sohbet yeri ekle". Yüzen 💬 butonu telefonda menü
+   * çekmecesinin altında kalabildiği için düzenli bir erişim yolu şart.
+   *
+   * Kural: NAV_GROUPS'ta bir `view` olarak YER ALMAMALI (aksi halde
+   * `viewTitles` ve `ALL_VIEWS` sözleşmeleri bozulur); ayrı bir
+   * `onOpenChat` eylemiyle açılır.
+   */
+  it('menüde sohbet bir görünüm değil, ekstra eylem girdisi', () => {
+    const tumViewler = NAV_GROUPS.flatMap((g) => g.items.map((i) => i.view))
+    expect(tumViewler, 'sohbet menüde bir görünüm olarak görünmemeli').not.toContain('chat')
+    // Sidebar sohbet düğmesini koşullu çiziyor (yalnız eylem verilince).
+    expect(sidebarSource, 'Sidebar sohbet girdisi yok').toContain('nav-chat')
+    expect(sidebarSource).toContain('onOpenChat')
+    expect(sidebarSource).toContain('chatUnread')
   })
 })
 
@@ -114,6 +138,37 @@ describe('bölüme göre filigran', () => {
     expect(html).toContain('section-watermark')
     // Bölüm motifi gerçekten seçilmiş olmalı (aksi halde "görünür ama yanlış").
     expect(html).toContain('<title>yazılım bölümü</title>')
+  })
+
+  /**
+   * VİTRİNDE FİLİGRAN YOK.
+   *
+   * Kullanıcı şikâyeti: modelin arkasında hareket eden motif, 3B modelin
+   * siluetini ve dokusunu bozup dikkat dağıtıyordu. Vitrin saf bir sahne
+   * olmalı; filigran koşullu render edilmez.
+   */
+  it('vitrin sayfasında filigran render edilmiyor', () => {
+    expect(
+      appSource,
+      'vitrin koşulunda filigran yine de çiziliyor',
+    ).toMatch(/view !== 'showroom' && <SectionWatermark/)
+  })
+
+  /**
+   * "Şifremi unuttum" akışı FRONTEND'den kaldırıldı.
+   *
+   * Kullanıcı isteği. Arayüzden tamamen çıkarıldı: giriş ekranındaki
+   * düğme, iki aşamalı form ve `?token=` bağlantısını yakalayan effect
+   * artık yok. Backend ucu ve jeton tablosu YERİNDE KALIR (ileride
+   * geri alınabilir, bekleyen jetonlar bozulmaz).
+   */
+  it('şifremi unuttum arayüzü tamamen kaldırıldı', () => {
+    expect(appSource, 'giriş ekranında şifremi unuttum hâlâ var').not.toContain('Şifremi unuttum')
+    for (const eski of ['resetMode', 'resetIdentifier', 'resetToken', 'resetPassword', 'resetBusy']) {
+      expect(appSource, `${eski} referansı kalmış`).not.toContain(eski)
+    }
+    // Eski bağlantı yakalama yerine girişe dönülür (sessiz hata olmasın).
+    expect(appSource, 'token bağlantısı yakalama effect\'i kalmış').not.toContain("params.get('token')")
   })
 })
 

@@ -75,7 +75,6 @@ describe('şifre göze-tıklama düğmesi', () => {
   const alanlar = [
     ['login-password', 'showPassword'],
     ['reg-password', 'showRegPassword'],
-    ['reset-new-password', 'showPassword'],
   ] as const
 
   for (const [id, state] of alanlar) {

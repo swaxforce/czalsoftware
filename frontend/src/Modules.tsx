@@ -81,10 +81,22 @@ export const PIN_PRESETS: { label: string; days: number | null }[] = [
   { label: '3 ay', days: 90 },
 ]
 
-export function ChatWidget({ request, me, staff, askConfirm }: {
+export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onUnread }: {
   request: Request; me: any; staff: boolean; askConfirm: AskConfirmFn
+  /** Değiştiğinde sohbet çekmecesi AÇILIR (menüden "Sohbet" girdisi için). */
+  openSignal?: number
+  /** Okunmamış sayısı değiştiğinde bildirilir (menü rozeti için). */
+  onUnread?: (n: number) => void
 }) {
   const [open, setOpen] = useState(false)
+  // Menüden "Sohbet" seçildiğinde `openSignal` artar; artışı izleyip açılır.
+  const lastSignal = useRef(openSignal)
+  useEffect(() => {
+    if (openSignal !== lastSignal.current) {
+      lastSignal.current = openSignal
+      setOpen(true)
+    }
+  }, [openSignal])
   const [rooms, setRooms] = useState<ChatRoom[]>([])
   const [roomId, setRoomId] = useState<number | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -96,6 +108,8 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
   // binlerce olabiliyordu). Böylece rozet gerçek sayıyı gösterir.
   const [unreadIds, setUnreadIds] = useState<number[]>([])
   const unread = unreadIds.length
+  // Okunmamış sayısı menüye bildirilir (menüdeki "Sohbet" rozeti için).
+  useEffect(() => { onUnread?.(unread) }, [unread, onUnread])
   // İlk açılışta geçmiş mesajlar okunmuş sayılır (eskiden 0'dan başlıyordu ve
   // rozet hiç sıfırlanmıyordu).
   const seenAt = useRef(readChatSeenAt(Date.now(), me?.id))

@@ -258,14 +258,6 @@ export default function App() {
   const [regPhone, setRegPhone] = useState('')
   const [regCategory, setRegCategory] = useState<'student' | 'alumni' | 'teacher' | 'other'>('student')
   const [regTeamRole, setRegTeamRole] = useState('')
-  /* ── Şifremi unuttum ──────────────────────────────────────────────
-     İki aşamalı akış: (1) e-posta iste, (2) e-postadaki jetonla yeni
-     şifre belirle. `resetMode` giriş ekranındaki görünümü seçiyor. */
-  const [resetMode, setResetMode] = useState<'idle' | 'request' | 'new'>('idle')
-  const [resetIdentifier, setResetIdentifier] = useState('')
-  const [resetToken, setResetToken] = useState('')
-  const [resetPassword, setResetPassword] = useState('')
-  const [resetBusy, setResetBusy] = useState(false)
   const [items, setItems] = useState<Item[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   /** Kulüp alanları (oda/raf/kutu): ürün eklerken konum seçilebilsin. */
@@ -283,6 +275,11 @@ export default function App() {
   const [assignDueDate, setAssignDueDate] = useState('')
   // Mobilde kayan menü (hamburger) açık mı?
   const [navOpen, setNavOpen] = useState(false)
+  // Menüdeki "Sohbet" girdisinin açma sinyali ve okunmamış rozeti.
+  // Sohbet bir `view` DEĞİLDİR (yüzen çekmece), bu yüzden sayaç ile
+  // haberleşir: menü artırır, ChatWidget izleyip açılır.
+  const [chatSignal, setChatSignal] = useState(0)
+  const [chatUnread, setChatUnread] = useState(0)
   // Envanter ekranındaki "Ürün ekle" paneli açık mı? (Üst barda sürekli
   // duran "Ürün ekle" düğmesi kaldırıldı: panel istenince açılır.)
   const [addOpen, setAddOpen] = useState(false)
@@ -529,76 +526,7 @@ export default function App() {
     setCapsLockOn(false)
     setRegCapsLockOn(false)
     setError('')
-    setResetMode('idle')
-    setResetIdentifier('')
-    setResetToken('')
-    setResetPassword('')
   }
-  /** "Sifremi unuttum": e-posta adresi/kullanici adi ile baglanti ister. */
-  async function requestReset(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setNotice('')
-    if (resetIdentifier.trim().length < 3) {
-      setError('Kullanıcı adın veya e-posta adresin en az 3 karakter olmalı.')
-      return
-    }
-    setResetBusy(true)
-    try {
-      const body = await request(
-        '/api/v1/auth/password-reset/request',
-        { method: 'POST', body: JSON.stringify({ identifier: resetIdentifier.trim() }) },
-      )
-      // Backend her durumda aynı mesajı döner (hesap sızıntısı olmasın diye).
-      setNotice(body?.message ?? 'Eğer bu hesap kayıtlıysa sıfırlama bağlantısı gönderildi.')
-      // SMTP sunucuda kurulu değilse yönlendiriciye haber veriyoruz.
-      if (body?.mail_enabled === false) {
-        setNotice(`${body.message} (Şu anda e-posta gönderimi kapalı; yöneticine başvurabilirsin.)`)
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Bağlantı istenemedi.')
-    } finally {
-      setResetBusy(false)
-    }
-  }
-  /** E-postadaki jetonla yeni şifre belirler. */
-  async function confirmReset(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setNotice('')
-    if (resetPassword.length < 8) {
-      setError('Yeni şifren en az 8 karakter olmalı.')
-      return
-    }
-    setResetBusy(true)
-    try {
-      const body = await request(
-        '/api/v1/auth/password-reset/confirm',
-        { method: 'POST', body: JSON.stringify({ token: resetToken, new_password: resetPassword }) },
-      )
-      setNotice(body?.message ?? 'Şifren güncellendi.')
-      // Başarılıysa giriş ekranına dön ve alanları temizle.
-      setTimeout(() => {
-        clearAuthForms()
-        setAuthMode('login')
-      }, 1500)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Şifre güncellenemedi.')
-    } finally {
-      setResetBusy(false)
-    }
-  }
-  /** E-postadaki baglantiya tiklandiginda jetonu alip "yeni sifre" ekranina gecer. */
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const token = params.get('token')
-    if (token) {
-      setResetToken(token)
-      setResetMode('new')
-      setShowLogin(true)
-    }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez
-  }, [])
   async function register(event: FormEvent) {
     event.preventDefault()
     setError('')
@@ -1064,75 +992,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <button type="button" className={authMode === 'login' ? 'selected' : ''} onClick={() => { setAuthMode('login'); clearAuthForms() }}>Giriş yap</button>
             <button type="button" className={authMode === 'register' ? 'selected' : ''} onClick={() => { setAuthMode('register'); clearAuthForms() }}>Kayıt ol</button>
           </div>
-          {/* ── Şifremi unuttum (resetMode) ────────────────────────────
-              Normal giriş/kayıt formundan ayrı bir akış: önce e-posta
-              istenir, sonra e-postadaki jetonla yeni şifre belirlenir. */}
-          {resetMode === 'request' && (
-            <form onSubmit={requestReset}>
-              <label>Kullanıcı adın veya e-posta
-                <input
-                  value={resetIdentifier}
-                  onChange={(e) => setResetIdentifier(e.target.value)}
-                  required
-                  placeholder="ornek@ornek.com"
-                  autoComplete="username"
-                />
-              </label>
-              <p className="hint">Sana bir sıfırlama bağlantısı gönderelim (30 dakika geçerli).</p>
-              {error && <p className="error">{error}</p>}
-              {notice && <p className="success-note">{notice}</p>}
-              <button className="primary-button" disabled={resetBusy}>
-                {resetBusy ? <><span className="spinner" aria-hidden="true" /> Gönderiliyor…</> : 'Bağlantı gönder'}
-              </button>
-              <p className="muted">
-                <button type="button" className="back-link" onClick={() => { setResetMode('idle'); clearAuthForms() }}>← Girişe dön</button>
-              </p>
-            </form>
-          )}
-          {resetMode === 'new' && (
-            <form onSubmit={confirmReset}>
-              {/* Şifre alanı: göze-tıklama düğmesi `<label>` İÇİNDE DEĞİL.
-                  Sebep: label'ın aktivasyon davranışı düğmeye tıklanınca
-                  input'a ikinci bir tıklama yeniden yönlendiriyor ve
-                  göster/gizle durumu geri dönüyordu (şifre hiç görünmüyordu).
-                  Düğme bu yüzden label'ın kardeşi, aria-controls ile bağlı. */}
-              <label className="pw-label" htmlFor="reset-new-password">Yeni şifre</label>
-              <span className="password-wrap">
-                <input
-                  id="reset-new-password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={resetPassword}
-                  onChange={(e) => setResetPassword(e.target.value)}
-                  required
-                  minLength={8}
-                  placeholder="••••••••"
-                  autoComplete="new-password"
-                />
-                <button
-                  type="button"
-                  className="password-toggle"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-controls="reset-new-password"
-                  aria-pressed={showPassword}
-                  aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
-                  title={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
-                >
-                  {showPassword ? '🙈' : '👁️'}
-                </button>
-              </span>
-              <p className="hint">En az 8 karakter; büyük-küçük harf ve rakam önerilir.</p>
-              {error && <p className="error">{error}</p>}
-              {notice && <p className="success-note">{notice}</p>}
-              <button className="primary-button" disabled={resetBusy}>
-                {resetBusy ? <><span className="spinner" aria-hidden="true" /> Kaydediliyor…</> : 'Şifreyi kaydet'}
-              </button>
-              <p className="muted">
-                <button type="button" className="back-link" onClick={() => { setResetMode('idle'); clearAuthForms() }}>← Girişe dön</button>
-              </p>
-            </form>
-          )}
-          {resetMode === 'idle' && (
-          <form onSubmit={authMode === 'login' ? login : register}>
+          
+                    <form onSubmit={authMode === 'login' ? login : register}>
             {authMode === 'register' && (
               <>
                 <label>Ad Soyad<input value={regFullName} onChange={(e) => setRegFullName(e.target.value)} required placeholder="İsim yazınız" /></label>
@@ -1246,7 +1107,6 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               ) : authMode === 'login' ? 'Panele gir →' : 'Başvuru gönder →'}
             </button>
           </form>
-          )}
           <p className="muted">
             {authMode === 'login' ? (
               <>Hesabın yok mu? <button type="button" className="back-link" onClick={() => { setAuthMode('register'); clearAuthForms() }}>Kayıt ol</button></>
@@ -1254,14 +1114,6 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               <>Zaten hesabın var mı? <button type="button" className="back-link" onClick={() => { setAuthMode('login'); clearAuthForms() }}>Giriş yap</button></>
             )}
           </p>
-          {/* Şifremi unuttum yalnızca giriş ekranında anlamlı. */}
-          {authMode === 'login' && (
-            <p className="muted">
-              <button type="button" className="back-link" onClick={() => { setResetMode('request'); setError(''); setNotice('') }}>
-                Şifremi unuttum
-              </button>
-            </p>
-          )}
         </section>
         <aside className="login-aside">
           <span className="aside-glow" />
@@ -1290,10 +1142,17 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
         onShowPublic={() => { setShowPublic(true); setNavOpen(false) }}
         onLogout={() => void confirmLogout()}
+        /* Menüdeki ekstra "Sohbet" girdisi: yüzen sohbet çekmecesi bir
+           GÖRÜNÜM olmadığı için `go()` ile açılamaz; sinyal artırılır ve
+           `ChatWidget` kendi çekmecesini açar. */
+        onOpenChat={() => setChatSignal((n) => n + 1)}
+        chatUnread={chatUnread}
       />
       {/* Filigran: sayfaya göre motif; kişinin bölümü tanınıyorsa
-          (yazılım/mekanik/karışık/diğer) bölüm motifi önceliklidir. */}
-      <SectionWatermark view={view} dept={me?.team_role} />
+          (yazılım/mekanik/karışık/diğer) bölüm motifi önceliklidir.
+          VİTRİNDE GÖSTERİLMEZ: 3B modelin arkasında hareket eden bir
+          motif, modelin siluetini ve dokusunu bozup dikkat dağıtıyordu. */}
+      {view !== 'showroom' && <SectionWatermark view={view} dept={me?.team_role} />}
       {/* Masadan kalktım: tam ekran animasyonlu bekleme ekranı. */}
       <AwayScreen
         open={awayOpen || Boolean(awayUntil)}
@@ -1894,7 +1753,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         </div>
       )}
       {/* Yüzen sohbet: haftalık (pazartesi temizlenir), kulüp + ekipler */}
-      <ChatWidget request={request} me={me} staff={staff} askConfirm={askConfirm} />
+      <ChatWidget request={request} me={me} staff={staff} askConfirm={askConfirm}
+        openSignal={chatSignal} onUnread={setChatUnread} />
       <PwaInstallHint />
     </main>
   )
@@ -3588,7 +3448,7 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
           <form className="settings-card" onSubmit={sendMailTest}>
             <h2>📧 E-posta gönderim testi</h2>
             <p className="muted">
-              “Şifremi unuttum” e-postası gelmiyorsa gerçek SMTP hatası burada görünür.
+              Sistem e-postası gönderilemiyorsa gerçek SMTP/API hatası burada görünür.
               Yalnızca yöneticiler kullanabilir.
             </p>
             <details className="mail-setup">

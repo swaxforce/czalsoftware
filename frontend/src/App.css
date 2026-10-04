@@ -614,6 +614,11 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
 .nav-group { display: grid; gap: var(--nav-item-gap); }
 .nav-group + .nav-group { margin-top: 4px; }
 .nav-group.bottom { margin-top: auto; }
+/* Menüdeki ekstra "Sohbet" girdisi: bir başlık grubu değil, tek bir
+   yönlendirme. Düğme yüzen sohbet balonuyla aynı görsel kimliği taşır ve
+   okunmamış rozetini stok uyarısı gibi gösterir. */
+.nav-chat { margin-top: 2px; }
+.nav-chat .nav-icon { font-size: 1.05rem; }
 /* Gruba ait düz metin başlık ("Hesap"). Buton olmayan sade etiket. */
 .nav-label {
   margin: 0 0 2px 12px;
