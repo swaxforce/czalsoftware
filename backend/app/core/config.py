@@ -110,7 +110,13 @@ class Settings(BaseSettings):
     #   3) Render > Environment'a aşağıdaki değişkenleri ekle
     #
     # GÜVENLİK: Parolayı ASLA koda yazmayın; yalnızca Render env'inde tutun.
-    SMTP_HOST: str = ""          # ör. "smtp.gmail.com"
+    #
+    # SMTP_HOST varsayılanı Gmail'dir: kullanıcı "smtp bilgilerini kaydettim"
+    # dediğinde genelde yalnızca SMTP_USER/SMTP_PASSWORD girilir; host boş
+    # kalınca `is_configured()` False döner ve arayüz "e-posta kapalı" gösterir.
+    # Host'u özellikle boş bırakan (e-postayı kapatmak isteyen) `SMTP_HOST=""`
+    # yazabilir — `model_fields_set` ile ayırt edilir.
+    SMTP_HOST: str = "smtp.gmail.com"  # ör. "smtp.gmail.com"
     SMTP_PORT: int = 587         # Gmail TLS için 587 (465 = SSL, desteklenmez)
     SMTP_USER: str = ""          # ör. "kulup@gmail.com"
     SMTP_PASSWORD: str = ""      # UYGULAMA PAROLASI (16 haneli), hesap şifresi değil

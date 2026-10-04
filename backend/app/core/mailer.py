@@ -18,25 +18,36 @@ import logging
 import smtplib
 import ssl
 from email.message import EmailMessage
+from typing import Optional
 
 from app.core.config import get_settings
 
 logger = logging.getLogger("klup.mail")
-settings = get_settings()
 
 
-def is_configured() -> bool:
-    """SMTP ayarları tam mı? Eksikse e-posta gönderilemez."""
-    return bool(
-        settings.SMTP_HOST
-        and settings.SMTP_USER
-        and settings.SMTP_PASSWORD
-    )
+def _smtp_host() -> str:
+    return (get_settings().SMTP_HOST or "").strip() or "smtp.gmail.com"
+
+
+def _smtp_password() -> str:
+    return "".join((get_settings().SMTP_PASSWORD or "").split())
+
+
+def _smtp_user() -> str:
+    return (get_settings().SMTP_USER or "").strip()
+
+
+def is_configured(explicit=None) -> bool:
+    settings = get_settings()
+    host_raw = settings.SMTP_HOST or ""
+    if not host_raw.strip() and "SMTP_HOST" in settings.model_fields_set:
+        return False
+    return bool(_smtp_user() and _smtp_password())
 
 
 def frontend_url() -> str:
     """Şifre sıfırlama bağlantısının taban adresi (sonuçta '/' atılır)."""
-    return (settings.FRONTEND_URL or "").rstrip("/")
+    return (get_settings().FRONTEND_URL or "").rstrip("/")
 
 
 def _deliver_via_smtp(message: EmailMessage) -> None:
@@ -46,9 +57,10 @@ def _deliver_via_smtp(message: EmailMessage) -> None:
     yüzden sabit STARTTLS ile gidiyoruz.
     """
     context = ssl.create_default_context()
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=20) as server:
+    settings = get_settings()
+    with smtplib.SMTP(_smtp_host(), settings.SMTP_PORT, timeout=20) as server:
         server.starttls(context=context)
-        server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+        server.login(_smtp_user(), _smtp_password())
         server.send_message(message)
 
 
@@ -73,7 +85,8 @@ async def send_mail(to: str, subject: str, body: str) -> bool:
         logger.warning("SMTP kurulu degil; e-posta gonderilmedi (alici: %s)", to)
         return False
 
-    sender = settings.SMTP_FROM or settings.SMTP_USER
+    settings = get_settings()
+    sender = (settings.SMTP_FROM or "").strip() or _smtp_user()
     message = EmailMessage()
     message["From"] = sender
     message["To"] = to

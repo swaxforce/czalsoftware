@@ -1,16 +1,35 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#16211c" />
+    <meta name="theme-color" content="#0b0e1c" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Kulüp Kulüp" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
     <title>CZAL Software · Kulüp Envanter — Ordexa Studios</title>
+    <!-- İlk boyamada tema flaşı olmasın: React (App.tsx) açılmadan önce
+         kayıtlı tercihi uygula. `try` sarmalı gizli modda (localStorage
+         yasaklı) patlamasın diye. Hiç tercih yoksa KOYU tema varsayılır —
+         kullanıcı koyu temada kalıyordu, açık zeminde "amber flaş" sanıyordu. -->
+    <script>
+      try {
+        var t = localStorage.getItem('theme');
+        if (t !== 'light' && t !== 'dark') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        document.documentElement.dataset.theme = t;
+      } catch (e) { /* localStorage kapalıysa varsayılan koyu tema kalır */ }
+    </script>
+    <style>
+      /* JS çalışmadan önceki ilk karede bile doğru zemin: beyaz flaş yok. */
+      html[data-theme='dark'] body { background: #0b0e1c; color: #eef0fb; }
+      html[data-theme='light'] body { background: #f5f6fc; color: #151933; }
+    </style>
   </head>
   <body>
     <div id="root"></div>

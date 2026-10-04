@@ -1,3754 +1,7532 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { QRCodeSVG } from 'qrcode.react'
-import { ChatWidget, LoansPanel, MaintenancePanel, Reveal, StatsBoard } from './Modules'
-import { ClubSpaces } from './ClubSpaces'
-import { AddItemPanel } from './AddItem'
-import { NotesPanel } from './NotesPanel'
-import { ShelfBoard } from './ShelfBoard'
-import { LastUpdated, NotificationCenter } from './Notifications'
-import { ContentSkeleton, ShortcutHelp, ToastStack, useAsk, useForm } from './Dialogs'
-import { useHotkeys, useLastView } from './hooks'
-import { Sidebar, type View } from './Sidebar'
-import MobileTabs, { type MobileTabItem } from './MobileTabs'
-import ProfileCard from './ui/ProfileCard'
-import SectionWatermark from './ui/SectionWatermark'
-import Dock from './ui/Dock'
-import ClickSpark from './ui/ClickSpark'
-import SpecularButton from './ui/SpecularButton'
-import { BentoCard } from './ui/MagicBento'
-import SwipeRow from './ui/SwipeRow'
-import { driveThumbnailUrl } from './imageUrl'
-import './App.css'
-
-type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
-type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number; category_id?: number | null; specs?: string | null }
-type Category = { id: number; name: string; description: string | null }
-type Assignment = { id: number; item_id: number; user_id: number; quantity: number; returned_quantity: number; returned_at: string | null; due_date?: string | null }
-/** Herkese acik, hassas veri icermeyen uye dizini girdisi. */
-type DirectoryEntry = { id: number; full_name: string; team_role: string | null; category: string | null; role: Role; avatar_url?: string | null }
-type Publication = { id: number; title: string; summary: string; content: string | null; image_url?: string | null; date: string; status?: 'draft' | 'published' | 'archived' }
-
-// Kulüp cesitlilik modülleri
-type Plan = { id: number; title: string; summary: string; content: string | null; image_url: string | null; start_date: string | null; end_date: string | null; status: 'planned' | 'active' | 'done' }
-type Team = { id: number; name: string; description: string | null }
-type TeamTask = { id: number; team_id: number; title: string; description: string | null; assignee_id: number | null; created_by: number | null; due_date: string | null; progress: number; status: 'open' | 'in_progress' | 'done' }
-type TeamMessage = { id: number; team_id: number; user_id: number | null; content: string; kind: 'message' | 'announcement'; created_at: string }
-
-type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'users' | 'categories' | 'plans' | 'code' | 'audit'
-
-/**
- * Yönetim paneli sekmelerinin açıklamaları.
- *
- * Neden? Sekmeler eskiden yalnızca ikon + ad idi ("Planlar", "Duyurular") ve
- * hangi sekmenin ne yaptığı, hangi alanın ne işe yaradığı yazmıyordu. Artık her
- * sekmenin bir başlığı ve tek satırlık "nasıl kullanılır" notu var; sekmeler de
- * anlamlı gruplara ayrıldı (Üyeler / İçerik / Kurulum).
- */
-const adminTabInfo: Record<AdminTab, {
-  icon: string; label: string; title: string; hint: string; group: string
-}> = {
-  approvals: {
-    icon: '✅', label: 'Başvurular', group: 'Üyeler',
-    title: 'Üyelik başvuruları',
-    hint: 'Başvuruyu incele, rol seç ve onayla. Onaylanan üye hemen giriş yapabilir; reddedilen başvuru listeden düşer.',
-  },
-  users: {
-    icon: '👥', label: 'Kullanıcılar', group: 'Üyeler',
-    title: 'Kullanıcılar ve roller',
-    hint: 'Panel hesaplarını ve rollerini yönet. Tüm adminler eşit yetkilidir; yalnız 👑 kurucu hesabın rolü düşürülemez.',
-  },
-  announcements: {
-    icon: '📢', label: 'Duyurular', group: 'İçerik',
-    title: 'Duyurular',
-    hint: '“Yayında” olan duyuru ana sayfada ve kulüp akışında görünür. Taslaklar yalnızca burada kalır.',
-  },
-  achievements: {
-    icon: '🏆', label: 'Başarılar', group: 'İçerik',
-    title: 'Başarılar',
-    hint: 'Görsel bağlantısı eklersen ana sayfadaki slaytta döner; boş bırakırsan metin olarak listelenir.',
-  },
-  plans: {
-    icon: '📅', label: 'Planlar', group: 'İçerik',
-    title: 'Planlar & etkinlikler',
-    hint: 'Tarih aralığı ve durum ver: “planlandı / devam ediyor / tamamlandı”. Takvim ve durum etiketi buradan beslenir.',
-  },
-  code: {
-    icon: '🗂️', label: 'Kod arşivi', group: 'İçerik',
-    title: 'Kod arşivi kayıtları',
-    hint: 'Kulüp depoları ve projeler. Görsel bağlantısı Google Drive paylaşım bağlantısı olabilir; depo alanı boş bırakılabilir.',
-  },
-  categories: {
-    icon: '🏷️', label: 'Kategoriler', group: 'Kurulum',
-    title: 'Kategoriler',
-    hint: 'Kategoriler yalnızca envanteri gruplar (örn. Elektronik, Mekanik Eşya). Üyelik tipi (öğrenci/mezun) ile ilişkisi yoktur.',
-  },
-  audit: {
-    icon: '🧾', label: 'Denetim kaydı', group: 'Kurulum',
-    title: 'Denetim kaydı',
-    hint: 'Kim, neyi, ne zaman değiştirdi? Onay, rol değişimi, silme ve stok işlemleri burada listelenir.',
-  },
-}
-
-/** Sekme grupları: sekmeler ekranda bu sırayla, başlıklarıyla görünür.
- *  Her grupta en fazla 3 sekme — tek başlık altında 4-5 şey birikmesin,
- *  kullanıcı hangi grubun ne olduğunu tek bakışta anlasın.
- *  "Kod arşivi" sekmesi "Yayın" grubuna geri eklendi: kayıt girebilmek için
- *  yönetim panelinde CRUD olmalı; görsel alanı ancak oradan doldurulur. */
-const ADMIN_TAB_GROUPS: Array<{ title: string; tabs: AdminTab[] }> = [
-  { title: 'Üyeler', tabs: ['approvals', 'users'] },
-  { title: 'Yayın', tabs: ['announcements', 'achievements', 'code'] },
-  { title: 'Planlar', tabs: ['plans'] },
-  { title: 'Kurulum', tabs: ['categories', 'audit'] },
-]
-
-/** Yayın durumu etiketleri (duyuru/başarı listelerinde). */
-const publicationStatus: Record<string, string> = {
-  draft: '📝 Taslak', published: '✅ Yayında', archived: '📦 Arşiv',
-}
-
-/** Alan ipuçları: formda etiketin altında görünür (yanlış doldurmayı önler). */
-const fieldHints: Record<string, string> = {
-  username: 'Panele girişte kullanılacak kısa ad (boşluksuz).',
-  email: 'Aynı e-posta ikinci kez kaydedilemez.',
-  role: 'Junior: görüntüleme · Senior: ekleme/düzenleme · Admin: tam yetki.',
-  active: 'İşaretli değilse hesap panele giremez.',
-  team_role: 'Örn. “Yazılım ekibi”. Üye dizininde görünür.',
-  password: 'En az 8 karakter; büyük-küçük harf, rakam ve sembol karışık olsun.',
-  status: 'Taslak → yalnız yönetim görür. Yayında → vitrinde ve akışta çıkar.',
-  image_url: 'İnternetten görsel bağlantısı (dosya yüklenmez, boş bırakılabilir). Google Drive paylaşım bağlantısı da olur.',
-  repository_url: 'Depo (GitHub/GitLab) ya da Google Drive indirme bağlantısı. Boş bırakılabilir.',
-  published: 'İşaretliyse yayınlanır ve vitrinde görünür.',
-  start_date: 'Etkinlik takviminde görünen başlangıç tarihi.',
-  end_date: 'Bitiş tarihi (tek günlük etkinlikte boş bırakılabilir).',
-  name: 'Kısa ve anlaşılır bir ad seç (örn. Mekanik Eşya).',
-  description: 'Bir cümlelik açıklama (isteğe bağlı).',
-  summary: 'Kartlarda görünen tek cümlelik özet.',
-  content: 'İsteğe bağlı uzun metin; kart açıldığında görünür.',
-  language: 'Örn. Python, TypeScript.',
-  version: 'Örn. 1.0.0 (isteğe bağlı).',
-  category: 'Üyelik tipi: öğrenci, mezun, öğretmen veya diğer.',
-}
-
-type Role = 'admin' | 'senior' | 'junior'
-
-const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
-const statusLabels: Record<ItemStatus, string> = {
-  available: 'Kullanıma hazır',
-  in_use: 'Zimmetli',
-  maintenance: 'Bakımda',
-  retired: 'Kullanım dışı',
-}
-const roleLabels: Record<Role, string> = {
-  admin: 'Admin',
-  senior: 'Senior',
-  junior: 'Junior',
-}
-const roleHints: Record<Role, string> = {
-  admin: 'Tam yetki',
-  senior: 'Ekleme / düzenleme',
-  junior: 'Görüntüleme',
-}
-const roleName = (role?: string | null) => roleLabels[(role ?? 'junior') as Role] ?? role ?? 'Junior'
-const isStaff = (role?: string | null) => role === 'admin' || role === 'senior'
-
-/** Sekme başlığı + tarayıcı sekmesi adı: tek kaynaktan (uzun ternary zinciri yerine). */
-export const viewTitles: Record<string, string> = {
-  overview: 'Genel görünüm',
-  resume: 'Kaldığım yer',
-  inventory: 'Envanter',
-  plans: 'Planlar',
-  notes: 'Notlarım',
-  board: 'Ekip panosu',
-  loans: 'Ödünç talepleri',
-  map: 'Kulüp alanları',
-  club: 'Kulüp akışı',
-  team: 'Ekip rehberi',
-  members: 'Üyeler',
-  maintenance: 'Bakım & arıza',
-  code: 'Kod arşivi',
-  admin: 'Yönetim paneli',
-  settings: 'Ayarlar',
-}
-
-const fieldLabels: Record<string, string> = {
-  username: 'Kullanıcı adı', email: 'E-posta', role: 'Rol', category: 'Üyelik tipi',
-  team_role: 'Kulüpteki görevi', project_association: 'Proje / ekip', active: 'Aktif',
-  name: 'Ad', description: 'Açıklama', grade: 'Sınıf / Bölüm', title: 'Başlık',
-  summary: 'Özet', content: 'İçerik', date: 'Tarih', status: 'Durum',
-  repository_url: 'Depo adresi', language: 'Dil', version: 'Sürüm', published: 'Yayında',
-  image_url: 'Görsel bağlantısı (URL)', start_date: 'Başlangıç tarihi', end_date: 'Bitiş tarihi',
-}
-
-const selectOptions: Record<string, Record<string, string>> = {
-  category: { student: 'Öğrenci', alumni: 'Mezun', teacher: 'Öğretmen', other: 'Diğer' },
-  status: { draft: 'Taslak', published: 'Yayında', archived: 'Arşiv' },
-}
-const planStatusLabels: Record<string, string> = {
-  planned: '📅 Planlandı', active: '▶️ Devam ediyor', done: '✅ Tamamlandı',
-}
-
-/**
- * specs JSON'undan ekipman türü etiketi.
- * Ürün ekleme paneli türü (Bilgisayar / Elektronik / Mekanik eşya) JSON içine
- * `tur` olarak yazılır; şemaya alan eklemeden ayrımın görünmesini sağlar.
- */
-function itemTypeLabel(specs?: string | null) {
-  if (!specs) return ''
-  try {
-    const parsed = JSON.parse(specs) as Record<string, unknown>
-    return typeof parsed.tur === 'string' ? parsed.tur : ''
-  } catch {
-    return ''
-  }
-}
-
-function initials(value?: string | null) {
-  const parts = (value ?? '').trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return 'OX'
-  return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('')
-}
-
-export default function App() {
-  const [token, setToken] = useState(localStorage.getItem('access_token'))
-  const [showLogin, setShowLogin] = useState(false)
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [capsLockOn, setCapsLockOn] = useState(false)
-  const [authBusy, setAuthBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [view, setView] = useState<View>('overview')
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('theme') as 'light' | 'dark') || 'light')
-  const [me, setMe] = useState<any | null>(null)
-  // Cikis yapmadan siteye donmek icin: token varken PublicHome gosterilir.
-  const [showPublic, setShowPublic] = useState(false)
-  // Ayarlar tercihleri (localStorage'da saklanir).
-  const [motion, setMotion] = useState<'on' | 'off'>(() => (localStorage.getItem('motion') as 'on' | 'off') || 'on')
-  const [autoplay, setAutoplay] = useState<'on' | 'off'>(() => (localStorage.getItem('autoplay') as 'on' | 'off') || 'on')
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    localStorage.setItem('theme', theme)
-  }, [theme])
-  useEffect(() => {
-    document.documentElement.dataset.motion = motion
-    localStorage.setItem('motion', motion)
-  }, [motion])
-  useEffect(() => {
-    localStorage.setItem('autoplay', autoplay)
-  }, [autoplay])
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
-  const [regUsername, setRegUsername] = useState('')
-  const [regEmail, setRegEmail] = useState('')
-  const [regPassword, setRegPassword] = useState('')
-  const [showRegPassword, setShowRegPassword] = useState(false)
-  const [regCapsLockOn, setRegCapsLockOn] = useState(false)
-  const [pwStrength, setPwStrength] = useState<{ score: number; label: string; feedback: string[] } | null>(null)
-  const [regFullName, setRegFullName] = useState('')
-  const [regPhone, setRegPhone] = useState('')
-  const [regCategory, setRegCategory] = useState<'student' | 'alumni' | 'teacher' | 'other'>('student')
-  const [regTeamRole, setRegTeamRole] = useState('')
-
-  /* ── Şifremi unuttum ──────────────────────────────────────────────
-     İki aşamalı akış: (1) e-posta iste, (2) e-postadaki jetonla yeni
-     şifre belirle. `resetMode` giriş ekranındaki görünümü seçiyor. */
-  const [resetMode, setResetMode] = useState<'idle' | 'request' | 'new'>('idle')
-  const [resetIdentifier, setResetIdentifier] = useState('')
-  const [resetToken, setResetToken] = useState('')
-  const [resetPassword, setResetPassword] = useState('')
-  const [resetBusy, setResetBusy] = useState(false)
-
-  const [items, setItems] = useState<Item[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  /** Kulüp alanları (oda/raf/kutu): ürün eklerken konum seçilebilsin. */
-  const [locations, setLocations] = useState<any[]>([])
-  const [assignments, setAssignments] = useState<Assignment[]>([])
-  const [feed, setFeed] = useState<Publication[]>([])
-  const [users, setUsers] = useState<any[]>([])
-  const [plans, setPlans] = useState<Plan[]>([])
-  const [search, setSearch] = useState('')
-  /** Her rol icin acik uye dizini (e-posta/telefon icermez). */
-  const [directory, setDirectory] = useState<DirectoryEntry[]>([])
-  /** /items/low-stock ucundan gelen minimumun altindaki urunler. */
-  const [lowStock, setLowStock] = useState<Item[]>([])
-  const [qrItem, setQrItem] = useState<Item | null>(null)
-  const [assignDueDate, setAssignDueDate] = useState('')
-  // Mobilde kayan menü (hamburger) açık mı?
-  const [navOpen, setNavOpen] = useState(false)
-  // Envanter ekranındaki "Ürün ekle" paneli açık mı? (Üst barda sürekli
-  // duran "Ürün ekle" düğmesi kaldırıldı: panel istenince açılır.)
-  const [addOpen, setAddOpen] = useState(false)
-
-  /** Sayfa değiştirir ve mobil menüyü kapatır. */
-  function go(next: View) {
-    setView(next)
-    setNavOpen(false)
-  }
-
-  // Mobil menü açıkken arka plan kaymasın; Esc ile kapansın.
-  useEffect(() => {
-    if (!navOpen) return
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavOpen(false) }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.body.style.overflow = previous
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [navOpen])
-
-  // Geniş ekrana dönünce menüyü kilitli bırakma.
-  useEffect(() => {
-    const onResize = () => { if (window.innerWidth > 900) setNavOpen(false) }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-
-  // Son veri çekiliş zamanı (üst bar damgası) + elle yenileme durumu.
-  const [lastSync, setLastSync] = useState<number | null>(null)
-  const [syncing, setSyncing] = useState(false)
-  /** refreshNow'un çift tıklama/kısayolla üst üste tetiklenmesini engeller. */
-  const syncingRef = useRef(false)
-  const searchRef = useRef<HTMLInputElement | null>(null)
-  /** İlk veri geldi mi? Gelene kadar iskelet gösterilir (boş ekran yerine). */
-  const [booted, setBooted] = useState(false)
-  /** İlk yükleme uzun sürdüyse "sunucu uyanıyor" açıklaması göster. */
-  const [slowBoot, setSlowBoot] = useState(false)
-  const [helpOpen, setHelpOpen] = useState(false)
-  const { askText, askConfirm, dialog } = useAsk()
-  // Ürün ekleme / talep / arıza kaydı gibi çok alanlı akışlar için tek pencere.
-  const { askForm, formDialog } = useForm()
-
-  // Klavye kısayolları: "/" aramaya, "Ctrl/Cmd+K" menü, "R" yenile, "?" yardım, "Esc" kapat.
-  useHotkeys({
-    focusSearch: () => { go('inventory'); window.setTimeout(() => searchRef.current?.focus(), 60) },
-    toggleMenu: () => setNavOpen((v) => !v),
-    refresh: () => refreshNow(),
-    help: () => setHelpOpen(true),
-    close: () => {
-      setNavOpen(false)
-      setHelpOpen(false)
-      setSelectedItem(null)
-      setEditItem(null)
-      setQrItem(null)
-    },
-  })
-
-  function refreshNow() {
-    if (syncingRef.current) return
-    syncingRef.current = true
-    setSyncing(true)
-    void loadPrivateData().finally(() => {
-      syncingRef.current = false
-      setSyncing(false)
-    })
-  }
-
-  /** Çıkış artık doğrudan değil: yanlışlıkla oturum kapatmayı önleyen onay. */
-  async function confirmLogout() {
-    const ok = await askConfirm({
-      title: 'Çıkış yapılsın mı?',
-      body: 'Tekrar giriş yapman gerekecek. Stok ve zimmet kayıtları etkilenmez.',
-      confirmText: 'Çıkış yap',
-    })
-    if (ok) logout()
-  }
-
-  // Görünür sekmeye dönüldüğünde veri eskimişse sessizce tazele
-  // (telefonda uygulama arka planda kalınca stok/zimmet bayat kalıyordu).
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState !== 'visible') return
-      if (!lastSync || Date.now() - lastSync > 60000) refreshNow()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-    // lastSync değişince dinleyici tazelenir; refreshNow ref ile korunur.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- refreshNow ref ile sabitlendi; sadece son senkron değişince yeniden bağlan
-  }, [lastSync, token])
-
-  // Tarayıcı sekme adı hangi sayfada olduğunu söylesin.
-  useEffect(() => {
-    document.title = `${viewTitles[view] ?? 'Panel'} · CZAL Kulüp`
-  }, [view])
-
-  // İlk yükleme uzarsa açıklama göster (kullanıcı "site bozuk" sanmasın).
-  useEffect(() => {
-    if (booted) { setSlowBoot(false); return }
-    const id = window.setTimeout(() => setSlowBoot(true), 4000)
-    return () => window.clearTimeout(id)
-  }, [booted])
-
-  const [selectedItem, setSelectedItem] = useState<Item | null>(null)
-  const [assignUserId, setAssignUserId] = useState('')
-  const [assignQty, setAssignQty] = useState('1')
-  const [showAssignModal, setShowAssignModal] = useState(false)
-  const [editItem, setEditItem] = useState<Item | null>(null)
-  const [editForm, setEditForm] = useState({ name: '', min_quantity: 0, status: 'available', image_url: '', specs: '' })
-
-  const headers = (json = false) => ({
-    Authorization: `Bearer ${token ?? ''}`,
-    ...(json ? { 'Content-Type': 'application/json' } : {}),
-  })
-
-  /**
-   * Access token suresi dolduysa refresh token ile sessizce yeniler.
-   * Backend refresh ucu pasif hesabi reddettigi icin yeni token gelmezse
-   * false doner ve kullanici cikis yapar.
-   */
-  async function refreshSession(): Promise<boolean> {
-    const stored = localStorage.getItem('refresh_token')
-    if (!stored) return false
-    try {
-      const response = await fetch(`${API}/api/v1/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: stored }),
-      })
-      if (!response.ok) return false
-      const data = await response.json().catch(() => null)
-      if (!data?.access_token) return false
-      localStorage.setItem('access_token', data.access_token)
-      if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token)
-      setToken(data.access_token)
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  async function request(path: string, options: RequestInit = {}, allowRefresh = true) {
-    let response: Response
-    try {
-      response = await fetch(`${API}${path}`, {
-        ...options,
-        headers: { ...headers(Boolean(options.body)), ...(options.headers ?? {}) },
-      })
-    } catch {
-      throw new Error('Sunucuya ulaşılamadı. Backend yeni uyanıyor olabilir (30-60 sn bekleyip tekrar deneyin); internet bağlantınızı ve API adresini kontrol edin.')
-    }
-    if (response.status === 401) {
-      // 401 = access token gecersiz/suresi dolmus olabilir; bir kez yenile.
-      if (allowRefresh && (await refreshSession())) {
-        return request(path, options, false)
-      }
-      localStorage.removeItem('refresh_token')
-      logout()
-      throw new Error('Oturum süresi doldu. Lütfen tekrar giriş yap.')
-    }
-    if (!response.ok) {
-      const body = await response.json().catch(() => null)
-      const detail = body?.detail
-      const msg = Array.isArray(detail)
-        ? detail.map((d: any) => typeof d === 'string' ? d : (d?.msg ?? JSON.stringify(d))).join(' | ')
-        : (typeof detail === 'string' ? detail : null)
-      throw new Error(msg ?? 'İşlem tamamlanamadı.')
-    }
-    return response.status === 204 ? null : response.json()
-  }
-
-  async function loadPrivateData() {
-    if (!token) return
-    try {
-      const [i, c, a, m] = await Promise.all([
-        request('/api/v1/items'),
-        request('/api/v1/categories'),
-        request('/api/v1/assignments'),
-        request('/api/v1/auth/me'),
-      ])
-      setItems(i)
-      setCategories(c)
-      setAssignments(a)
-      setMe(m)
-      // Kulup icerigi her rol icin acik: junior da besleme gorebilsin.
-      const canListUsers = m?.role === 'admin' || m?.role === 'senior'
-      const [ann, ach, usr, pln, dir, low, loc] = await Promise.all([
-        request('/api/v1/announcements').catch(() => []),
-        request('/api/v1/achievements').catch(() => []),
-        canListUsers ? request('/api/v1/auth/users').catch(() => []) : Promise.resolve([]),
-        request('/api/v1/plans').catch(() => []),
-        // Uye dizini herkese acik (hassas veri icermeyen minimal liste).
-        request('/api/v1/auth/directory').catch(() => []),
-        request('/api/v1/items/low-stock').catch(() => []),
-        // Konumlar (ürün ekleme formundaki "Nerede duruyor?" seçicisi için).
-        request('/api/v1/locations').catch(() => []),
-      ])
-      const merged = [...(ann as Publication[]), ...(ach as Publication[])]
-        .sort((x, y) => String(y.date).localeCompare(String(x.date)))
-      setFeed(merged)
-      setUsers(usr as any[])
-      setPlans(pln as Plan[])
-      setDirectory(dir as DirectoryEntry[])
-      setLowStock(low as Item[])
-      setLocations(loc as any[])
-      setLastSync(Date.now())
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Veriler yüklenemedi.')
-    }
-  }
-
-  useEffect(() => {
-    if (!token) { setBooted(true); return }
-    // Yeni oturumda iskelet yeniden gösterilir.
-    setBooted(false)
-    void loadPrivateData().finally(() => setBooted(true))
-    // loadPrivateData token'a bağlı çalışır; kimlik değişince yeniden çekilir.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca token (kimlik) değiştiğinde çek
-  }, [token])
-
-  function logout() {
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('refresh_token')
-    setToken(null)
-    setItems([])
-    setCategories([])
-    setAssignments([])
-    setFeed([])
-    setUsers([])
-    setPlans([])
-    setDirectory([])
-    setLowStock([])
-    setLocations([])
-    setQrItem(null)
-    setMe(null)
-    setView('overview')
-    setShowPublic(false)
-    setSearch('')
-    setError('')
-    setNotice('')
-  }
-
-  /**
-   * Giriş/kayıt ekranındaki alanlari sifirlar. Sayfa degistirildiginde
-   * (ana sayfa / mod gecisi) eski yazilan degerler kalmamali.
-   */
-  function clearAuthForms() {
-    setUsername('')
-    setPassword('')
-    setRegUsername('')
-    setRegEmail('')
-    setRegPassword('')
-    setRegFullName('')
-    setRegPhone('')
-    setRegTeamRole('')
-    setRegCategory('student')
-    setPwStrength(null)
-    setShowPassword(false)
-    setShowRegPassword(false)
-    setCapsLockOn(false)
-    setRegCapsLockOn(false)
-    setError('')
-    setResetMode('idle')
-    setResetIdentifier('')
-    setResetToken('')
-    setResetPassword('')
-  }
-
-  /** "Sifremi unuttum": e-posta adresi/kullanici adi ile baglanti ister. */
-  async function requestReset(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setNotice('')
-    if (resetIdentifier.trim().length < 3) {
-      setError('Kullanıcı adın veya e-posta adresin en az 3 karakter olmalı.')
-      return
-    }
-    setResetBusy(true)
-    try {
-      const body = await request(
-        '/api/v1/auth/password-reset/request',
-        { method: 'POST', body: JSON.stringify({ identifier: resetIdentifier.trim() }) },
-      )
-      // Backend her durumda aynı mesajı döner (hesap sızıntısı olmasın diye).
-      setNotice(body?.message ?? 'Eğer bu hesap kayıtlıysa sıfırlama bağlantısı gönderildi.')
-      // SMTP sunucuda kurulu değilse yönlendiriciye haber veriyoruz.
-      if (body?.mail_enabled === false) {
-        setNotice(`${body.message} (Şu anda e-posta gönderimi kapalı; yöneticine başvurabilirsin.)`)
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Bağlantı istenemedi.')
-    } finally {
-      setResetBusy(false)
-    }
-  }
-
-  /** E-postadaki jetonla yeni şifre belirler. */
-  async function confirmReset(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setNotice('')
-    if (resetPassword.length < 8) {
-      setError('Yeni şifren en az 8 karakter olmalı.')
-      return
-    }
-    setResetBusy(true)
-    try {
-      const body = await request(
-        '/api/v1/auth/password-reset/confirm',
-        { method: 'POST', body: JSON.stringify({ token: resetToken, new_password: resetPassword }) },
-      )
-      setNotice(body?.message ?? 'Şifren güncellendi.')
-      // Başarılıysa giriş ekranına dön ve alanları temizle.
-      setTimeout(() => {
-        clearAuthForms()
-        setAuthMode('login')
-      }, 1500)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Şifre güncellenemedi.')
-    } finally {
-      setResetBusy(false)
-    }
-  }
-
-  /** E-postadaki baglantiya tiklandiginda jetonu alip "yeni sifre" ekranina gecer. */
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const token = params.get('token')
-    if (token) {
-      setResetToken(token)
-      setResetMode('new')
-      setShowLogin(true)
-    }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez
-  }, [])
-
-  async function register(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setNotice('')
-    if (regPassword.length < 8) {
-      setError('Şifren en az 8 karakter olmalı. Daha güçlü bir şifre seç.')
-      return
-    }
-    setAuthBusy(true)
-    try {
-      const user = await request('/api/v1/auth/register', {
-        method: 'POST',
-        body: JSON.stringify({
-          username: regUsername,
-          email: regEmail,
-          password: regPassword,
-          category: regCategory,
-          team_role: regTeamRole || null,
-          project_association: null,
-          full_name: regFullName,
-          phone: regPhone,
-        }),
-      })
-      setAuthMode('login')
-      setUsername(regUsername)
-      // Kayit formundaki degerler (telefon vb.) ekranda kalmasin.
-      setRegUsername('')
-      setRegFullName('')
-      setRegEmail('')
-      setRegPassword('')
-      setRegPhone('')
-      setRegTeamRole('')
-      setPassword('')
-      setPwStrength(null)
-      setNotice(`Başvurun alındı ${user.username}! Admin onayından sonra giriş yapabilirsin.`)
-    } catch (e) {
-      setError(friendlyAuthError(e, 'Kayıt oluşturulamadı.'))
-    } finally {
-      setAuthBusy(false)
-    }
-  }
-
-  async function login(event: FormEvent) {
-    event.preventDefault()
-    setError('')
-    setNotice('')
-    setAuthBusy(true)
-    try {
-      const response = await fetch(`${API}/api/v1/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ username: username.trim(), password }),
-      })
-      const body = await response.json().catch(() => null)
-      if (!response.ok) {
-        const detail = (body as any)?.detail
-        const msg = Array.isArray(detail)
-          ? detail.map((d: any) => d?.msg ?? JSON.stringify(d)).join(' | ')
-          : (typeof detail === 'string' ? detail : 'Kullanıcı adı veya şifre hatalı.')
-        // Onay bekleyen hesaba ozel yonlendirme mesaji
-        throw new Error(response.status === 403 ? msg : msg)
-      }
-      localStorage.setItem('access_token', body.access_token)
-      // Refresh token saklanir: access token dolunca oturum duser.
-      if (body.refresh_token) localStorage.setItem('refresh_token', body.refresh_token)
-      setToken(body.access_token)
-      setShowLogin(false)
-      clearAuthForms()
-    } catch (e) {
-      if (e instanceof TypeError) {
-        setError('Sunucuya ulaşılamadı. Backend yeni uyanıyor olabilir (30-60 sn bekleyip tekrar deneyin).')
-      } else {
-        setError(friendlyAuthError(e, 'Giriş yapılamadı.'))
-      }
-    } finally {
-      setAuthBusy(false)
-    }
-  }
-
-/** Backend'den gelen teknik hata metinlerini kullanicinin anlayacagi dile cevirir. */
-function friendlyAuthError(e: unknown, fallback: string) {
-  const raw = e instanceof Error ? e.message : fallback
-  if (/503|hazır değil|migration/i.test(raw)) {
-    return '⏳ Sunucu şu anda hazırlanıyor (veritabanı açılıyor). 1-2 dakika bekleyip tekrar deneyin.'
-  }
-  if (/Failed to fetch|ulaşılamadı|NetworkError/i.test(raw)) {
-    return '📡 Sunucuya ulaşılamadı. İnternetinizi kontrol edip 30-60 sn sonra tekrar deneyin.'
-  }
-  if (/401|hatalı|Geçersiz/i.test(raw)) {
-    return '🔑 Kullanıcı adı veya şifre hatalı. Caps Lock açık olabilir mi?'
-  }
-  if (/403|onay/i.test(raw)) {
-    return '⏸️ Hesabın admin onayı bekliyor. Onaylanınca giriş yapabilirsin.'
-  }
-  if (/zayıf/i.test(raw)) {
-    return `🛡️ ${raw}`
-  }
-  return raw || fallback
-}
-
-/** Sifre gucunu frontend'de anlik hesaplar (backend ile ayni kriterler). */
-function localPasswordStrength(pw: string) {
-  const feedback: string[] = []
-  const common = new Set(['password', '12345678', 'qwerty123', 'admin123', 'letmein1', 'sifre123', 'parola12'])
-  if (common.has(pw.toLowerCase())) {
-    return { score: 0, label: 'Çok zayıf', feedback: ['Çok yaygın bir şifre, tahmin edilmesi kolay.'] }
-  }
-  let score = 0
-  if (pw.length >= 8) score += 1
-  else feedback.push('En az 8 karakter olmalı.')
-  if (pw.length >= 12) score += 1
-  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score += 1
-  else feedback.push('Büyük ve küçük harfi birlikte kullanın.')
-  if (/\d/.test(pw)) score += 1
-  else feedback.push('En az bir rakam ekleyin.')
-  if (/[^A-Za-z0-9]/.test(pw)) score += 1
-  else feedback.push('En az bir sembol ekleyin (!, ?, *, ...).')
-  if (pw.length < 8) score = Math.max(0, score - 1)
-  score = Math.max(0, Math.min(4, score))
-  const labels = ['Çok zayıf', 'Zayıf', 'Orta', 'Güçlü', 'Çok güçlü']
-  return { score, label: labels[score], feedback }
-}
-
-function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolean) => void) {
-  try {
-    const caps = typeof e.getModifierState === 'function' ? e.getModifierState('CapsLock') : false
-    set(Boolean(caps))
-  } catch {
-    set(false)
-  }
-}
-
-  async function createAssignment(event: FormEvent) {
-    event.preventDefault()
-    if (!selectedItem) return
-    try {
-      await request(`/api/v1/assignments/items/${selectedItem.id}`, {
-        method: 'POST',
-        body: JSON.stringify({
-          user_id: Number(assignUserId),
-          quantity: Number(assignQty),
-          // Bos birakiliyorsa gonderilmez (opsiyonel iade tarihi).
-          ...(assignDueDate ? { due_date: assignDueDate } : {}),
-        }),
-      })
-      setNotice('Zimmet kaydı oluşturuldu.')
-      setShowAssignModal(false)
-      setAssignUserId('')
-      setAssignQty('1')
-      setAssignDueDate('')
-      await loadPrivateData()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Zimmet işlemi başarısız.')
-    }
-  }
-
-  /** Kismi veya tam iade: kalan adet kadar dondurulur, kayit kapanir. */
-  async function returnAssignment(a: Assignment) {
-    const outstanding = Math.max(1, a.quantity - (a.returned_quantity ?? 0))
-    const raw = await askText({
-      title: `“${itemById.get(a.item_id)?.name ?? 'Ürün'}” iadesi`,
-      body: `Zimmet: ${a.quantity} adet · Kalan: ${outstanding} adet`,
-      label: 'İade edilecek adet',
-      defaultValue: String(outstanding),
-      inputMode: 'numeric',
-      hint: 'Tamamı için dokunmadan onayla.',
-      confirmText: 'İadeyi al',
-    })
-    if (raw === null) return
-    const qty = raw.trim() === '' ? outstanding : Number(raw)
-    if (!Number.isInteger(qty) || qty <= 0 || qty > outstanding) {
-      setError(`1 ile ${outstanding} arasında bir tam sayı gir.`)
-      return
-    }
-    try {
-      await request(`/api/v1/assignments/${a.id}/return`, {
-        method: 'POST',
-        body: JSON.stringify(qty === outstanding ? {} : { quantity: qty }),
-      })
-      setNotice(qty === outstanding
-        ? 'Ekipman tam olarak iade alındı ✅'
-        : `Kısmi iade alındı: ${qty} adet (${outstanding - qty} adet hâlâ üyede).`)
-      await loadPrivateData()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'İade işlemi başarısız.')
-    }
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  //  KATEGORİ EKLEME kısayolu (envanter başlığındaki düğme)
-  //  Ürün ekleme formu artık AddItemPanel içinde: orada kategori
-  //  seçilir ya da "＋ Yeni kategori…" ile aynı adımda oluşturulur.
-  // ═══════════════════════════════════════════════════════════════
-
-  /** Envanter/ödünç ekranından tek adımda kategori ekleme kısayolu. */
-  async function addCategory() {
-    const name = await askText({
-      title: '🏷️ Yeni kategori ekle',
-      body: 'Kategori, envanterdeki ürünleri gruplar (örn. Elektronik, Mekanik Eşya). Ürün eklerken de aynı anda yeni kategori oluşturabilirsin.',
-      label: 'Kategori adı',
-      placeholder: 'örn. Elektronik',
-      confirmText: 'Kategoriyi ekle',
-    })
-    if (name === null) return
-    const clean = name.trim()
-    if (!clean) { setError('Kategori adı boş olamaz.'); return }
-    try {
-      await request('/api/v1/categories', { method: 'POST', body: JSON.stringify({ name: clean }) })
-      setNotice(`“${clean}” kategorisi eklendi ✅`)
-      await loadPrivateData()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Kategori eklenemedi.')
-    }
-  }
-
-  // ═══════════════════════════════════════════════════════════════
-  //  ÜRÜN EKLEME artık AddItemPanel bileşeninde (aç/kapa panel).
-  //  Üst barda sürekli duran "Ürün ekle" düğmesi kaldırıldı: kullanıcı
-  //  ürün eklemek istediğinde Envanter ekranındaki paneli kendi açar.
-  // ═══════════════════════════════════════════════════════════════
-
-
-
-  /** Envanter ekranındaki "Ürün ekle" panelini açar (başka ekrandan çağrılabilir). */
-  function openAddItem() {
-    setAddOpen(true)
-    if (view !== 'inventory') go('inventory')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
-
-  /** Envanter düzenleme modalini açar. */
-  function openEdit(item: Item) {
-    setEditItem(item)
-    setEditForm({
-      name: item.name, min_quantity: item.min_quantity,
-      status: item.status, image_url: item.image_url ?? '', specs: item.specs ?? '',
-    })
-  }
-
-  async function saveItem(event: FormEvent) {
-    event.preventDefault()
-    if (!editItem) return
-    try {
-      await request(`/api/v1/items/${editItem.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          name: editForm.name,
-          // Miktar burada GONDERILMEZ: stok yalnizca hareket kaydiyla oynar.
-          min_quantity: Number(editForm.min_quantity),
-          status: editForm.status,
-          // Bos birakilan gorsel linki kaldirilir; dosya yukleme yok, sadece URL.
-          image_url: editForm.image_url.trim() || null,
-          // Specs JSON olmali; gecersizse null (bos) gonderilir.
-          specs: (() => {
-            const raw = editForm.specs.trim()
-            if (!raw) return null
-            try { JSON.parse(raw); return raw } catch { return null }
-          })(),
-        }),
-      })
-      setNotice('Ürün güncellendi.')
-      setEditItem(null)
-      await loadPrivateData()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ürün güncellenemedi.')
-    }
-  }
-
-  /** Silme kritik ve admin onaylidir: iki adimli yazili onay alinir. */
-  async function deleteItem(item: Item) {
-    if (me?.role !== 'admin') {
-      setError('Ürün silme yalnızca admin yetkisiyle yapılabilir.')
-      return
-    }
-    // Tek kutuda yazılı onay: iki ayrı native pencere yerine (SİL yazılmadan onay kapalı).
-    const typed = await askText({
-      title: `“${item.name}” silinsin mi?`,
-      body: 'Bu işlem geri alınamaz ve admin onayı gerektirir.',
-      tone: 'danger',
-      label: 'Onay metni',
-      requireText: 'SİL',
-      placeholder: 'SİL',
-      confirmText: 'Kalıcı olarak sil',
-    })
-    if (typed !== 'SİL') {
-      setNotice('Silme iptal edildi.')
-      return
-    }
-    try {
-      await request(`/api/v1/items/${item.id}`, { method: 'DELETE' })
-      setNotice('Ürün silindi (admin onayıyla).')
-      await loadPrivateData()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ürün silinemedi.')
-    }
-  }
-
-  /** Hızlı stok girişi: sayıyı artırır ve hareket kaydı düşürür. */
-  async function restock(item: Item) {
-    const raw = await askText({
-      title: `“${item.name}” stok girişi`,
-      body: `Şu anki stok: ${item.quantity} adet · Minimum: ${item.min_quantity}`,
-      label: 'Eklenecek adet',
-      defaultValue: '1',
-      inputMode: 'numeric',
-      confirmText: 'Stok gir',
-    })
-    if (raw === null || raw.trim() === '') return
-    const qty = Number(raw)
-    if (!Number.isInteger(qty) || qty <= 0) { setError('Pozitif bir tam sayı gir.'); return }
-    try {
-      await request('/api/v1/stock-movements', {
-        method: 'POST',
-        body: JSON.stringify({ item_id: item.id, movement_type: 'stock_in', quantity: qty, reason: 'Manuel stok girişi' }),
-      })
-      setNotice(`${item.name}: +${qty} adet giriş yapıldı.`)
-      await loadPrivateData()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Stok girişi yapılamadı.')
-    }
-  }
-
-  /** Stok çıkışı: parça/film/sarf alınabilir — miktar azalır, hareket kaydı düşer. */
-  async function consume(item: Item) {
-    const raw = await askText({
-      title: `“${item.name}” stok çıkışı`,
-      body: `Stokta ${item.quantity} adet var. Çıkış sebebi kayda geçer.`,
-      label: 'Çıkacak adet',
-      defaultValue: '1',
-      inputMode: 'numeric',
-      confirmText: 'Devam',
-    })
-    if (raw === null || raw.trim() === '') return
-    const qty = Number(raw)
-    if (!Number.isInteger(qty) || qty <= 0) { setError('Pozitif bir tam sayı gir.'); return }
-    const reason = await askText({
-      title: 'Çıkış sebebi',
-      label: 'Sebep',
-      defaultValue: 'Stok çıkışı',
-      placeholder: 'örn. parçalandı, harcandı, transfer edildi',
-      confirmText: 'Çıkışı yap',
-    })
-    if (reason === null) return
-    const reasonText = reason.trim() || 'Stok çıkışı'
-    try {
-      await request('/api/v1/stock-movements', {
-        method: 'POST',
-        body: JSON.stringify({ item_id: item.id, movement_type: 'stock_out', quantity: qty, reason: reasonText }),
-      })
-      setNotice(`${item.name}: -${qty} adet çıkış yapıldı (${reasonText}).`)
-      await loadPrivateData()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Stok çıkışı yapılamadı.')
-    }
-  }
-
-  function downloadCsv(kind: 'inventory' | 'movements' | 'members' | 'categories') {
-    const link = document.createElement('a')
-    link.href = `${API}/api/v1/exports/${kind}.csv`
-    link.download = `${kind}.csv`
-    link.click()
-  }
-
-  // Envanter arama: ad, seri no ve kategori; sıralama seçenekleri.
-  const [categoryFilter, setCategoryFilter] = useState('all')
-  const [sortBy, setSortBy] = useState<'name' | 'stock' | 'low' | 'new'>('name')
-  const visibleItems = useMemo(() => {
-    const q = search.trim().toLocaleLowerCase('tr-TR')
-    const catName = (id?: number | null) =>
-      categories.find((c) => c.id === id)?.name.toLocaleLowerCase('tr-TR') ?? ''
-    const list = items.filter((i) => {
-      const matchQuery = !q
-        || i.name.toLocaleLowerCase('tr-TR').includes(q)
-        || (i.serial_number ?? '').toLocaleLowerCase('tr-TR').includes(q)
-        || catName(i.category_id).includes(q)
-      const matchCat = categoryFilter === 'all'
-        || String(i.category_id ?? '') === categoryFilter
-      return matchQuery && matchCat
-    })
-    const sorted = [...list]
-    if (sortBy === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name, 'tr'))
-    if (sortBy === 'stock') sorted.sort((a, b) => b.quantity - a.quantity)
-    if (sortBy === 'low') sorted.sort((a, b) => (a.quantity - a.min_quantity) - (b.quantity - b.min_quantity))
-    if (sortBy === 'new') sorted.sort((a, b) => b.id - a.id)
-    return sorted
-  }, [items, categories, search, categoryFilter, sortBy])
-  const activeAssignments = assignments.filter((a) => !a.returned_at)
-  // Dusuk stok listesi backend'den gelir (/items/low-stock); bos donerse
-  // istemci tarafi filtre yedek olarak kullanilir.
-  const lowStockItems = lowStock.length
-    ? lowStock
-    : items.filter((i) => i.quantity <= i.min_quantity)
-  const staff = isStaff(me?.role)
-
-  /**
-   * Mobil sekme şeridi içeriği.
-   *
-   * Masaüstünde 14 sayfa sol menüde duruyor; telefonda hepsini göstermek
-   * hem yer hem okunabilirlik açısından imkânsız. Bu yüzden sadece 5 ana
-   * sayfa şeritte yer alır, kalanı çekmecede kalır. Yetkiye göre filtrelenir:
-   * junior "Yönetim" sekmesini hiç görmemeli.
-   */
-  const mobileTabs = useMemo<MobileTabItem[]>(() => {
-    /* ÖNEMLİ: Buradaki liste mobilde TEK erişim yoludur; sol menü (sidebar)
-       telefonda gizlidir. Önceden `resume`, `maintenance`, `map`, `plans` ve
-       `team` eksikti → o beş sayfa telefonda HİÇ açılamıyordu.
-       Şerit yatay kaydırılabilir olduğu için hepsi burada yer alır. */
-    const base: MobileTabItem[] = [
-      { id: 'overview', label: 'Panel', icon: '◈' },
-      { id: 'resume', label: 'Devam et', icon: '⏱️' },
-      { id: 'inventory', label: 'Stok', icon: '📦', badge: lowStockItems.length },
-      { id: 'loans', label: 'Zimmet', icon: '🎒' },
-      { id: 'maintenance', label: 'Bakım', icon: '🔧' },
-      { id: 'map', label: 'Yerleşim', icon: '🧭' },
-      { id: 'board', label: 'Görevler', icon: '🤝' },
-      { id: 'notes', label: 'Notlar', icon: '🗒️' },
-      { id: 'club', label: 'Duyurular', icon: '📣' },
-      { id: 'plans', label: 'Takvim', icon: '📅' },
-      { id: 'code', label: 'Kod', icon: '🗂️' },
-      { id: 'members', label: 'Üyeler', icon: '🪪' },
-      { id: 'team', label: 'Ekip', icon: '👥' },
-    ]
-    if (staff) base.push({ id: 'admin', label: 'Yönetim', icon: '⚙️' })
-    base.push({ id: 'settings', label: 'Ayarlar', icon: '👤' })
-    return base
-  }, [staff, lowStockItems.length])
-  const lastView = useLastView(view, [
-    'overview', 'inventory', 'plans', 'board', 'club', 'members',
-    'loans', 'maintenance', 'map', 'code', 'admin', 'team', 'settings',
-  ])
-  const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
-  const myActive = activeAssignments.filter((a) => a.user_id === me?.id)
-  const userName = (id: number) => {
-    if (id === me?.id) return me?.full_name || me?.username || 'Sen'
-    return users.find((u) => u.id === id)?.full_name || users.find((u) => u.id === id)?.username || `Üye #${id}`
-  }
-  const activeMembers = users.filter((u) => u.active !== false).map((u) => ({
-    id: u.id,
-    name: u.full_name || u.username,
-    full_name: u.full_name,
-    team_role: u.team_role || roleName(u.role),
-    role: u.role,
-    grade: u.grade,
-    category: u.category,
-    avatar_url: u.avatar_url,
-  }))
-  const today = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })
-
-  // Siteyi gör: cikis yapmadan herkese acik vitrine donus.
-  if (token && showPublic) {
-    return <PublicHome loggedIn autoplay={autoplay === 'on'} onEnter={() => setShowPublic(false)} onLogin={() => setShowPublic(false)} theme={theme} onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')} />
-  }
-  if (!token && !showLogin) {
-    return (
-      <PublicHome
-        autoplay={autoplay === 'on'}
-        onLogin={() => setShowLogin(true)}
-        theme={theme}
-        onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-      />
-    )
-  }
-
-  if (!token) {
-    return (
-      <main className="login-shell">
-        <section className="login-panel">
-          <div className="login-header">
-            <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
-            <button className="back-link" onClick={() => { setShowLogin(false); clearAuthForms() }}>← Ana sayfa</button>
-            <button
-              className="theme-toggle"
-              onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-              title="Giriş yapmadan tema değiştir"
-              aria-label="Tema değiştir"
-            >{theme === 'light' ? '🌙' : '☀️'}</button>
-          </div>
-          <div className="login-copy">
-            <p className="eyebrow">CZAL SOFTWARE · KULÜP İŞLETİM SİSTEMİ</p>
-            <h1>Envanterin<br /><em>tek görünümü.</em></h1>
-            <p>Ekipman, stok, zimmet ve kulüp içeriğini tek panelden yönet.</p>
-          </div>
-          <div className="auth-switch">
-            <button type="button" className={authMode === 'login' ? 'selected' : ''} onClick={() => { setAuthMode('login'); clearAuthForms() }}>Giriş yap</button>
-            <button type="button" className={authMode === 'register' ? 'selected' : ''} onClick={() => { setAuthMode('register'); clearAuthForms() }}>Kayıt ol</button>
-          </div>
-
-          {/* ── Şifremi unuttum (resetMode) ────────────────────────────
-              Normal giriş/kayıt formundan ayrı bir akış: önce e-posta
-              istenir, sonra e-postadaki jetonla yeni şifre belirlenir. */}
-          {resetMode === 'request' && (
-            <form onSubmit={requestReset}>
-              <label>Kullanıcı adın veya e-posta
-                <input
-                  value={resetIdentifier}
-                  onChange={(e) => setResetIdentifier(e.target.value)}
-                  required
-                  placeholder="ornek@ornek.com"
-                  autoComplete="username"
-                />
-              </label>
-              <p className="hint">Sana bir sıfırlama bağlantısı gönderelim (30 dakika geçerli).</p>
-              {error && <p className="error">{error}</p>}
-              {notice && <p className="success-note">{notice}</p>}
-              <button className="primary-button" disabled={resetBusy}>
-                {resetBusy ? <><span className="spinner" aria-hidden="true" /> Gönderiliyor…</> : 'Bağlantı gönder'}
-              </button>
-              <p className="muted">
-                <button type="button" className="back-link" onClick={() => { setResetMode('idle'); clearAuthForms() }}>← Girişe dön</button>
-              </p>
-            </form>
-          )}
-
-          {resetMode === 'new' && (
-            <form onSubmit={confirmReset}>
-              <label>Yeni şifre
-                <span className="password-wrap">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={resetPassword}
-                    onChange={(e) => setResetPassword(e.target.value)}
-                    required
-                    minLength={8}
-                    placeholder="••••••••"
-                    autoComplete="new-password"
-                  />
-                  <button type="button" className="password-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
-                    {showPassword ? '🙈' : '👁️'}
-                  </button>
-                </span>
-              </label>
-              <p className="hint">En az 8 karakter; büyük-küçük harf ve rakam önerilir.</p>
-              {error && <p className="error">{error}</p>}
-              {notice && <p className="success-note">{notice}</p>}
-              <button className="primary-button" disabled={resetBusy}>
-                {resetBusy ? <><span className="spinner" aria-hidden="true" /> Kaydediliyor…</> : 'Şifreyi kaydet'}
-              </button>
-              <p className="muted">
-                <button type="button" className="back-link" onClick={() => { setResetMode('idle'); clearAuthForms() }}>← Girişe dön</button>
-              </p>
-            </form>
-          )}
-
-          {resetMode === 'idle' && (
-          <form onSubmit={authMode === 'login' ? login : register}>
-            {authMode === 'register' && (
-              <>
-                <label>Ad Soyad<input value={regFullName} onChange={(e) => setRegFullName(e.target.value)} required placeholder="örn. Kerem Berk" /></label>
-                <label>E-posta<input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required placeholder="ad@ornek.com" /></label>
-                <label>Telefon<input type="tel" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} required placeholder="05__ ___ __ __" /></label>
-                <label>Üyelik tipi
-                  <select value={regCategory} onChange={(e) => setRegCategory(e.target.value as typeof regCategory)}>
-                    <option value="student">Öğrenci</option>
-                    <option value="alumni">Mezun</option>
-                    <option value="teacher">Öğretmen</option>
-                    <option value="other">Diğer</option>
-                  </select>
-                </label>
-                <label>Kulüpteki görevi<input value={regTeamRole} onChange={(e) => setRegTeamRole(e.target.value)} placeholder="örn. Yazılım ekibi (opsiyonel)" /></label>
-              </>
-            )}
-            <label>Kullanıcı adı<input value={authMode === 'login' ? username : regUsername} onChange={(e) => authMode === 'login' ? setUsername(e.target.value) : setRegUsername(e.target.value)} required placeholder={authMode === 'login' ? 'kullanıcı adı' : 'benzersiz bir ad seç'} /></label>
-            {authMode === 'login' ? (
-              <>
-                <label>Şifre
-                  <span className="password-wrap">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      onKeyUp={(e) => capsLockCheck(e, setCapsLockOn)}
-                      required
-                      placeholder="••••••••"
-                      autoComplete="current-password"
-                    />
-                    <button type="button" className="password-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
-                      {showPassword ? '🙈' : '👁️'}
-                    </button>
-                  </span>
-                </label>
-                {capsLockOn && <p className="hint warning">⚠️ Caps Lock açık görünüyor — şifreni kontrol et.</p>}
-              </>
-            ) : (
-              <>
-                <label>Şifre (en az 8 karakter)
-                  <span className="password-wrap">
-                    <input
-                      type={showRegPassword ? 'text' : 'password'}
-                      value={regPassword}
-                      onChange={(e) => {
-                        const v = e.target.value
-                        setRegPassword(v)
-                        setPwStrength(v ? localPasswordStrength(v) : null)
-                      }}
-                      onKeyUp={(e) => capsLockCheck(e, setRegCapsLockOn)}
-                      required
-                      minLength={8}
-                      placeholder="Güçlü bir şifre seç"
-                      autoComplete="new-password"
-                    />
-                    <button type="button" className="password-toggle" onClick={() => setShowRegPassword((v) => !v)} aria-label={showRegPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
-                      {showRegPassword ? '🙈' : '👁️'}
-                    </button>
-                  </span>
-                </label>
-                {regPassword && pwStrength && (
-                  <div className={`pw-meter level-${pwStrength.score}`} role="status" aria-live="polite">
-                    <div className="pw-bars" aria-hidden="true">
-                      {[0, 1, 2, 3].map((i) => (
-                        <span key={i} className={i < pwStrength.score ? 'on' : ''} />
-                      ))}
-                    </div>
-                    <p className="pw-label">
-                      Şifre gücü: <strong>{pwStrength.label}</strong>
-                      {pwStrength.score >= 3 ? ' 🎉' : ''}
-                    </p>
-                    {pwStrength.feedback.length > 0 && pwStrength.score < 3 && (
-                      <ul className="pw-tips">
-                        {pwStrength.feedback.slice(0, 2).map((tip) => <li key={tip}>{tip}</li>)}
-                      </ul>
-                    )}
-                  </div>
-                )}
-                {regCapsLockOn && <p className="hint warning">⚠️ Caps Lock açık görünüyor — şifreni kontrol et.</p>}
-              </>
-            )}
-            {error && <p className="error">{error}</p>}
-            {notice && <p className="success-note">{notice}</p>}
-            <button className="primary-button" disabled={authBusy}>
-              {authBusy ? (
-                <><span className="spinner" aria-hidden="true" /> Lütfen bekleyin…</>
-              ) : authMode === 'login' ? 'Panele gir →' : 'Başvuru gönder →'}
-            </button>
-          </form>
-          )}
-          <p className="muted">
-            {authMode === 'login' ? (
-              <>Hesabın yok mu? <button type="button" className="back-link" onClick={() => { setAuthMode('register'); clearAuthForms() }}>Kayıt ol</button></>
-            ) : (
-              <>Zaten hesabın var mı? <button type="button" className="back-link" onClick={() => { setAuthMode('login'); clearAuthForms() }}>Giriş yap</button></>
-            )}
-          </p>
-          {/* Şifremi unuttum yalnızca giriş ekranında anlamlı. */}
-          {authMode === 'login' && (
-            <p className="muted">
-              <button type="button" className="back-link" onClick={() => { setResetMode('request'); setError(''); setNotice('') }}>
-                Şifremi unuttum
-              </button>
-            </p>
-          )}
-        </section>
-        <aside className="login-aside">
-          <span className="aside-glow" />
-          <strong>Fikirden ürüne,<br />birlikte üretiriz.</strong>
-          <ul className="aside-list">
-            <li><b>Onaylı üyelik</b> Başvurun admin onayından sonra aktifleşir.</li>
-            <li><b>Rol tabanlı yetki</b> junior, senior ve admin seviyeleri.</li>
-            <li><b>Canlı stok</b> zimmet ve stok hareketleri anında kayıtta.</li>
-          </ul>
-        </aside>
-      </main>
-    )
-  }
-
-  return (
-    <main className="app-shell">
-      {/* Mobil: menü açıkken arkayı karart */}
-      {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
-
-      <Sidebar
-        view={view}
-        go={go}
-        me={me}
-        lowStockCount={lowStockItems.length}
-        navOpen={navOpen}
-        onClose={() => setNavOpen(false)}
-        theme={theme}
-        onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-        onShowPublic={() => { setShowPublic(true); setNavOpen(false) }}
-        onLogout={() => void confirmLogout()}
-      />
-
-      <SectionWatermark view={view} />
-
-      {/* Sayfa gövdesi: `key={view}` sayfa değişince DOM düğümünü yeniden
-          kurar; CSS geçiş animasyonu (pageEnter) böyle tetiklenir.
-          Üstteki topbar bu sarmalayıcının DIŞINDA kalır — odak yönetimi
-          bozulmaz. `motion: off` veya hareket azaltma tercihinde bu
-          animasyon CSS tarafında devre dışı kalır. */}
-      <section className="content">
-        <header className="topbar">
-          {/* Mobil hamburger: kayan menüyü açar (geniş ekranda gizli) */}
-          <button
-            className="menu-toggle"
-            onClick={() => setNavOpen(true)}
-            aria-label="Menüyü aç"
-            aria-expanded={navOpen}
-          >
-            <span /><span /><span />
-          </button>
-          <div className="topbar-title">
-            <p className="eyebrow">CZAL SOFTWARE · ORDEXA STUDIOS</p>
-            <h2>{viewTitles[view] ?? 'Genel görünüm'}</h2>
-          </div>
-          <div className="topbar-actions">
-            <LastUpdated stamp={lastSync} onRefresh={refreshNow} busy={syncing} />
-            <button
-              className="theme-toggle top help-toggle"
-              aria-label="Klavye kısayolları"
-              title="Klavye kısayolları (?)"
-              onClick={() => setHelpOpen(true)}
-            >⌨️</button>
-            <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
-            <NotificationCenter
-              request={request} items={items} assignments={assignments}
-              staff={staff} meId={me?.id} go={go}
-            />
-            <button className="theme-toggle top" aria-label="Tema değiştir" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙' : '☀️'}</button>
-          </div>
-        </header>
-
-        {/* Mobil sayfa şeridi: masaüstünde gizli (CSS), telefonda sol menü
-            yerine geçer. Aktif sekme kendiliğinden görünür alana kayar. */}
-        <MobileTabs
-          items={mobileTabs}
-          active={view}
-          onChange={(id) => go(id as View)}
-        />
-
-        <ToastStack
-          notice={notice}
-          error={error}
-          onDismissNotice={() => setNotice('')}
-          onDismissError={() => setError('')}
-        />
-
-        {/* Mobil alt navigasyon (React Bits Dock): en sık 5 sayfa. Masaüstünde
-            App.css ile gizlenir. Etiketler CSS'te kapatılır (yalnız ikon),
-            böylece dar ekranda 5 ikon rahat sığar. */}
-        <div className="app-dock">
-          <Dock
-            panelHeight={58}
-            baseItemSize={44}
-            magnification={62}
-            items={
-              (
-                [
-                  { view: 'overview', icon: '◈', label: 'Panel' },
-                  { view: 'inventory', icon: '📦', label: 'Stok' },
-                  { view: 'loans', icon: '🎒', label: 'Zimmet' },
-                  { view: 'club', icon: '📣', label: 'Duyurular' },
-                  { view: 'members', icon: '🪪', label: 'Üyeler' },
-                ] as const
-              ).map((x) => ({
-                icon: <span aria-hidden="true">{x.icon}</span>,
-                label: x.label,
-                onClick: () => go(x.view),
-                className: view === x.view ? 'active' : '',
-              }))
-            }
-          />
-        </div>
-
-        {/* İlk veri gelene kadar iskelet: boş ekran yerine "yükleniyor" hissi. */}
-        {!booted ? (
-          <ContentSkeleton slowHint={slowBoot} />
-        ) : (
-          <>
-        {view === 'settings' ? (
-          <SettingsPanel
-            me={me} request={request} setNotice={setNotice} setError={setError}
-            theme={theme} setTheme={setTheme}
-            motion={motion} setMotion={setMotion}
-            autoplay={autoplay} setAutoplay={setAutoplay}
-            onUpdated={setMe}
-          />
-        ) : view === 'admin' ? (
-          <AdminPanel request={request} categories={categories} onExport={downloadCsv} me={me} />
-        ) : view === 'club' ? (
-          <ClubFeed feed={feed} staff={staff} />
-        ) : view === 'code' ? (
-          <CodeArchivePage request={request} />
-        ) : view === 'team' ? (
-          <TeamDirectory members={activeMembers} me={me} />
-        ) : view === 'resume' ? (
-          <ResumePanel
-            items={items} assignments={assignments} users={users} me={me}
-            lastView={lastView} onJump={go}
-          />
-        ) : view === 'members' ? (
-          <MembersPage directory={directory} me={me} />
-        ) : view === 'loans' ? (
-          <LoansPanel
-            request={request} staff={staff} me={me} motion={motion === 'on'}
-            askForm={askForm} askConfirm={askConfirm}
-            setNotice={setNotice} setError={setError}
-          />
-        ) : view === 'maintenance' ? (
-          <MaintenancePanel
-            request={request} items={items} staff={staff} motion={motion === 'on'}
-            askForm={askForm}
-            setNotice={setNotice} setError={setError}
-          />
-        ) : view === 'map' ? (
-          <ClubSpaces
-            request={request} items={items} staff={staff} motion={motion === 'on'}
-            askForm={askForm} onAddItem={openAddItem}
-            setNotice={setNotice} setError={setError}
-          />
-        ) : view === 'plans' ? (
-          <PlansPage plans={plans} staff={staff} />
-        ) : view === 'notes' ? (
-          <NotesPanel
-            request={request} motion={motion === 'on'}
-            setNotice={setNotice} setError={setError}
-          />
-        ) : view === 'board' ? (
-          <TeamBoard staff={staff} me={me} users={users} request={request} setNotice={setNotice} setError={setError} />
-        ) : view === 'inventory' ? (
-          <>
-            <div className="welcome-row">
-              <div>
-                <h1>Tüm envanter.</h1>
-                <p>{staff ? 'Ürün ekle, stok gir, zimmetle veya kaydı düzenle.' : 'Kulüpteki tüm ekipmanları buradan izleyebilirsin.'}</p>
-              </div>
-              <div className="export-buttons">
-                {staff && (
-                  <button onClick={() => openAddItem()} title="Ürün ekleme panelini aç">
-                    ＋ Ürün ekle
-                  </button>
-                )}
-                {staff && (
-                  <button onClick={() => void addCategory()} title="Envanterdeki ürünleri gruplamak için yeni kategori">
-                    🏷️ Kategori ekle
-                  </button>
-                )}
-                <button onClick={() => go('loans')}>🎒 Ödünç talepleri</button>
-                {staff && <button onClick={() => downloadCsv('inventory')}>⤓ Envanter CSV</button>}
-                {staff && <button onClick={() => downloadCsv('movements')}>⤓ Hareketler CSV</button>}
-              </div>
-            </div>
-
-            {/* Ürün ekleme: aç/kapa panel. Kapalıyken yer kaplamaz. */}
-            {staff && (
-              <AddItemPanel
-                request={request}
-                categories={categories}
-                locations={locations}
-                open={addOpen}
-                onToggle={setAddOpen}
-                onCreated={loadPrivateData}
-                setNotice={setNotice}
-                setError={setError}
-              />
-            )}
-
-            <section className="stats-grid">
-              <article className="stat-card accent"><span>TOPLAM VARLIK</span><strong>{items.length}</strong><small>{categories.length} kategori</small></article>
-              <article className="stat-card"><span>AKTİF ZİMMET</span><strong>{activeAssignments.length}</strong><small>iade bekleyen kayıt</small></article>
-              <article className="stat-card warning"><span>DÜŞÜK STOK</span><strong>{lowStockItems.length}</strong><small>minimumun altında</small></article>
-            </section>
-
-            <div className="panel">
-              <div className="panel-head">
-                <div>
-                  <h2>Envanter</h2>
-                  <p className="muted">{staff ? 'Ara, stok gir, düzenle veya zimmetle.' : 'Ara ve durumunu gör.'}</p>
-                </div>
-                <div className="toolbar">
-                  <span className="result-count">
-                    {visibleItems.length === items.length
-                      ? <>toplam <b>{items.length}</b> ürün</>
-                      : <><b>{visibleItems.length}</b> / {items.length} ürün</>}
-                  </span>
-                  <input
-                  ref={searchRef}
-                  placeholder="Ürün, seri no veya kategori ara…  (/)"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Kategori filtresi">
-                  <option value="all">Tüm kategoriler</option>
-                  {categories.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
-                </select>
-                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sıralama">
-                  <option value="name">A → Z</option>
-                  <option value="stock">Stoğa göre (çok → az)</option>
-                  <option value="low">Eksik olandan başla</option>
-                  <option value="new">En yeni eklenen</option>
-                </select>
-                {(search !== '' || categoryFilter !== 'all' || sortBy !== 'name') && (
-                  <button
-                    className="clear-filters"
-                    onClick={() => { setSearch(''); setCategoryFilter('all'); setSortBy('name') }}
-                    title="Arama ve filtreleri sıfırla"
-                  >✕ Filtreleri temizle</button>
-                )}
-                <button onClick={() => setQrItem(visibleItems[0] ?? null)} disabled={visibleItems.length === 0}>▣ QR</button>
-              </div>
-              </div>
-              {/* Kısayollar yalnızca masaüstünde anlamlı: mobilde gizli. */}
-              <p className="shortcut-hint">
-                <span><kbd>/</kbd> ara</span>
-                <span><kbd>R</kbd> yenile</span>
-                <span><kbd>?</kbd> tüm kısayollar</span>
-              </p>
-              <div className="table-wrap">
-                <table>
-                  <thead><tr><th>ÜRÜN</th><th>DURUM</th><th>STOK</th>{staff && <th>İŞLEMLER</th>}</tr></thead>
-                  <tbody>
-                    {visibleItems.map((i) => (
-                      <tr key={i.id}>
-                        <td data-label="Ürün">
-                          <strong>{i.name}</strong>
-                          <small>{i.serial_number ?? 'Seri numarası yok'}</small>
-                          <small className="cat-tag">
-                            {categories.find((c) => c.id === (i as any).category_id)?.name ?? 'Kategorisiz'}
-                            {itemTypeLabel((i as any).specs) ? ` · ${itemTypeLabel((i as any).specs)}` : ''}
-                          </small>
-                        </td>
-                        <td data-label="Durum"><span className={`status ${i.status}`}>{statusLabels[i.status]}</span></td>
-                        <td data-label="Stok" className={i.quantity <= i.min_quantity ? 'stock-cell low' : 'stock-cell'}>{i.quantity} <small>/ min. {i.min_quantity}</small></td>
-                        {staff && (
-                          <td data-label="İşlemler" className="actions">
-                            <button onClick={() => { setSelectedItem(i); setShowAssignModal(true) }}>Zimmetle</button>
-                            <button onClick={() => void restock(i)}>Stok gir</button>
-                            <button onClick={() => void consume(i)}>Çıkış</button>
-                            <button onClick={() => openEdit(i)}>Düzenle</button>
-                            <button onClick={() => setQrItem(i)} title="QR etiket">▣</button>
-                            {me?.role === 'admin' && (
-                              <button className="danger-button" onClick={() => void deleteItem(i)}>Sil</button>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {visibleItems.length === 0 && (
-                  <div className="empty">
-                    <span className="empty-illustration" aria-hidden="true">🔍</span>
-                    {items.length === 0
-                      ? (staff
-                        ? 'Henüz ürün eklenmemiş. Yukarıdaki “Ürün ekle” panelini açıp ilk ekipmanı oluştur. 🧰'
-                        : 'Henüz ürün eklenmemiş. Ürün ekleme yetkisi senior ve admin rolünde. 🧰')
-                      : (search
-                        ? `“${search}” için sonuç bulunamadı. Yazımı kontrol et veya filtreleri temizle.`
-                        : 'Bu kategoride ürün yok. Filtreyi değiştir ya da temizle.')}
-                    {items.length === 0 && staff && (
-                      <button className="primary-button small" onClick={() => openAddItem()}>
-                        ＋ İlk ürünü ekle
-                      </button>
-                    )}
-                    {items.length > 0 && (
-                      <button
-                        className="clear-filters"
-                        onClick={() => { setSearch(''); setCategoryFilter('all'); setSortBy('name') }}
-                      >✕ Filtreleri temizle</button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Raf düzeni: ürün eklerken yazılan kodlardan (A3, B2 …) türetilir. */}
-            <div className="panel">
-              <div className="panel-head">
-                <div>
-                  <h2>🗄️ Raf düzeni</h2>
-                  <p className="muted">
-                    Raf kodu yazan ürünler satır satır listelenir. Satıra tıkla: hangi gözde ne var gör.
-                  </p>
-                </div>
-              </div>
-              <ShelfBoard items={items} locations={locations} />
-            </div>
-
-            {lowStockItems.length > 0 && (
-              <div className="panel low-stock-panel">
-                <div className="panel-head">
-                  <div>
-                    <h2>⚠️ Düşük stok uyarısı</h2>
-                    <p className="muted">Minimum stok seviyesinin altında kalan ürünler — yeni alış gerekiyor.</p>
-                  </div>
-                  {staff && <span className="role-badge senior">Toplam {lowStockItems.reduce((s, i) => s + (i.min_quantity - i.quantity), 0)} eksik adet</span>}
-                </div>
-                <div className="admin-list">
-                  {lowStockItems.map((i) => (
-                    <article key={`low-${i.id}`}>
-                      <span>
-                        <strong>{i.name}</strong> · {i.serial_number || 'seri no yok'} ·
-                        <b className="danger-text"> {i.quantity} / min. {i.min_quantity}</b>
-                      </span>
-                      {staff && <button onClick={() => void restock(i)}>Stok gir</button>}
-                    </article>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <h2 className="section-title">Aktif zimmetler</h2>
-            <div className="admin-list">
-              {activeAssignments.map((a) => {
-                const remaining = a.quantity - (a.returned_quantity ?? 0)
-                const overdue = Boolean(a.due_date) && new Date(`${a.due_date}T23:59:59`) < new Date()
-                return (
-                  <article key={a.id} className={overdue ? 'overdue' : ''}>
-                    <span>
-                      <strong>{itemById.get(a.item_id)?.name ?? `Ürün #${a.item_id}`}</strong> · {userName(a.user_id)} ·{' '}
-                      {a.returned_quantity ? `${remaining} / ${a.quantity} adet` : `${a.quantity} adet`}
-                      {a.due_date && (
-                        <small className={overdue ? 'danger-text' : 'muted'}>
-                          {' '}· {overdue ? '⏰ gecikti: ' : '📅 iade: '}{a.due_date}
-                        </small>
-                      )}
-                    </span>
-                    {staff && <button onClick={() => void returnAssignment(a)}>İade al</button>}
-                  </article>
-                )
-              })}
-              {activeAssignments.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🎒</span>Şu anda aktif zimmet yok — tüm ekipmanlar rafta. 👍</p>}
-            </div>
-          </>
-        ) : (
-          <div className="overview-page">
-            <section className="hello-strip">
-              <div>
-                <p className="eyebrow">{today} · CZAL SOFTWARE</p>
-                <h1>Merhaba {(me?.full_name || me?.username || 'ekip').split(' ')[0]} 👋</h1>
-                <p className="muted">{staff ? 'Kulübün bugünkü nabzı: stok, zimmet ve son duyurular tek ekranda.' : 'Sendeki ekipmanlar ve kulüpteki son gelişmeler burada.'}</p>
-              </div>
-              <span className="hello-emblem" aria-hidden="true">OX</span>
-            </section>
-
-            {/* Sayı kartları: React Bits MagicBento yüzeyi. Önce sadece
-                dört ham sayıydı; şimdi her kart "ne olduğu" cümlesini de
-                söylüyor ve imleçle kenarı aydınlanıyor. */}
-            <section className="bento-grid" aria-label="Özet">
-              {staff ? (
-                <>
-                  <BentoCard glowColor="rgba(91, 91, 246, .55)">
-                    <span className="bento-card__label">Varlık</span>
-                    <span className="bento-card__value">{items.length}</span>
-                    <p className="bento-card__desc">Envanterde kayıtlı toplam ürün.</p>
-                  </BentoCard>
-                  <BentoCard glowColor="rgba(18, 200, 224, .5)">
-                    <span className="bento-card__label">Zimmet</span>
-                    <span className="bento-card__value">{activeAssignments.length}</span>
-                    <p className="bento-card__desc">Şu an üyelerde duran ekipman.</p>
-                  </BentoCard>
-                  <BentoCard
-                    className={lowStockItems.length ? 'bento-card--accent' : ''}
-                    glowColor={lowStockItems.length ? 'rgba(224, 90, 68, .6)' : undefined}
-                  >
-                    <span className="bento-card__label">Düşük stok</span>
-                    <span className="bento-card__value">{lowStockItems.length}</span>
-                    <p className="bento-card__desc">
-                      {lowStockItems.length
-                        ? 'Minimum adedin altına inen ürünler — sipariş ver.'
-                        : 'Her ürün minimum adedinin üstünde.'}
-                    </p>
-                  </BentoCard>
-                  <BentoCard glowColor="rgba(123, 123, 255, .5)">
-                    <span className="bento-card__label">Üye</span>
-                    <span className="bento-card__value">{activeMembers.length}</span>
-                    <p className="bento-card__desc">Aktif kulüp üyesi sayısı.</p>
-                  </BentoCard>
-                </>
-              ) : (
-                <>
-                  <BentoCard glowColor="rgba(91, 91, 246, .55)">
-                    <span className="bento-card__label">Üzerimde</span>
-                    <span className="bento-card__value">{myActive.length}</span>
-                    <p className="bento-card__desc">Şu an sende duran ekipman.</p>
-                  </BentoCard>
-                  <BentoCard glowColor="rgba(18, 200, 224, .5)">
-                    <span className="bento-card__label">Kulüp ekipmanı</span>
-                    <span className="bento-card__value">{items.length}</span>
-                    <p className="bento-card__desc">Ödünç alabileceğin toplam ürün.</p>
-                  </BentoCard>
-                  <BentoCard glowColor="rgba(123, 123, 255, .5)">
-                    <span className="bento-card__label">Üye</span>
-                    <span className="bento-card__value">{activeMembers.length}</span>
-                    <p className="bento-card__desc">Kulüpte aktif olan kişi sayısı.</p>
-                  </BentoCard>
-                </>
-              )}
-            </section>
-
-            {/* Hızlı işlemler: junior'da yalnızca kendi işi (ödünç + envanter). */}
-            <section className="quick-actions" aria-label="Hızlı işlemler">
-              <p className="quick-actions-title">Hızlı işlemler</p>
-              <div className="quick-grid">
-                {/* Not: "Ürün ekle" kartı kaldırıldı — ekleme yalnızca
-                    Envanter ekranındaki aç/kapa panelinden yapılır. */}
-                <button className="quick-card accent" onClick={() => go('loans')}>
-                  <span aria-hidden="true">🎒</span>
-                  <strong>{staff ? 'Ödünç talepleri' : 'Ödünç iste'}</strong>
-                  <small>{staff ? 'Talepleri onayla / reddet' : 'Stoktan talep oluştur'}</small>
-                </button>
-                {staff && (
-                  <button className="quick-card" onClick={() => go('maintenance')}>
-                    <span aria-hidden="true">🔧</span>
-                    <strong>Arıza / bakım kaydı</strong>
-                    <small>Ekipmanı bakıma al</small>
-                  </button>
-                )}
-                {me?.role === 'admin' && (
-                  <button className="quick-card" onClick={() => go('admin')}>
-                    <span aria-hidden="true">⚙</span>
-                    <strong>Yönetim paneli</strong>
-                    <small>Başvuru, üye ve içerik</small>
-                  </button>
-                )}
-              </div>
-            </section>
-
-            {staff && (
-              <Reveal motion={motion === 'on'}>
-                <StatsBoard request={request} motion={motion === 'on'} />
-              </Reveal>
-            )}
-
-            <div className="split">
-              <section className="panel">
-                <div className="panel-head">
-                  <div>
-                    <h2>Benim zimmetlerim</h2>
-                    <p className="muted">Sende duran ekipmanlar.</p>
-                  </div>
-                </div>
-                <div className="mini-list">
-                  {myActive.map((a) => (
-                    <article key={a.id}>
-                      <div>
-                        <strong>{itemById.get(a.item_id)?.name ?? `Ürün #${a.item_id}`}</strong>
-                        <small>{a.quantity} adet · {a.returned_quantity} iade edildi</small>
-                      </div>
-                      <span className="status in_use">Sende</span>
-                    </article>
-                  ))}
-                  {myActive.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🎒</span>Üzerinde zimmetli ekipman yok.</p>}
-                </div>
-              </section>
-
-              <section className="panel">
-                <div className="panel-head">
-                  <div>
-                    <h2>Kulüp akışı</h2>
-                    <p className="muted">Son duyuru ve başarılar.</p>
-                  </div>
-                  <button className="link-button" onClick={() => setView('club')}>Tümü →</button>
-                </div>
-                <div className="mini-list">
-                  {feed.slice(0, 4).map((p) => (
-                    <article key={`f-${p.id}-${p.title}`}>
-                      <div>
-                        <strong>{p.title}</strong>
-                        <small>{p.summary}</small>
-                      </div>
-                      <small className="muted">{p.date}</small>
-                    </article>
-                  ))}
-                  {feed.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">📭</span>Henüz yayınlanmış duyuru yok.</p>}
-                </div>
-              </section>
-            </div>
-
-            {staff && (
-              <section className="panel attention-panel">
-                <div className="panel-head">
-                  <div>
-                    <h2>Dikkat gerekiyor</h2>
-                    <p className="muted">Minimumun altındaki stoklar.</p>
-                  </div>
-                  <button className="link-button" onClick={() => setView('inventory')}>Envantere git →</button>
-                </div>
-                <div className="mini-list">
-                  {lowStockItems.slice(0, 5).map((i) => (
-                    <article key={i.id}>
-                      <div>
-                        <strong>{i.name}</strong>
-                        <small>stok {i.quantity} · min. {i.min_quantity}</small>
-                      </div>
-                      <button onClick={() => void restock(i)}>Stok gir</button>
-                    </article>
-                  ))}
-                  {lowStockItems.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">✅</span>Tüm stoklar güvenli seviyede.</p>}
-                </div>
-              </section>
-            )}
-
-            {/* Aynı hedefler soldaki menüde de var: tekrar şeridi kaldırıldı
-                (arayüzü sadeleştirmek için — menü yeterli). */}
-          </div>
-        )}
-          </>
-        )}
-      </section>
-
-      <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
-      {dialog}
-      {formDialog}
-
-      {showAssignModal && selectedItem && (
-        <div className="modal-backdrop">
-          <div className="modal">
-            <button className="modal-close" onClick={() => setShowAssignModal(false)}>×</button>
-            <h2>Zimmet oluştur</h2>
-            <form onSubmit={createAssignment}>
-              <label>Üye
-                <select value={assignUserId} onChange={(e) => setAssignUserId(e.target.value)} required>
-                  <option value="">Seçiniz…</option>
-                  {users.filter((u) => u.active !== false && u.id !== me?.id).map((u) => (
-                    <option key={u.id} value={u.id}>{u.full_name || u.username} ({roleName(u.role)})</option>
-                  ))}
-                </select>
-              </label>
-              {users.length === 0 && <p className="hint">Üye listesi boş görünüyor — önce yönetim panelinden kullanıcı ekleyin.</p>}
-              <label>Miktar<input type="number" min="1" max={selectedItem.quantity} value={assignQty} onChange={(e) => setAssignQty(e.target.value)} required /></label>
-              <label>Son iade tarihi (opsiyonel)
-                <input type="date" value={assignDueDate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setAssignDueDate(e.target.value)} />
-              </label>
-              <p className="hint">📅 Son iade tarihi verirsen gecikme olduğunda panelde kırmızı uyarı çıkar.</p>
-              <button className="primary-button">Kaydet</button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {qrItem && (
-        <div className="modal-backdrop" onClick={() => setQrItem(null)}>
-          <div className="modal qr-modal" onClick={(e) => e.stopPropagation()}>
-            <button className="modal-close" onClick={() => setQrItem(null)}>×</button>
-            <h2>QR etiket</h2>
-            <p className="hint">Bu kodu telefondan okutarak ürün sayfasına ve hızlı zimmet ekranına ulaş.</p>
-            <div className="qr-holder">
-              <QRCodeSVG
-                value={`KLUP|${qrItem.serial_number || qrItem.id}|${qrItem.name}`}
-                size={200}
-                level="M"
-                includeMargin
-                bgColor="#ffffff"
-                fgColor="#0f172a"
-              />
-            </div>
-            <p className="qr-value"><code>{qrItem.serial_number || `KLUP-${qrItem.id}`}</code></p>
-            <p className="muted"><strong>{qrItem.name}</strong> · {qrItem.quantity} adet · {statusLabels[qrItem.status]}</p>
-            <div className="row-actions">
-              <button onClick={() => window.print()}>🖨️ Yazdır</button>
-              <button onClick={() => { setSelectedItem(qrItem); setShowAssignModal(true); setQrItem(null) }}>Zimmetle</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {editItem && (
-        <div className="modal-backdrop">
-          <div className="modal">
-            <button className="modal-close" onClick={() => setEditItem(null)}>×</button>
-            <h2>Ürünü düzenle</h2>
-            <form onSubmit={saveItem}>
-              <label>Ürün adı<input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required /></label>
-              <label>Minimum stok<input type="number" min="0" value={editForm.min_quantity} onChange={(e) => setEditForm({ ...editForm, min_quantity: Number(e.target.value) })} required /></label>
-              <label>Durum
-                <select value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
-                  {Object.entries(statusLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-                </select>
-              </label>
-              <label>Görsel bağlantısı (URL)
-                <input
-                  value={editForm.image_url}
-                  onChange={(e) => setEditForm({ ...editForm, image_url: e.target.value })}
-                  placeholder="https://…/urun-gorseli.jpg"
-                />
-              </label>
-              <label>Teknik özellikler (JSON)
-                <input
-                  value={editForm.specs}
-                  onChange={(e) => setEditForm({ ...editForm, specs: e.target.value })}
-                  placeholder='{"cpu":"i5-12400","ram":"16GB","gpu":"RTX 3060"}'
-                />
-              </label>
-              {editForm.specs.trim().startsWith('{') && (() => {
-                try {
-                  const parsed = JSON.parse(editForm.specs) as Record<string, string>
-                  return (
-                    <p className="hint specs-preview">
-                      {Object.entries(parsed).map(([k, v]) => (
-                        <span key={k}><b>{k.toUpperCase()}</b> {String(v)}</span>
-                      ))}
-                    </p>
-                  )
-                } catch {
-                  return <p className="hint warning">⚠️ JSON geçerli değil; kaydederken boş olur.</p>
-                }
-              })()}
-              <p className="hint">💻 Bilgisayar/kamera gibi ürünler için CPU, RAM, GPU, disk gibi bilgileri JSON olarak yaz.</p>
-              <p className="hint">🖼️ Görsel internetten link olarak eklenir — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılırsa kaldırılır.</p>
-              <p className="hint">🔢 Stok sayısı bu formda <b>güncellenmez</b>: miktar yalnızca “Stok gir” / “Çıkış” hareketleriyle değişir ve her değişim kayda geçer. Şu anki miktar: <b>{editItem.quantity}</b> adet.</p>
-              <button className="primary-button">Kaydet</button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Yüzen sohbet: 7 günlük, kulüp geneli + ekip odaları */}
-      <ChatWidget request={request} me={me} staff={staff} askConfirm={askConfirm} />
-      <PwaInstallHint />
-    </main>
-  )
-}
-
-type ClubProps = {
-  feed: Publication[]
-  staff: boolean
-}
-/**
- * Kulup akisi: duyurular ve basarilar.
- * Bu alan her rol acik — junior da kulup icerigini gorebilsin.
- * (Kod arşivi bölümü kaldırıldı: artık panelden yönetilmiyor.)
- */
-function ClubFeed({ feed, staff }: ClubProps) {
-  const [open, setOpen] = useState<number | null>(null)
-
-  const published = feed.filter((p) => !p.status || p.status === 'published')
-  const drafts = feed.filter((p) => p.status === 'draft' || p.status === 'archived')
-
-  return (
-    <div className="club-page">
-      <section className="club-hero">
-        <div>
-          <p className="eyebrow">CZAL SOFTWARE TOPLULUĞU</p>
-          <h1>Kulüp akışı</h1>
-          <p className="muted">Duyurular ve başarılar — hepsi tek akışta.</p>
-        </div>
-        <div className="club-counts">
-          <span><b>{published.length}</b> yayın</span>
-        </div>
-      </section>
-
-      {staff && drafts.length > 0 && (
-        <p className="draft-note">📝 {drafts.length} taslak/arşiv kaydı burada görünmez — yönetim panelinden yayınlayabilirsin.</p>
-      )}
-
-      {/* Duyuru akışı: her kart başlığına tıklanınca açılıp kapanır (akordiyon).
-          Önce buton sadece `content` doluyken çıkıyordu; içeriği boş duyurularda
-          hiç görünmediği için kart hiç açılmıyordu. */}
-      <section className="timeline">
-        {(published.length ? published : drafts).map((p) => {
-          const isOpen = open === p.id
-          const body = [p.content, p.summary].filter(Boolean).join('\n\n')
-          return (
-            <article className={`timeline-card ${isOpen ? 'open' : ''}`} key={`c-${p.id}-${p.title}`}>
-              <span className="timeline-dot" aria-hidden="true" />
-              <button
-                type="button"
-                className="timeline-head"
-                aria-expanded={isOpen}
-                onClick={() => setOpen(isOpen ? null : p.id)}
-              >
-                <span className="timeline-head-text">
-                  <small>{p.date}</small>
-                  <strong>{p.title}</strong>
-                  {!isOpen && p.summary && <small className="timeline-teaser">{p.summary}</small>}
-                </span>
-                <span className="nav-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
-              </button>
-              {p.image_url && (
-                <img
-                  className="timeline-image"
-                  src={p.image_url}
-                  alt=""
-                  loading="lazy"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-                />
-              )}
-              {isOpen && <div className="timeline-body">{body}</div>}
-            </article>
-          )
-        })}
-        {feed.length === 0 && (
-          <p className="empty"><span className="empty-illustration" aria-hidden="true">📣</span>Henüz yayınlanmış duyuru veya başarı yok. İlk duyuru yayınlandığında burada olacak.</p>
-        )}
-
-      </section>
-    </div>
-  )
-}
-
-/**
- * Kod arşivi — üyelere açık depo ve proje listesi.
- *
- * Bu ekran kulüp akışından ayrıldı: sidebar'da "Kod" adıyla kendi
- * kategorisinde duruyor. Yönetim panelinden kaldırıldığı için burada
- * yalnızca GÖRÜNTÜLEME var — kayıt ekleme/düzenleme yetkisi yok.
- *
- * Veri `/api/v1/code-archive` uç noktasından gelir; endpoint yerinde
- * durduğu için arayüzden kaldırmak veriyi bozmadı.
- */
-function CodeArchivePage({ request }: { request: (path: string, options?: RequestInit) => Promise<any> }) {
-  const [codes, setCodes] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
-
-  // request her render'da yeni bir fonksiyon olabilir; effect'i sonsuz
-  // döngüye sokmamak için bağımlılığa almıyoruz (ClubFeed'deki desen).
-  const requestRef = useRef(request)
-  requestRef.current = request
-
-  useEffect(() => {
-    let alive = true
-    void requestRef.current('/api/v1/code-archive')
-      .then((rows) => { if (alive) setCodes(Array.isArray(rows) ? rows : []) })
-      .catch(() => { if (alive) setCodes([]) })
-      .finally(() => { if (alive) setLoading(false) })
-    return () => { alive = false }
-  }, [])
-
-  const filtered = codes.filter((c) => `${c.title ?? ''} ${c.description ?? ''} ${c.language ?? ''}`
-    .toLocaleLowerCase('tr-TR').includes(query.trim().toLocaleLowerCase('tr-TR')))
-
-  return (
-    <div className="code-page">
-      <section className="club-hero">
-        <div>
-          <p className="eyebrow">CZAL SOFTWARE · KOD ARŞİVİ</p>
-          <h1>Kod arşivi</h1>
-          <p className="muted">
-            Kulüp depoları ve projeleri — kopyalayıp kendi çalışman üzerine kur.
-          </p>
-        </div>
-        <div className="club-counts"><span><b>{codes.length}</b> kayıt</span></div>
-      </section>
-
-      <div className="toolbar team-search">
-        <input
-          placeholder="Proje veya dil ara…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Kod arşivinde ara"
-        />
-      </div>
-
-      <div className="code-grid">
-        {filtered.map((c) => {
-          // Drive paylaşım bağlantısı doğrudan <img src> olmaz; thumbnail'a çevir.
-          const thumb = codeImageUrl(c.image_url)
-          const isDrive = /(drive|docs)\.google\.com/i.test(c.repository_url || '')
-          return (
-            <article className="code-card" key={c.id}>
-              {thumb && (
-                <div className="code-card-media">
-                  <img
-                    src={thumb}
-                    alt={c.title ? `${c.title} ekran görüntüsü` : 'Proje görseli'}
-                    loading="lazy"
-                    // Bozuk/izinli olmayan Drive baglantisi karti bosaltmasin:
-                    // gorsel gizlenir, metin ve baglantilar kalir.
-                    onError={(e) => {
-                      const el = e.currentTarget as HTMLImageElement
-                      const box = el.parentElement
-                      if (box) box.style.display = 'none'
-                    }}
-                  />
-                </div>
-              )}
-              <header>
-                <strong>{c.title}</strong>
-                {c.language && <span className="lang-chip">{c.language}</span>}
-              </header>
-              <p>{c.description || 'Açıklama eklenmemiş.'}</p>
-              <footer>
-                {c.version && <small>v{c.version}</small>}
-                {c.repository_url && (
-                  <a
-                    href={c.repository_url}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                  >
-                    {/* Drive baglantisi bir depo degil, indirme dosyasi. */}
-                    {isDrive ? 'Dosyayı aç →' : 'Depoya git →'}
-                  </a>
-                )}
-              </footer>
-            </article>
-          )
-        })}
-        {loading && <p className="muted">Kod arşivi yükleniyor…</p>}
-        {!loading && filtered.length === 0 && (
-          <p className="empty">
-            <span className="empty-illustration" aria-hidden="true">🗂️</span>
-            {codes.length === 0
-              ? 'Henüz kod kaydı yok. Kulüp projeleri eklendiğinde burada görünecek.'
-              : 'Aramana uyan kayıt yok. Farklı bir kelime dene.'}
-          </p>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** Ekip rehberi: kulup uyelileri herkese acik kisa liste. */
-function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
-  const [query, setQuery] = useState('')
-  const filtered = members.filter((m) =>
-    `${m.name ?? ''} ${m.team_role ?? ''} ${m.role ?? ''}`.toLocaleLowerCase('tr-TR').includes(query.toLocaleLowerCase('tr-TR')))
-
-  return (
-    <div className="team-page">
-      <section className="club-hero">
-        <div>
-          <p className="eyebrow">CZAL SOFTWARE EKİBİ</p>
-          <h1>Ekip rehberi</h1>
-          <p className="muted">Kulüpteki arkadaşlarını ve rollerini buradan görebilirsin.</p>
-        </div>
-        <div className="club-counts"><span><b>{members.length}</b> üye</span></div>
-      </section>
-
-      <div className="toolbar team-search">
-        <input placeholder="İsim veya görev ara…" value={query} onChange={(e) => setQuery(e.target.value)} />
-      </div>
-
-      <div className="team-grid">
-        {filtered.map((m) => (
-          <article className="team-card" key={m.id}>
-            {/* Varsa gerçek fotoğraf; yoksa isimden üretilen avatar. */}
-            {m.avatar_url ? (
-              <img
-                className="avatar large"
-                src={driveThumbnailUrl(m.avatar_url)}
-                alt={m.name || m.full_name || 'Üye'}
-                loading="lazy"
-                onError={(e) => {
-                  const el = e.currentTarget as HTMLImageElement
-                  el.style.display = 'none'
-                  el.nextElementSibling?.removeAttribute('hidden')
-                }}
-              />
-            ) : null}
-            <span className="avatar large" hidden={!!m.avatar_url}>
-              {initials(m.name || m.full_name)}
-            </span>
-            <strong>{m.name || m.full_name || 'İsimsiz'}</strong>
-            <small>{m.team_role || m.role || 'Üye'}</small>
-            <span className="team-meta">{m.grade ? `${m.grade}` : m.category === 'student' ? 'Öğrenci' : (m.category ?? '')}</span>
-          </article>
-        ))}
-        {filtered.length === 0 && (
-          <p className="empty">
-            <span className="empty-illustration" aria-hidden="true">👥</span>
-            {query ? `"${query}" için eşleşen üye yok.` : (me ? 'Üye kayıtları henüz oluşturulmadı — admin üyeleri eklediğinde burada görünecek.' : 'Üye listesi mevcut değil.')}
-          </p>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** PWA yükleme istemi (Chrome/Android): siteyi ana ekrana eklemeyi önerir. */
-function PwaInstallHint() {
-  const [deferred, setDeferred] = useState<any>(null)
-  const [dismissed, setDismissed] = useState(
-    () => localStorage.getItem('pwa_hint_dismissed') === '1',
-  )
-  useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault()
-      setDeferred(e)
-    }
-    window.addEventListener('beforeinstallprompt', onPrompt)
-    return () => window.removeEventListener('beforeinstallprompt', onPrompt)
-  }, [])
-  if (!deferred || dismissed) return null
-  const close = () => { localStorage.setItem('pwa_hint_dismissed', '1'); setDismissed(true) }
-  return (
-    <div className="pwa-hint" role="status">
-      <span>📲 Siteyi telefonuna ekle — çevrimdışı da açılsın.</span>
-      <button className="primary-button small" onClick={async () => {
-        deferred.prompt()
-        await deferred.userChoice
-        setDeferred(null)
-      }}>Yükle</button>
-      {/* Kapatma düğmesi: "×" karakterine ve sınıfa güveniyordu — mobilde
-          alt barın (Dock) altında kaldığı için basılamıyordu. Artık
-          44x44 dokunma alanı var ve `z-index` alt barın üstünde. */}
-      <button className="pwa-hint__close" aria-label="İpucu kapat" onClick={close}>×</button>
-    </div>
-  )
-}
-
-/** Son görülen: üye kaldığı yerden devam etsin. */
-function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
-  items: Item[]; assignments: Assignment[]; users: any[]; me: any
-  lastView: string | null
-  onJump: (v: any) => void
-}) {
-  const itemName = (id: number) => items.find((i) => i.id === id)?.name ?? `Ürün #${id}`
-  const myOpen = assignments.filter((a) => !a.returned_at && a.user_id === me?.id)
-  const othersOpen = assignments.filter((a) => !a.returned_at && a.user_id !== me?.id)
-  const today = new Date().toISOString().slice(0, 10)
-  const viewNames: Record<string, string> = {
-    inventory: '□ Envanter', plans: '📅 Planlar', board: '🤝 Ekip panosu',
-    club: '📣 Kulüp akışı', members: '🪪 Üyeler', loans: '🎒 Ödünç talepleri',
-    maintenance: '🔧 Bakım', map: '🧭 Kulüp alanları', admin: '⚙ Yönetim paneli',
-    team: '👥 Ekip rehberi', settings: '👤 Ayarlar', code: '🗂 Kod arşivi',
-  }
-  const lateOnes = othersOpen.filter((a) => a.due_date && a.due_date < today)
-  return (
-    <div className="resume-page">
-      <Reveal motion={true}>
-        <section className="club-hero">
-          <div>
-            <p className="eyebrow">CZAL SOFTWARE · DEVAM ET</p>
-            <h1>Kaldığın yer</h1>
-            <p className="muted">Sende ne var, kulüpte ne bekliyor? Tek ekrandan devam et.</p>
-          </div>
-          {lastView && viewNames[lastView] && (
-            <button className="primary-button" onClick={() => onJump(lastView)}>
-              ▶ {viewNames[lastView]} sayfasına dön
-            </button>
-          )}
-        </section>
-      </Reveal>
-
-      <div className="resume-grid">
-        <Reveal motion={true}>
-          <div className="panel">
-            <div className="panel-head">
-              <div><h2>🎒 Sende duranlar</h2><p className="muted">{myOpen.length} zimmet</p></div>
-            </div>
-            <div className="admin-list">
-              {myOpen.map((a) => (
-                <article key={a.id}>
-                  <span>
-                    <strong>{itemName(a.item_id)}</strong> · {a.quantity - (a.returned_quantity ?? 0)} adet
-                    {a.due_date && (
-                      <small className={a.due_date < today ? 'danger-text' : 'muted'}>
-                        {' '}· iade {a.due_date}
-                      </small>
-                    )}
-                  </span>
-                </article>
-              ))}
-              {myOpen.length === 0 && <p className="empty">Üzerinde zimmetli ekipman yok.</p>}
-            </div>
-          </div>
-        </Reveal>
-
-        <Reveal motion={true}>
-          <div className="panel">
-            <div className="panel-head">
-              <div><h2>⏳ Gecikenler</h2><p className="muted">İade tarihi geçmiş zimmetler</p></div>
-            </div>
-            <div className="admin-list">
-              {lateOnes.map((a) => (
-                <article key={a.id} className="overdue">
-                  <span>
-                    <strong>{itemName(a.item_id)}</strong> ·{' '}
-                    {users.find((u) => u.id === a.user_id)?.full_name ?? `Üye #${a.user_id}`} · {a.due_date}
-                  </span>
-                </article>
-              ))}
-              {lateOnes.length === 0 && <p className="empty">Geciken zimmet yok 🎉</p>}
-            </div>
-          </div>
-        </Reveal>
-
-        <Reveal motion={true}>
-          <div className="panel">
-            <div className="panel-head">
-              <div><h2>🧭 Kaldığın yer</h2><p className="muted">Son açtığın sayfa</p></div>
-            </div>
-            <p className="hint">
-              {lastView && viewNames[lastView]
-                ? <>Son baktığın sayfa: <b>{viewNames[lastView]}</b></>
-                : 'Henüz sayfa geçmişi yok.'}
-            </p>
-            <div className="row-actions">
-              {Object.entries(viewNames).slice(0, 6).map(([key, label]) => (
-                <button key={key} onClick={() => onJump(key)}>{label}</button>
-              ))}
-            </div>
-          </div>
-        </Reveal>
-      </div>
-    </div>
-  )
-}
-
-/**
- * Üyeler: her rolün görebildiği, hassas veri içermeyen üye dizini.
- * E-posta/telefon bilerek gösterilmez (veri sızıntısını önlemek için).
- */
-/**
- * Üye kartı için avatar: kayıtta `avatar_url` varsa onu kullan; yoksa isimden
- * üretilen sıcak tonlu SVG (isteğe göre fotoğraf eklenebilme desteği).
- *
- * ÖNEMLİ: Kullanıcı Google Drive paylaşım bağlantısı yapıştırabilir
- * (".../file/d/<id>/view?usp=drive_link"). Bu adres bir <img src> olarak
- * ÇALIŞMAZ — tarayıcı resim değil HTML sayfası alır ve `onError` tetiklenir.
- * Bu yüzden `driveThumbnailUrl()` ile thumbnail'a çevrilir. Dosyanın Drive'da
- * "herkese açık" olması bu çevrimden bağımsızdır; paylaşım kapalıysa yine de
- * görsel gelmez (sistem yöneticisine dosyayı paylaşması gerekir).
- */
-function memberAvatarUrl(name: string, url?: string | null): string {
-  if (url) return driveThumbnailUrl(url)
-  const letters = initials(name)
-  const hue = [...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="560">`
-    + `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">`
-    + `<stop offset="0" stop-color="hsl(${hue},72%,56%)"/>`
-    + `<stop offset="1" stop-color="hsl(${(hue + 48) % 360},64%,36%)"/>`
-    + `</linearGradient></defs><rect width="400" height="560" fill="url(#g)"/>`
-    + `<text x="200" y="330" font-family="DM Sans, sans-serif" font-size="150" font-weight="700" `
-    + `fill="rgba(255,255,255,.92)" text-anchor="middle">${letters}</text></svg>`
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
-}
-
-/** Kod arşivi kartındaki görsel: yüklenemezse boş döner (kart bozulmaz). */
-function codeImageUrl(raw?: string | null): string {
-  return driveThumbnailUrl(raw)
-}
-
-function MembersPage({ directory, me }: { directory: DirectoryEntry[]; me: any | null }) {
-  const [query, setQuery] = useState('')
-  const [roleFilter, setRoleFilter] = useState<'all' | Role>('all')
-  const categoryLabels: Record<string, string> = {
-    student: 'Öğrenci', alumni: 'Mezun', teacher: 'Öğretmen', other: 'Diğer',
-  }
-  const filtered = useMemo(() => directory.filter((m) => {
-    const q = query.trim().toLocaleLowerCase('tr-TR')
-    const matchQuery = !q
-      || m.full_name.toLocaleLowerCase('tr-TR').includes(q)
-      || (m.team_role ?? '').toLocaleLowerCase('tr-TR').includes(q)
-    const matchRole = roleFilter === 'all' || m.role === roleFilter
-    return matchQuery && matchRole
-  }), [directory, query, roleFilter])
-  const counts = useMemo(() => ({
-    total: directory.length,
-    staff: directory.filter((m) => m.role !== 'junior').length,
-  }), [directory])
-
-  return (
-    <div className="members-page">
-      <section className="club-hero">
-        <div>
-          <p className="eyebrow">CZAL SOFTWARE · KULÜP NÜFUSU</p>
-          <h1>Üyeler</h1>
-          <p className="muted">Kulüpteki onaylı üyeler, görevleri ve rolleri. E-posta ve telefon bilgileri gizli tutulur.</p>
-        </div>
-        <div className="club-counts">
-          <span><b>{counts.total}</b> üye</span>
-          <span><b>{counts.staff}</b> yetkili</span>
-        </div>
-      </section>
-
-      <div className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>Üye listesi</h2>
-            <p className="muted">{filtered.length} kişi gösteriliyor.</p>
-          </div>
-          <div className="toolbar">
-            <input placeholder="İsim veya görev ara…" value={query} onChange={(e) => setQuery(e.target.value)} />
-            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | Role)} aria-label="Rol filtresi">
-              <option value="all">Tüm roller</option>
-              <option value="admin">Admin</option>
-              <option value="senior">Senior</option>
-              <option value="junior">Junior</option>
-            </select>
-          </div>
-        </div>
-        <div className="member-profile-grid">
-          {filtered.map((m) => {
-            const handle = (m.full_name || 'uye')
-              .toLocaleLowerCase('tr-TR')
-              .replace(/[^\p{L}\p{N}]+/gu, '.')
-              .replace(/^\.+|\.+$/g, '')
-            return (
-              <ProfileCard
-                key={m.id}
-                className={`member-pc ${m.id === me?.id ? 'is-me' : ''}`}
-                /* Drive paylaşım bağlantısı thumbnail'a çevrilir; aksi hâlde
-                   <img> sayfa alır ve fotoğraf yerine boş kart çıkar. */
-                avatarUrl={driveThumbnailUrl((m as any).avatar_url)}
-                // Fotoğraf yoksa ya da bağlantı bozuksa isimden üretilen avatar.
-                fallbackAvatarUrl={memberAvatarUrl(m.full_name)}
-                name={m.full_name + (m.id === me?.id ? ' (sen)' : '')}
-                title={m.team_role || roleName(m.role)}
-                handle={handle}
-                status={m.category ? categoryLabels[m.category] ?? m.category : 'Üye'}
-                /* "Notlara git" butonu kaldirildi: kartin altindaki kullanici
-                   seridini isimlerle birlestiriyor, isim altta gorusunmuyordu.
-                   Kullaniciya ulasmanin yolu kulup sohbeti. */
-                showUserInfo={false}
-              />
-            )
-          })}
-        </div>
-        {filtered.length === 0 && (
-          <p className="empty">
-            <span className="empty-illustration" aria-hidden="true">🪪</span>
-            {directory.length === 0
-              ? 'Henüz onaylı üye yok. Başvurular yönetim panelinden onaylandıkça burada görünecek.'
-              : 'Aramana uyan üye yok. Farklı bir kelime dene.'}
-          </p>
-        )}
-      </div>
-    </div>
-  )
-}
-
-type TeamBoardProps = {
-  staff: boolean
-  me: any | null
-  users: any[]
-  request: (path: string, options?: RequestInit) => Promise<any>
-  setNotice: (v: string) => void
-  setError: (v: string) => void
-}
-
-/**
- * Ekip panosu: ekibe görev verme (son teslim + süre), ilerleme paylaşma,
- * ekip duyurusu ve konuşma akışı. İlerleme güncellendiğinde akışa otomatik
- * mesaj düşer.
- */
-function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoardProps) {
-  const [teams, setTeams] = useState<Team[]>([])
-  const [teamId, setTeamId] = useState<number | null>(null)
-  const [tasks, setTasks] = useState<TeamTask[]>([])
-  const [messages, setMessages] = useState<TeamMessage[]>([])
-  const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const [msgText, setMsgText] = useState('')
-  const [announce, setAnnounce] = useState(false)
-  // Duyurular & konuşmalar paneli: sohbet gibi açılıp kapatılabilsin
-  // (ekip panosunda görevlere odaklanmak isteyen paneli gizlesin).
-  const [chatPanelOpen, setChatPanelOpen] = useState(true)
-  const [taskForm, setTaskForm] = useState({ title: '', description: '', due_date: '' })
-  const [showTaskForm, setShowTaskForm] = useState(false)
-  const { askText, askConfirm, dialog } = useAsk()
-  // request her render'da yenilenir; sonsuz donguyu onlemek icin ref.
-  const requestRef = useRef(request)
-  requestRef.current = request
-
-  // Ekipleri tek sefer yukle.
-  useEffect(() => {
-    let alive = true
-    void requestRef.current('/api/v1/teams')
-      .then((t: Team[]) => { if (alive) setTeams(Array.isArray(t) ? t : []) })
-      .catch(() => { if (alive) setTeams([]) })
-      .finally(() => { if (alive) setLoading(false) })
-    return () => { alive = false }
-  }, [])
-
-  // Secili ekibin gorevleri + konusma akisi.
-  useEffect(() => {
-    if (teamId == null) { setTasks([]); setMessages([]); return }
-    let alive = true
-    void Promise.all([
-      requestRef.current(`/api/v1/teams/${teamId}/tasks`),
-      requestRef.current(`/api/v1/teams/${teamId}/messages`),
-    ])
-      .then(([tk, ms]: [TeamTask[], TeamMessage[]]) => {
-        if (!alive) return
-        setTasks(Array.isArray(tk) ? tk : [])
-        setMessages(Array.isArray(ms) ? ms : [])
-      })
-      .catch(() => { if (alive) { setTasks([]); setMessages([]) } })
-    return () => { alive = false }
-  }, [teamId])
-
-  // Ilk ekibi otomatik sec.
-  useEffect(() => {
-    if (teamId == null && teams.length > 0) setTeamId(teams[0].id)
-  }, [teams, teamId])
-
-  async function refreshBoard(id: number) {
-    const [tk, ms] = await Promise.all([
-      request(`/api/v1/teams/${id}/tasks`),
-      request(`/api/v1/teams/${id}/messages`),
-    ])
-    setTasks(tk)
-    setMessages(ms)
-  }
-
-  const daysLeft = (due?: string | null): number | null => {
-    if (!due) return null
-    const ms = new Date(`${due}T23:59:59`).getTime() - Date.now()
-    return Math.ceil(ms / 86400000)
-  }
-
-  async function createTeam() {
-    const name = await askText({
-      title: 'Yeni ekip kur',
-      label: 'Ekip adı',
-      placeholder: 'örn. Yazılım Ekibi, Turnuva Ekibi',
-      confirmText: 'Devam',
-    })
-    if (!name?.trim()) return
-    const description = await askText({
-      title: `“${name.trim()}” açıklaması`,
-      label: 'Açıklama (opsiyonel)',
-      placeholder: 'Ekibin ne yaptığını bir cümleyle yaz',
-      confirmText: 'Ekibi kur',
-    })
-    if (description === null) return
-    try {
-      const team = await request('/api/v1/teams', {
-        method: 'POST',
-        body: JSON.stringify({ name: name.trim(), description }),
-      })
-      setTeams((prev) => [...prev, team])
-      setTeamId(team.id)
-      setNotice(`“${team.name}” ekibi kuruldu 🤝`)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ekip kurulamadı.')
-    }
-  }
-
-  /** Staff: ekibe gorev verir (son teslim tarihi = yer taninan sure). */
-  async function createTask(event: FormEvent) {
-    event.preventDefault()
-    if (teamId == null) return
-    setBusy(true)
-    try {
-      await request(`/api/v1/teams/${teamId}/tasks`, {
-        method: 'POST',
-        body: JSON.stringify({
-          title: taskForm.title,
-          description: taskForm.description || null,
-          due_date: taskForm.due_date || null,
-        }),
-      })
-      setNotice('Görev verildi ✅ Ekip panosuna düştü.')
-      setTaskForm({ title: '', description: '', due_date: '' })
-      setShowTaskForm(false)
-      await refreshBoard(teamId)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Görev oluşturulamadı.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  /** Ilerleme/durum guncellemesi: her uye yapabilir, akisa mesaj duser. */
-  async function patchTask(task: TeamTask, payload: Record<string, unknown>) {
-    try {
-      const updated = await request(`/api/v1/teams/${task.team_id}/tasks/${task.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      })
-      setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)))
-      const ms = await request(`/api/v1/teams/${task.team_id}/messages`)
-      setMessages(Array.isArray(ms) ? ms : [])
-      if (payload.progress != null) {
-        setNotice(`İlerleme %${payload.progress} olarak paylaşıldı — ekip akışına düştü.`)
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Görev güncellenemedi.')
-    }
-  }
-
-  async function removeTask(task: TeamTask) {
-    if (me?.role !== 'admin') {
-      setError('Görev silme yalnızca admin yetkisiyle yapılabilir.')
-      return
-    }
-    if (!(await askConfirm({
-      title: `“${task.title}” görevi silinsin mi?`,
-      body: 'Görev silme admin onayı gerektirir.',
-      tone: 'danger',
-      confirmText: 'Görevi sil',
-    }))) return
-    try {
-      await request(`/api/v1/teams/${task.team_id}/tasks/${task.id}`, { method: 'DELETE' })
-      setNotice('Görev silindi.')
-      await refreshBoard(task.team_id)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Görev silinemedi.')
-    }
-  }
-
-  async function sendMessage(event: FormEvent) {
-    event.preventDefault()
-    if (teamId == null || !msgText.trim()) return
-    setBusy(true)
-    try {
-      await request(`/api/v1/teams/${teamId}/messages`, {
-        method: 'POST',
-        body: JSON.stringify({
-          content: msgText.trim(),
-          kind: announce && staff ? 'announcement' : 'message',
-        }),
-      })
-      setMsgText('')
-      setAnnounce(false)
-      await refreshBoard(teamId)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Mesaj gönderilemedi.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const selected = teams.find((t) => t.id === teamId) ?? null
-  const authorName = (id: number | null) => {
-    if (id == null) return 'Sistem'
-    if (id === me?.id) return 'Sen'
-    const u = users.find((x) => x.id === id)
-    return u?.full_name || u?.username || `Üye #${id}`
-  }
-
-  return (
-    <div className="board-page">
-      <section className="club-hero">
-        <div>
-          <p className="eyebrow">CZAL SOFTWARE · EKİP PANOSU</p>
-          <h1>Ekip panosu</h1>
-          <p className="muted">Görevi ver, ilerlemeyi paylaş, yer tanınan süreyi takip et ve ekip içinde konuş.</p>
-        </div>
-        <div className="club-counts">
-          <span><b>{teams.length}</b> ekip</span>
-          <span><b>{tasks.filter((t) => t.status !== 'done').length}</b> açık görev</span>
-          {staff && <button className="primary-button small" onClick={() => void createTeam()}>+ Ekip kur</button>}
-        </div>
-      </section>
-
-      {loading && <p className="muted">Ekipler yükleniyor…</p>}
-
-      {!loading && teams.length === 0 && (
-        <p className="empty">
-          <span className="empty-illustration" aria-hidden="true">🤝</span>
-          Henüz ekip kurulmamış.
-          {staff ? ' “+ Ekip kur” ile ilk ekibi oluştur; ardından görev ver ve akışı başlat.' : ''}
-        </p>
-      )}
-
-      {teams.length > 0 && (
-        <div className="team-tabs" role="tablist" aria-label="Ekip sekmeleri"
-          onKeyDown={(e) => {
-            // Sekme kalıbı (WCAG 2.1.1): ok tuşlarıyla gezinilebilir olmalı.
-            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
-            e.preventDefault()
-            const i = teams.findIndex((t) => t.id === teamId)
-            if (i < 0) return
-            const next = teams[(i + (e.key === 'ArrowRight' ? 1 : teams.length - 1)) % teams.length]
-            if (next) setTeamId(next.id)
-          }}
-        >
-          {teams.map((t) => (
-            <button
-              key={t.id}
-              role="tab"
-              aria-selected={teamId === t.id}
-              tabIndex={teamId === t.id ? 0 : -1}
-              className={teamId === t.id ? 'selected' : ''}
-              onClick={() => setTeamId(t.id)}
-            >
-              {t.name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {selected && (
-        <div className="board-grid">
-          <section className="panel tasks-panel">
-            <div className="panel-head">
-              <div>
-                <h2>📋 Görevler</h2>
-                <p className="muted">{selected.description || `${selected.name} ekibinin görevleri`}</p>
-              </div>
-              {staff && (
-                <button onClick={() => setShowTaskForm((v) => !v)}>
-                  {showTaskForm ? 'Vazgeç' : '+ Görev ver'}
-                </button>
-              )}
-            </div>
-
-            {showTaskForm && (
-              <form className="task-form" onSubmit={createTask}>
-                <label>Görev başlığı
-                  <input value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} required placeholder="örn. Kayıt formunu bitir" />
-                </label>
-                <label>Açıklama
-                  <input value={taskForm.description} onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })} placeholder="opsiyonel" />
-                </label>
-                <label>Yer tanınan süre (son teslim)
-                  <input type="date" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} />
-                </label>
-                <button className="primary-button" disabled={busy}>{busy ? 'Veriliyor…' : 'Görevi ver'}</button>
-              </form>
-            )}
-
-            <div className="task-list">
-              {tasks.map((t) => {
-                const left = daysLeft(t.due_date)
-                // Görev kartı: soldan kaydırınca arşiv / sil çubuğu açılır
-                // (React Bits SwipeRow). Yetki yoksa sadece okunur kalır.
-                const canManage = me?.role === 'admin'
-                const body = (
-                  <>
-                    <header>
-                      <strong>{t.title}</strong>
-                      <span className={`task-status ${t.status}`}>
-                        {t.status === 'done' ? '✅ Tamamlandı' : t.status === 'in_progress' ? '▶️ Devam ediyor' : '🆕 Açık'}
-                      </span>
-                    </header>
-                    {t.description && <p>{t.description}</p>}
-                    <footer className="task-meta">
-                      {t.due_date ? (
-                        <small className={`due ${left != null && left < 0 ? 'overdue' : ''}`}>
-                          🗓 {t.due_date} · {left == null ? '' : left < 0 ? `${Math.abs(left)} gün gecikti ⚠️` : left === 0 ? 'son gün!' : `${left} gün kaldı`}
-                        </small>
-                      ) : (
-                        <small className="due muted">⏱ Süre belirtilmemiş</small>
-                      )}
-                      {me?.role === 'admin' && (
-                        <button className="link-button" onClick={() => void removeTask(t)}>Sil</button>
-                      )}
-                    </footer>
-                    <div className="progress-row">
-                      <div className="progress-track" aria-hidden="true">
-                        <span style={{ width: `${t.progress}%` }} />
-                      </div>
-                      <strong>%{t.progress}</strong>
-                    </div>
-                    <div className="progress-actions">
-                      <input
-                        type="range" min={0} max={100} step={5}
-                        value={t.progress}
-                        aria-label={`İlerleme: %${t.progress}`}
-                        onChange={(e) => {
-                          const value = Number(e.target.value)
-                          setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, progress: value } : x)))
-                        }}
-                        onBlur={(e) => {
-                          const value = Number(e.currentTarget.value)
-                          if (value !== t.progress) {
-                            void patchTask(t, {
-                              progress: value,
-                              status: value >= 100 ? 'done' : value > 0 ? 'in_progress' : 'open',
-                            })
-                          }
-                        }}
-                      />
-                      <button
-                        title="İlerlemeyi kaydet ve ekip akışında paylaş"
-                        onClick={() => void patchTask(t, {
-                          progress: t.progress,
-                          status: t.progress >= 100 ? 'done' : t.progress > 0 ? 'in_progress' : 'open',
-                        })}
-                      >
-                        Paylaş
-                      </button>
-                    </div>
-                    <p className="progress-hint">İlerlemeni kaydettiğinde ekip akışına otomatik mesaj düşer.</p>
-                  </>
-                )
-                return (
-                  <SwipeRow
-                    key={t.id}
-                    label={`Görev: ${t.title}`}
-                    disabled={!canManage}
-                    actions={
-                      canManage
-                        ? [
-                            { id: 'archive', label: 'Arşiv', icon: '🗄️' },
-                            { id: 'delete', label: 'Sil', icon: '🗑️', dismiss: true },
-                          ]
-                        : []
-                    }
-                    onAction={(a) => {
-                      // Backend'de arşiv ucu yok: görevi "done" işaretleyip
-                      // kullanıcıya bildiriyoruz. Sil ise mevcut uçta.
-                      if (a.id === 'archive') {
-                        void patchTask(t, { status: 'done', progress: 100 })
-                        setNotice(`“${t.title}” arşivlendi 🗄️`)
-                      } else if (a.id === 'delete') {
-                        void removeTask(t)
-                      }
-                    }}
-                  >
-                    {body}
-                  </SwipeRow>
-                )
-              })}
-              {tasks.length === 0 && (
-                <p className="empty">
-                  <span className="empty-illustration" aria-hidden="true">🎯</span>
-                  {staff ? 'Bu ekibe henüz görev verilmedi. “+ Görev ver” ile başla.' : 'Ekibe henüz görev verilmedi.'}
-                </p>
-              )}
-            </div>
-          </section>
-
-          <section className={`panel chat-panel ${chatPanelOpen ? 'open' : 'closed'}`}>
-            <div className="panel-head">
-              <div>
-                <h2>💬 Duyurular & konuşmalar</h2>
-                <p className="muted">{chatPanelOpen ? 'Ekip içi mesajlar ve ekibe özel duyurular.' : 'Panel gizli — tekrar açmak için başlığa dokun.'}</p>
-              </div>
-              <button
-                className="panel-collapse"
-                onClick={() => setChatPanelOpen((v) => !v)}
-                aria-expanded={chatPanelOpen}
-                aria-controls="team-chat-body"
-                title={chatPanelOpen ? 'Paneli kapat' : 'Paneli aç'}
-              >
-                {chatPanelOpen ? '▲ Kapat' : '▼ Aç'}
-              </button>
-            </div>
-            <div id="team-chat-body" className="panel-collapse-body" hidden={!chatPanelOpen}>
-            <div className="chat-list">
-              {messages.map((m) => (
-                <article className={`chat-item ${m.kind}`} key={m.id}>
-                  <header>
-                    <strong>{m.kind === 'announcement' ? '📣 Duyuru · ' : ''}{authorName(m.user_id)}</strong>
-                    <small>{new Date(m.created_at).toLocaleString('tr-TR')}</small>
-                  </header>
-                  <p>{m.content}</p>
-                </article>
-              ))}
-              {messages.length === 0 && (
-                <p className="empty"><span className="empty-illustration" aria-hidden="true">💬</span>Henüz mesaj yok — ilk mesajı sen yaz.</p>
-              )}
-            </div>
-            <form className="chat-form" onSubmit={sendMessage}>
-              <textarea
-                value={msgText}
-                onChange={(e) => setMsgText(e.target.value)}
-                placeholder={staff && announce ? 'Duyuru metni…' : 'Ekip arkadaşlarına yaz…'}
-                rows={2}
-                required
-              />
-              <div className="chat-actions">
-                {staff && (
-                  <label className="check">
-                    <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.currentTarget.checked)} />
-                    📣 Duyuru olarak paylaş
-                  </label>
-                )}
-                <button className="primary-button" disabled={busy || !msgText.trim()}>Gönder →</button>
-              </div>
-            </form>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {dialog}
-    </div>
-  )
-}
-
-/** Planlar: kulüp etkinlikleri, aylık hedefler ve yol haritası. */
-
-/** Planlari iCal (.ics) olarak disa aktarir; takvim uygulamasina eklenir. */
-function downloadIcs(plans: Plan[]) {
-  const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z'
-  const day = (d: string) => d.replace(/-/g, '')
-  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
-  const events = plans.filter((p) => p.start_date || p.end_date).map((p) => {
-    // Tum gun etkinligi: [baslangic, bitis+1] araligi DTEND haric tutulur.
-    const start = day(p.start_date ?? p.end_date ?? '')
-    const end = day(p.end_date ?? p.start_date ?? '')
-    return [
-      'BEGIN:VEVENT',
-      `UID:plan-${p.id}@klup`,
-      `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${start}`,
-      `DTEND;VALUE=DATE:${day(new Date(new Date(end).getTime() + 86400000).toISOString().slice(0, 10))}`,
-      `SUMMARY:${esc(p.title)}`,
-      `DESCRIPTION:${esc([p.summary, p.content].filter(Boolean).join(' — '))}`,
-      `STATUS:${p.status === 'done' ? 'COMPLETED' : p.status === 'active' ? 'CONFIRMED' : 'TENTATIVE'}`,
-      'END:VEVENT',
-    ].join('\r\n')
-  })
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CZAL SOFTWARE//Kulup Planlari//TR',
-    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR'].join('\r\n')
-  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'kulup-planlari.ics'
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
-function PlansPage({ plans, staff }: { plans: Plan[]; staff: boolean }) {
-  const [filter, setFilter] = useState<'all' | Plan['status']>('all')
-  const shown = filter === 'all' ? plans : plans.filter((p) => p.status === filter)
-  const meta: Record<Plan['status'], { label: string; cls: string }> = {
-    planned: { label: '📅 Planlandı', cls: 'planned' },
-    active: { label: '▶️ Devam ediyor', cls: 'active' },
-    done: { label: '✅ Tamamlandı', cls: 'done' },
-  }
-  const range = (p: Plan) => {
-    if (p.start_date && p.end_date) return `${p.start_date} → ${p.end_date}`
-    if (p.start_date) return `${p.start_date}’den itibaren`
-    if (p.end_date) return `${p.end_date}’e kadar`
-    return 'Tarih belirtilmedi'
-  }
-  return (
-    <div className="plans-page">
-      <section className="club-hero">
-        <div>
-          <p className="eyebrow">CZAL SOFTWARE · YOL HARİTASI</p>
-          <h1>Planlar & etkinlikler</h1>
-          <p className="muted">Bu ay ne yapıyoruz, sırada ne var? Kulübün güncel planları ve etkinlik takvimi.</p>
-        </div>
-        <div className="club-counts">
-          <span><b>{plans.length}</b> plan</span>
-          <div className="export-buttons">
-            <div className="plans-filter">
-              {(['all', 'planned', 'active', 'done'] as const).map((s) => (
-                <button key={s} className={filter === s ? 'selected' : ''} onClick={() => setFilter(s)}>
-                  {s === 'all' ? 'Tümü' : planStatusLabels[s].replace(/^\S+\s/, '')}
-                </button>
-              ))}
-            </div>
-            <button onClick={() => downloadIcs(plans)} disabled={plans.length === 0}>⤓ Takvime ekle (.ics)</button>
-          </div>
-        </div>
-      </section>
-
-      <div className="plans-grid">
-        {shown.map((p) => {
-          const m = meta[p.status] ?? meta.planned
-          return (
-            <article className={`plan-card ${p.status}`} key={p.id}>
-              {p.image_url && (
-                <img
-                  className="plan-image"
-                  src={p.image_url}
-                  alt=""
-                  loading="lazy"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-                />
-              )}
-              <div className="plan-body">
-                <header>
-                  <span className={`plan-status ${m.cls}`}>{m.label}</span>
-                  <small className="plan-range">{range(p)}</small>
-                </header>
-                <h3>{p.title}</h3>
-                <p>{p.summary}</p>
-                {p.content && <p className="plan-content">{p.content}</p>}
-              </div>
-            </article>
-          )
-        })}
-        {shown.length === 0 && (
-          <p className="empty">
-            <span className="empty-illustration" aria-hidden="true">📅</span>
-            {plans.length === 0
-              ? <>Henüz plan eklenmemiş.
-                {staff ? ' Yönetim panelindeki “Planlar” sekmesinden ilk planı ekleyebilirsin.' : ' Yeni planlar burada görünecek.'}</>
-              : 'Bu durumda plan yok. Filtreyi değiştirip tüm planlara bakabilirsin.'}
-          </p>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** Resimli başarılar slaytı: görselli başarıları otomatik döndürür. */
-function AchievementSlider({ items, autoplay }: { items: Publication[]; autoplay?: boolean }) {
-  const withImages = items.filter((x) => Boolean(x.image_url))
-  const [index, setIndex] = useState(0)
-
-  useEffect(() => {
-    if (!autoplay || withImages.length <= 1) return
-    const timer = window.setInterval(() => {
-      setIndex((i) => (i + 1) % withImages.length)
-    }, 5000)
-    return () => window.clearInterval(timer)
-  }, [autoplay, withImages.length])
-
-  if (withImages.length === 0) return null
-  const safeIndex = index % withImages.length
-  const current = withImages[safeIndex]
-
-  return (
-    <div className="hero-slider" aria-roledescription="slayt gösterisi">
-      <div className="slider-frame" key={current.id}>
-        <img
-          src={current.image_url!}
-          alt={current.title}
-          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-        />
-        <div className="slider-caption">
-          <small>🏆 Başarı · {current.date}</small>
-          <h3>{current.title}</h3>
-          <p>{current.summary}</p>
-        </div>
-      </div>
-      {withImages.length > 1 && (
-        <div className="slider-dots">
-          {withImages.map((x, i) => (
-            <button
-              key={x.id}
-              className={i === safeIndex ? 'on' : ''}
-              onClick={() => setIndex(i)}
-              aria-label={`${i + 1}. slayt`}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onToggleTheme }: {
-  onLogin: () => void
-  onEnter?: () => void
-  loggedIn?: boolean
-  autoplay?: boolean
-  /** Giriş yapmadan da tema değiştirilebilsin (tercih localStorage'da kalır). */
-  theme?: 'light' | 'dark'
-  onToggleTheme?: () => void
-}) {
-  const [announcements, setAnnouncements] = useState<Publication[]>([])
-  const [achievements, setAchievements] = useState<Publication[]>([])
-  const [statsReady, setStatsReady] = useState(false)
-
-  useEffect(() => {
-    let alive = true
-    // Sayfa degisip geri gelinince eski sayilar ekranda kalmasin.
-    setAnnouncements([])
-    setAchievements([])
-    setStatsReady(false)
-    const get = async (path: string) => {
-      const response = await fetch(`${API}${path}`)
-      return response.ok ? response.json() : []
-    }
-    // NOT: /api/v1/plans BILERE OZEL (oturumsuz 401). Vitrin herkese acik
-    // oldugu icin cekilemez; bu yuzden sayac da tutulmaz. Yanlis bilgi
-    // gostermek yerine hero'da kilit rozeti kullanilir.
-    void Promise.all([
-      get('/api/v1/announcements'),
-      get('/api/v1/achievements'),
-    ])
-      .then(([a, b]) => {
-        if (!alive) return
-        setAnnouncements(Array.isArray(a) ? a : [])
-        setAchievements(Array.isArray(b) ? b : [])
-        setStatsReady(true)
-      })
-      .catch(() => { if (alive) setStatsReady(true) })
-    return () => { alive = false }
-  }, [])
-
-  return (
-    <main className="public-home">
-      {/* Tıklama kıvılcımları (React Bits ClickSpark): sayfanın tamamında hissedilir. */}
-      <ClickSpark sparkColor="rgba(255, 158, 90, 0.9)" sparkCount={7} sparkRadius={16} sparkSize={9}>
-      <nav className="public-nav">
-        <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
-        <div className="public-links">
-          {/* "Planlar" ve "Projeler" bağlantıları kaldırıldı: bölümler
-              yeni adlarını aldı (Başarılar / Etkinlikler). */}
-          <a href="#basarilar">Başarılar</a>
-          <a href="#iletisim">İletişim</a>
-        </div>
-        {onToggleTheme && (
-          <button
-            className="theme-toggle public"
-            onClick={onToggleTheme}
-            title="Giriş yapmadan tema değiştir"
-            aria-label="Tema değiştir"
-          >
-            {theme === 'light' ? '🌙 Koyu tema' : '☀️ Açık tema'}
-          </button>
-        )}
-        {loggedIn ? (
-          <button className="primary-button small" onClick={onEnter}>← Panele dön</button>
-        ) : (
-          <button className="primary-button small" onClick={onLogin}>Panele giriş</button>
-        )}
-      </nav>
-
-      <section className="hero-section">
-        <div className="hero-copy">
-          <span className="pill">● CZAL Software için geliştirildi</span>
-          <h1>Kulübün<br /><em>üretim alanı.</em></h1>
-          <p>Ekipman, stok, zimmet ve kulüp içeriğini sade bir çalışma alanında bir araya getir.</p>
-          <div className="hero-actions">
-            {/* Ana CTA: imleci takip eden specular parlama (React Bits Specular). */}
-            <SpecularButton onClick={onLogin}>
-              {loggedIn ? 'Panele dön →' : 'Sisteme giriş yap →'}
-            </SpecularButton>
-          </div>
-          <dl className="hero-stats">
-            <div><dt>{statsReady ? announcements.length : '…'}</dt><dd>duyuru</dd></div>
-            <div><dt>{statsReady ? achievements.length : '…'}</dt><dd>başarı</dd></div>
-            {/* Planlar üyelere özel; sayı vermek yerine kapı rozeti gösterilir. */}
-            <div><dt aria-hidden="true">🔒</dt><dd>üyelere özel takvim</dd></div>
-          </dl>
-        </div>
-        <div className="hero-art">
-          <span className="glow glow-one" />
-          <span className="glow glow-two" />
-          <span className="orbit orbit-one" />
-          <span className="orbit orbit-two" />
-          <span className="hero-mark">OX</span>
-        </div>
-      </section>
-
-      <section className="feature-grid">
-        {/* Kart adları sadeleştirildi: Stok / Zimmet / Üyelik / Vitrin. */}
-        <article className="feature-card"><span className="feature-icon">◈</span><h3>Stok</h3><p>Ürün, konum ve minimum stok takibini tek ekrandan yönet.</p></article>
-        <article className="feature-card"><span className="feature-icon">⇄</span><h3>Zimmet</h3><p>Üyelerin aldıkları envanterler kayıt altında.</p></article>
-        <article className="feature-card"><span className="feature-icon">✓</span><h3>Üyelik</h3><p>Üyeler adminlerin onayıyla katılabilir.</p></article>
-        <article className="feature-card"><span className="feature-icon">⌘</span><h3>Vitrin</h3><p>Duyurular, başarılar ve yaklaşan etkinlikler herkese açık.</p></article>
-      </section>
-
-      <section className="content-preview" id="basarilar">
-        <h2>Başarılar</h2>
-        <AchievementSlider items={achievements} autoplay={autoplay} />
-        <div className="public-card-grid">
-          {announcements.map((x) => (
-            <article className="public-card" key={x.id}>
-              {x.image_url && (
-                <img className="card-image" src={x.image_url} alt="" loading="lazy"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
-              )}
-              <small>📣 {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p>
-            </article>
-          ))}
-          {achievements.map((x) => (
-            <article className="public-card achievement" key={`a${x.id}`}>
-              {x.image_url && (
-                <img className="card-image" src={x.image_url} alt="" loading="lazy"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
-              )}
-              <small>🏆 Başarı · {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p>
-            </article>
-          ))}
-          {announcements.length === 0 && achievements.length === 0 && (
-            <article className="public-card"><small>YAKINDA</small><h3>İlk duyuru yolda</h3><p>Duyurular yayınlandığında burada görünecek.</p></article>
-          )}
-        </div>
-      </section>
-
-      {/* Etkinlikler/plans herkese acik DEGIL (/api/v1/plans oturumsuz 401).
-          Vitrinde sayi vermek yaniltici olurdu; onun yerine uyelere
-          yonlendiren bir cagri yapilir. Gercek takvim panelde "Takvim"dedir. */}
-      <section className="content-preview" id="etkinlikler">
-        <h2>Etkinlikler</h2>
-        <div className="public-card-grid">
-          <article className="public-card public-card-cta">
-            <small>ÜYELERE ÖZEL</small>
-            <h3>Etkinlik takvimi panelde</h3>
-            <p>Yaklaşan etkinlikler, hedef tarihler ve durumları giriş yaptıktan sonra Takvim bölümünde görünür.</p>
-            <button className="primary-button small" onClick={onLogin}>
-              {loggedIn ? 'Panele dön →' : 'Sisteme giriş yap →'}
-            </button>
-          </article>
-        </div>
-      </section>
-
-      <footer className="contact-section" id="iletisim">
-        <p className="eyebrow">İLETİŞİM</p>
-        <h2>Ordexa Studios <em>ile iletişime geç</em></h2>
-        <p>Kulüp üyeliği, ekipman talepleri ve iş birliği için bizimle iletişime geçin.</p>
-        <a className="primary-button contact-button" href="mailto:SWAXFORCE">SWAXFORCE</a>
-        <p className="muted" style={{ marginTop: 18 }}>CZAL Software için Ordexa Studios tarafından geliştirildi · © 2026</p>
-      </footer>
-      </ClickSpark>
-    </main>
-  )
-}
-
-type SettingsProps = {
-  me: any | null
-  request: (path: string, options?: RequestInit) => Promise<any>
-  setNotice: (s: string) => void
-  setError: (s: string) => void
-  theme: 'light' | 'dark'
-  setTheme: (t: 'light' | 'dark') => void
-  motion: 'on' | 'off'
-  setMotion: (v: 'on' | 'off') => void
-  autoplay: 'on' | 'off'
-  setAutoplay: (v: 'on' | 'off') => void
-  onUpdated: (me: any) => void
-}
-function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, motion, setMotion, autoplay, setAutoplay, onUpdated }: SettingsProps) {
-  const [form, setForm] = useState({ full_name: '', email: '', phone: '', team_role: '', avatar_url: '' })
-  const [pw, setPw] = useState('')
-  useEffect(() => {
-    if (me) setForm({
-      full_name: me.full_name ?? '', email: me.email ?? '', phone: me.phone ?? '',
-      team_role: me.team_role ?? '', avatar_url: me.avatar_url ?? '',
-    })
-  }, [me])
-  async function saveProfile(e: FormEvent) {
-    e.preventDefault()
-    try {
-      const updated = await request('/api/v1/auth/me', { method: 'PUT', body: JSON.stringify(form) })
-      onUpdated(updated)
-      setNotice('Profilin güncellendi.')
-    } catch (err) { setError(err instanceof Error ? err.message : 'Güncellenemedi.') }
-  }
-  async function changePassword(e: FormEvent) {
-    e.preventDefault()
-    try {
-      const updated = await request('/api/v1/auth/me', { method: 'PUT', body: JSON.stringify({ password: pw }) })
-      onUpdated(updated)
-      setPw('')
-      setNotice('Şifren değiştirildi.')
-    } catch (err) { setError(err instanceof Error ? err.message : 'Şifre değiştirilemedi.') }
-  }
-  return (
-    <section className="settings-page">
-      <div className="identity-card">
-        {/* Profil fotografi: girilirse gosterilir, yoksa isimden avatar uretilir. */}
-        {form.avatar_url ? (
-          <img
-            className="avatar large"
-            src={driveThumbnailUrl(form.avatar_url)}
-            alt="Profil fotoğrafın"
-            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-          />
-        ) : (
-          <span className="avatar large">{initials(me?.full_name || me?.username)}</span>
-        )}
-        <div>
-          <h1>{me?.full_name || me?.username || 'Profil'}</h1>
-          <p className="muted">@{me?.username} · {roleHints[me?.role as Role] ?? 'Üye'}</p>
-        </div>
-        <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
-      </div>
-      <div className="settings-grid">
-        <form className="settings-card" onSubmit={saveProfile}>
-          <h2>👤 Profil bilgileri</h2>
-          <p className="muted">Kullanıcı adın ve rolün değişmez. Diğer alanları güncelleyebilirsin.</p>
-          <label>Kullanıcı adı<input value={me?.username ?? ''} disabled /></label>
-          <label>Rol<input value={roleName(me?.role)} disabled /></label>
-          <label>Ad Soyad<input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></label>
-          <label>E-posta<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
-          <label>Telefon<input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
-          <label>Kulüpteki görevi<input value={form.team_role} onChange={(e) => setForm({ ...form, team_role: e.target.value })} /></label>
-          <label>Profil fotoğrafı (isteğe bağlı)
-            <input
-              type="url"
-              placeholder="https://… (resim bağlantısı)"
-              value={form.avatar_url}
-              onChange={(e) => setForm({ ...form, avatar_url: e.target.value })}
-            />
-            <small className="hint">Dosya yüklenmez — bir bağlantı yapıştır. Boş bırakırsan isminle bir avatar üretilir.</small>
-          </label>
-          <button className="primary-button">Kaydet</button>
-        </form>
-        <form className="settings-card" onSubmit={changePassword}>
-          <h2>🔑 Şifre değiştir</h2>
-          <label>Yeni şifre (en az 8 karakter)<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} /></label>
-          <button className="primary-button">Şifreyi güncelle</button>
-        </form>
-        <div className="settings-card">
-          <h2>🎨 Görünüm & hareket</h2>
-          <p className="muted">Arayüz tercihlerin tarayıcıda saklanır.</p>
-          <div className="theme-row">
-            <button className={theme === 'light' ? 'selected' : ''} onClick={() => setTheme('light')}>☀️ Açık</button>
-            <button className={theme === 'dark' ? 'selected' : ''} onClick={() => setTheme('dark')}>🌙 Koyu</button>
-          </div>
-          <div className="pref-row">
-            <span>Animasyonlar</span>
-            <div className="theme-row compact">
-              <button className={motion === 'on' ? 'selected' : ''} onClick={() => setMotion('on')}>Açık</button>
-              <button className={motion === 'off' ? 'selected' : ''} onClick={() => setMotion('off')}>Kapalı</button>
-            </div>
-          </div>
-          <div className="pref-row">
-            <span>Başarı slaydı otomatik oynat</span>
-            <div className="theme-row compact">
-              <button className={autoplay === 'on' ? 'selected' : ''} onClick={() => setAutoplay('on')}>Açık</button>
-              <button className={autoplay === 'off' ? 'selected' : ''} onClick={() => setAutoplay('off')}>Kapalı</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-type AdminProps = { request: (path: string, options?: RequestInit) => Promise<any>; categories: Category[]; onExport: (kind: 'members' | 'categories') => void; me: any | null }
-
-const auditActionLabels: Record<string, string> = {
-  'user.approved': '✅ Üye onaylandı',
-  'user.rejected': '⛔ Başvuru reddedildi',
-  'user.role_changed': '🛡️ Rol değişti',
-  'user.deactivated': '🔒 Hesap pasifleştirildi',
-  'item.created': '➕ Ürün eklendi',
-  'item.updated': '✏️ Ürün güncellendi',
-  'item.deleted': '🗑️ Ürün silindi',
-  'stock.in': '📥 Stok girişi',
-  'stock.out': '📤 Stok çıkışı',
-  'stock.adjustment': '🔧 Stok düzeltme',
-  'assignment.created': '🎒 Zimmet oluşturuldu',
-  'assignment.returned': '↩️ İade alındı',
-  'category.created': '🗂️ Kategori eklendi',
-  'category.updated': '🗂️ Kategori güncellendi',
-  'category.deleted': '🗂️ Kategori silindi',
-}
-
-/** Denetim kaydi ekrani: kim, ne zaman, ne yapti (staff-only). */
-function AuditLogView({ rows }: { rows: any[] }) {
-  const [query, setQuery] = useState('')
-  const [action, setAction] = useState('all')
-  const [actor, setActor] = useState('all')
-  const actions = useMemo(() => Array.from(new Set(rows.map((r) => r.action))).sort(), [rows])
-  const actorName = (id: number | null) => (id ? `#${id}` : 'sistem')
-  const filtered = rows.filter((r) => {
-    const q = query.trim().toLocaleLowerCase('tr-TR')
-    const detail = JSON.stringify(r.details ?? {}).toLocaleLowerCase('tr-TR')
-    const matchQuery = !q || (auditActionLabels[r.action] ?? r.action).toLocaleLowerCase('tr-TR').includes(q)
-      || String(r.entity_type ?? '').toLocaleLowerCase('tr-TR').includes(q) || detail.includes(q)
-    const matchAction = action === 'all' || r.action === action
-    const matchActor = actor === 'all' || String(r.user_id) === actor
-    return matchQuery && matchAction && matchActor
-  })
-  const actors = useMemo(() => Array.from(new Set(rows.map((r) => r.user_id).filter(Boolean))).sort() as number[], [rows])
-  return (
-    <div className="audit-view">
-      <p className="hint">🧾 Kim, ne zaman, ne yaptı? Stok hareketleri, zimmet/iade, üye onayları ve rol değişiklikleri burada izlenir. Kayıtlar silinemez; sadece staff (admin/senior) görebilir.</p>
-      <div className="panel-head">
-        <div className="toolbar">
-          <input placeholder="İşlem veya nesne ara…" value={query} onChange={(e) => setQuery(e.target.value)} />
-          <select value={action} onChange={(e) => setAction(e.target.value)} aria-label="İşlem filtresi">
-            <option value="all">Tüm işlemler</option>
-            {actions.map((a) => <option key={a} value={a}>{auditActionLabels[a] ?? a}</option>)}
-          </select>
-          <select value={actor} onChange={(e) => setActor(e.target.value)} aria-label="Kullanıcı filtresi">
-            <option value="all">Tüm kullanıcılar</option>
-            {actors.map((a) => <option key={a} value={String(a)}>{actorName(a)}</option>)}
-          </select>
-        </div>
-      </div>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>TARİH</th><th>KİŞİ</th><th>İŞLEM</th><th>NESNE</th><th>DETAY</th></tr></thead>
-          <tbody>
-            {filtered.map((r) => (
-              <tr key={r.id}>
-                <td data-label="Tarih"><small>{new Date(r.timestamp).toLocaleString('tr-TR')}</small></td>
-                <td data-label="Kişi">{actorName(r.user_id)}</td>
-                <td data-label="İşlem"><span className="status available">{auditActionLabels[r.action] ?? r.action}</span></td>
-                <td data-label="Nesne"><small>{r.entity_type}{r.entity_id ? ` #${r.entity_id}` : ''}</small></td>
-                <td data-label="Detay"><small className="muted">{r.details ? Object.entries(r.details).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—'}</small></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {filtered.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🧾</span>Filtreye uyan denetim kaydı yok.</p>}
-      </div>
-    </div>
-  )
-}
-function AdminPanel({ request, categories, onExport, me }: AdminProps) {
-  const [tab, setTab] = useState<AdminTab>('approvals')
-  const [rows, setRows] = useState<any[]>([])
-  const [editing, setEditing] = useState<any | null>(null)
-  const [form, setForm] = useState<Record<string, any>>({})
-  const [saving, setSaving] = useState(false)
-  const [feedback, setFeedback] = useState('')
-  // Liste çok uzunsa (mobilde) form ekrandan aşağı itilmesin: aç/kapa.
-  const [listOpen, setListOpen] = useState(true)
-  // Liste arama: çok kayıt olduğunda arananı bulmak için (tüm alanlarda arar).
-  const [rowFilter, setRowFilter] = useState('')
-  const { askText, askConfirm, dialog } = useAsk()
-
-  // list: rolleri/gizli taslaklari getiren yol, write: POST/PUT/DELETE'in gittigi yol.
-  // (Backend'de POST /announcements/manage diye bir route yok; /manage sadece GET icin var.)
-  const cfg = {
-    announcements: { list: '/api/v1/announcements/manage', write: '/api/v1/announcements', title: 'Duyurular' },
-    achievements: { list: '/api/v1/achievements/manage', write: '/api/v1/achievements', title: 'Başarılar' },
-    users: { list: '/api/v1/auth/users', write: '/api/v1/auth/users', title: 'Kullanıcılar' },
-    plans: { list: '/api/v1/plans', write: '/api/v1/plans', title: 'Planlar' },
-    code: { list: '/api/v1/code-archive/manage', write: '/api/v1/code-archive', title: 'Kod arşivi' },
-  } as const
-
-  const defaults = () =>
-    tab === 'categories' ? { name: '', description: '' } :
-    (tab === 'announcements' || tab === 'achievements')
-      ? { title: '', summary: '', content: '', image_url: '', date: new Date().toISOString().slice(0, 10), status: 'draft' } :
-    tab === 'plans'
-      ? { title: '', summary: '', content: '', image_url: '', start_date: '', end_date: '', status: 'planned' } :
-    tab === 'code'
-      ? { title: '', description: '', repository_url: '', language: '', version: '', image_url: '', published: true } :
-    { username: '', email: '', role: 'junior', category: 'student', team_role: '', project_association: '', avatar_url: '', active: true, password: '' }
-
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- defaults() tab'a göre saf; her render'da yeniden oluşur
-  useEffect(() => { setForm(defaults()) }, [tab])
-  useEffect(() => {
-    if (tab === 'approvals') { void request('/api/v1/auth/users/pending').then(setRows).catch(() => setRows([])); return }
-    if (tab === 'audit') { void request('/api/v1/audit-logs?limit=200').then(setRows).catch(() => setRows([])); return }
-    const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].list
-    void request(path).then(setRows).catch(() => setRows([]))
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- sekme değişince çek; cfg modül sabiti, request useCallback
-  }, [tab])
-
-  async function approve(id: number, role?: string) {
-    setFeedback('')
-    try {
-      if (role) await request(`/api/v1/auth/users/${id}`, { method: 'PUT', body: JSON.stringify({ role }) })
-      await request(`/api/v1/auth/users/${id}/approve`, { method: 'POST' })
-      setFeedback('Başvuru onaylandı ✅')
-      setRows(await request('/api/v1/auth/users/pending'))
-    } catch (err) {
-      setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Başvuru onaylanamadı.'}`)
-    }
-  }
-
-  async function reject(id: number) {
-    if (!(await askConfirm({
-      title: 'Başvuru reddedilsin mi?',
-      body: 'Kullanıcı bilgilendirilir ve hesap açılmaz.',
-      tone: 'danger',
-      confirmText: 'Reddet',
-    }))) return
-    setFeedback('')
-    try {
-      await request(`/api/v1/auth/users/${id}/reject`, { method: 'POST' })
-      setFeedback('Başvuru reddedildi.')
-      setRows(await request('/api/v1/auth/users/pending'))
-    } catch (err) {
-      setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Başvuru reddedilemedi.'}`)
-    }
-  }
-
-  const fields =
-    tab === 'categories' ? ['name', 'description'] :
-    (tab === 'announcements' || tab === 'achievements') ? ['title', 'summary', 'content', 'image_url', 'date', 'status'] :
-    tab === 'plans' ? ['title', 'summary', 'content', 'image_url', 'start_date', 'end_date', 'status'] :
-    tab === 'code' ? ['title', 'description', 'repository_url', 'language', 'version', 'image_url', 'published'] :
-    ['username', 'email', 'role', 'category', 'team_role', 'project_association', 'avatar_url', 'active']
-
-  // 'approvals' ve 'audit' yazma akışı yoktur; onlar kendi ekranlarını çizer.
-  type WriteableTab = Exclude<AdminTab, 'approvals' | 'audit'>
-  const tabPath = (t: AdminTab): string => {
-    switch (t) {
-      case 'categories': return '/api/v1/categories'
-      case 'approvals': return '/api/v1/auth/users/pending'
-      case 'audit': return '/api/v1/audit-logs'
-      default: return cfg[t].list
-    }
-  }
-  const writePath = (t: WriteableTab) => (t === 'categories' ? '/api/v1/categories' : cfg[t].write)
-
-  async function save(event: FormEvent) {
-    event.preventDefault()
-    if (tab === 'approvals' || tab === 'audit') return
-    setSaving(true)
-    setFeedback('')
-    try {
-      // Bos birakilan alanlar gonderilmez: backend "bos birak → degistirme"
-      // mantigiyla calisir (bos sifre/gorsel 422 hatasi uretmez).
-      const payload: Record<string, any> = { ...form }
-      if (payload.password === '' || payload.password == null) delete payload.password
-      if (typeof payload.image_url === 'string' && payload.image_url.trim() === '') delete payload.image_url
-      // Kod arşivinde depo alani opsiyonel; bos gonderilince 422 doner.
-      if (typeof payload.repository_url === 'string' && payload.repository_url.trim() === '') {
-        delete payload.repository_url
-        payload.repository_url = null
-      }
-      if (tab === 'code' && !editing) payload.repository_url ??= null
-      for (const key of ['start_date', 'end_date', 'team_role', 'project_association', 'category']) {
-        if (payload[key] === '') delete payload[key]
-      }
-      if (tab === 'users' && !editing) {
-        // Panelden kullanici olusturma: rol secilebilir, hesap aninda aktif olur.
-        payload.password = payload.password || 'Degistir123!'
-        payload.category = payload.category || 'student'
-        await request('/api/v1/auth/users', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        })
-      } else {
-        const base = writePath(tab)
-        const path = editing ? `${base}/${editing.id}` : base
-        await request(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) })
-      }
-      setFeedback(editing ? 'Kayıt güncellendi ✅' : 'Kayıt eklendi ✅')
-      setEditing(null)
-      setForm(defaults())
-      setRows(await request(tabPath(tab)))
-    } catch (err) {
-      // Hata sessizce yutulurdu; artik ekranda gorunuyor.
-      setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Kayıt kaydedilemedi.'}`)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function remove(id: number) {
-    if (tab === 'approvals' || tab === 'audit') return
-    // Silme kritik: tek kutuda yazılı onay (admin onayı).
-    const typed = await askText({
-      title: 'Bu kayıt silinsin mi?',
-      body: 'Silme işlemi ADMIN ONAYI gerektirir ve geri alınamaz.',
-      tone: 'danger',
-      label: 'Onay metni',
-      requireText: 'SİL',
-      placeholder: 'SİL',
-      confirmText: 'Kalıcı olarak sil',
-    })
-    if (typed !== 'SİL') {
-      setFeedback('Silme iptal edildi.')
-      return
-    }
-    setSaving(true)
-    setFeedback('')
-    try {
-      await request(`${writePath(tab)}/${id}`, { method: 'DELETE' })
-      setFeedback('Kayıt silindi 🗑️')
-      setRows(await request(tabPath(tab)))
-    } catch (err) {
-      setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Kayıt silinemedi.'}`)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <section className="admin-page">
-      <div className="panel-head">
-        <div>
-          <h1>Yönetim paneli</h1>
-          <p className="muted">Bir başlık seç, formu doldur, kaydet. Her sekmenin ne yaptığı altındaki notta yazıyor.</p>
-        </div>
-        <div className="role-legend">
-          {(Object.keys(roleLabels) as Role[]).map((role) => (
-            <span key={role} className={`role-badge ${role}`}>{roleLabels[role]}<em>{roleHints[role]}</em></span>
-          ))}
-        </div>
-      </div>
-      {/* Sekmeler gruplandı: Üyeler / İçerik / Kurulum. Hangi başlığın nerede
-          olduğunu bulmak için 8 sekmeyi baştan sona okumak gerekmiyor. */}
-      <div className="admin-tabs">
-        {ADMIN_TAB_GROUPS.map((group) => (
-          <div className="admin-tabgroup" key={group.title}>
-            <span className="admin-tabgroup-title">{group.title}</span>
-            {group.tabs.map((key) => (
-              <button
-                key={key}
-                className={tab === key ? 'selected' : ''}
-                onClick={() => { setTab(key); setEditing(null); setRowFilter('') }}
-                title={adminTabInfo[key].hint}
-              >
-                <span aria-hidden="true">{adminTabInfo[key].icon}</span> {adminTabInfo[key].label}
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
-      {/* Seçili başlığın ne yaptığını söyleyen tek satırlık not. */}
-      <div className="admin-tab-intro">
-        <h2>{adminTabInfo[tab].icon} {adminTabInfo[tab].title}</h2>
-        <p className="muted">{adminTabInfo[tab].hint}</p>
-      </div>
-      {feedback && (
-        <p className={`admin-feedback ${feedback.startsWith('⚠️') ? 'danger' : 'success'}`} role="status" aria-live="polite">
-          {feedback}
-          <button onClick={() => setFeedback('')}>×</button>
-        </p>
-      )}
-      {tab === 'audit' ? (
-        <AuditLogView rows={rows} />
-      ) : tab === 'approvals' ? (
-        <div className="admin-list">
-          {rows.length === 0 && <p className="empty">Onay bekleyen başvuru yok. 🎉</p>}
-          {rows.map((row: any) => (
-            <article key={row.id} className="approval-card">
-              <span className="avatar">{initials(row.full_name || row.username)}</span>
-              <div className="approval-info">
-                <strong>{row.full_name || row.username}</strong>
-                <small>@{row.username} · {row.email} · {row.phone || 'tel yok'}</small>
-                <small>{row.category}{row.team_role ? ` · ${row.team_role}` : ''}</small>
-              </div>
-              <div className="approval-actions">
-                <select id={`role-${row.id}`} defaultValue="junior">
-                  {(Object.keys(roleLabels) as Role[]).map((role) => (
-                    <option key={role} value={role}>{roleLabels[role]} — {roleHints[role]}</option>
-                  ))}
-                </select>
-                <button onClick={() => {
-                  const el = document.getElementById(`role-${row.id}`) as HTMLSelectElement | null
-                  void approve(row.id, el?.value)
-                }}>Onayla</button>
-                <button className="danger-button" onClick={() => void reject(row.id)}>Reddet</button>
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : (
-      <>
-      <div className="export-buttons">
-        <button onClick={() => onExport('members')}>Üyeleri CSV indir</button>
-        <button onClick={() => onExport('categories')}>Kategorileri CSV indir</button>
-      </div>
-      <form className="admin-editor" onSubmit={save}>
-        <h2>{editing ? 'Kaydı düzenle' : 'Yeni kayıt'}</h2>
-        {tab === 'categories' && (
-          <p className="hint">🗂️ Kategoriler yalnızca <b>envanterdeki ürünleri gruplar</b> (örn. Elektronik, Mekanik Eşya). Üyelik formundaki “Üyelik tipi” ile bir ilişkileri yoktur.</p>
-        )}
-        {(tab === 'announcements' || tab === 'achievements' || tab === 'plans') && (
-          <p className="hint">🖼️ Görsel alanı internetten bağlantı (URL) ister — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılabilir.</p>
-        )}
-        {tab === 'users' && editing?.is_owner && (
-          <p className="hint">👑 Kurucu hesap: rol ve aktiflik kilitli (kurucu hiçbir yönetici tarafından düşürülemez). Diğer alanları güncelleyebilirsin.</p>
-        )}
-        {fields.map((f) => {
-          // Kurucu hesapta rol/aktiflik değiştirilemez: alanlar kilitlenir.
-          const ownerLocked = tab === 'users' && Boolean(editing?.is_owner) && (f === 'role' || f === 'active')
-          const options = f === 'role' ? (tab === 'users' ? roleLabels : undefined)
-            : f === 'status' ? (tab === 'plans' ? planStatusLabels : selectOptions.status)
-            : selectOptions[f]
-          const label = fieldLabels[f] ?? f
-          // Alan ipucu: formda etiketin altında görünür (yanlış doldurmayı önler).
-          const hint = fieldHints[f]
-          if (options) {
-            return (
-              <label key={f}>{label}
-                <select disabled={ownerLocked} value={form[f] ?? ''} onChange={(e) => setForm({ ...form, [f]: e.target.value })}>
-                  <option value="">Seçiniz…</option>
-                  {Object.entries(options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-                </select>
-                {hint && <em className="field-hint">{hint}</em>}
-              </label>
-            )
-          }
-          const isCheckbox = f === 'active' || f === 'published'
-          const isDate = f === 'date' || f === 'start_date' || f === 'end_date'
-          return (
-            <label key={f}>{label}
-              <input
-                type={isDate ? 'date' : (isCheckbox ? 'checkbox' : 'text')}
-                checked={isCheckbox ? Boolean(form[f]) : undefined}
-                disabled={ownerLocked}
-                value={isCheckbox ? '' : (form[f] ?? '')}
-                onChange={(e) => setForm({ ...form, [f]: isCheckbox ? e.currentTarget.checked : e.currentTarget.value })}
-                placeholder={f === 'image_url' ? 'https://…/gorsel.jpg' : undefined}
-              />
-              {hint && <em className="field-hint">{hint}</em>}
-            </label>
-          )
-        })}
-        {/* Şifre alanı hem YENİ KAYITTA hem DÜZENLEME sırasında görünür.
-            Düzenlemede önce gizliydi; backend şifre değiştirmeyi destekliyor
-            (admin için) ama arayüzden erişilemiyordu. Boş bırakılırsa
-            mevcut şifre korunur. */}
-        {tab === 'users' && (
-          <label>
-            Şifre
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={form.password ?? ''}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder={editing
-                ? 'Boş bırakılırsa mevcut şifre değişmez'
-                : 'Yeni kullanıcı için: Degistir123!'}
-            />
-            <em className="field-hint">
-              {editing
-                ? 'Admin olarak bu kullanıcının şifresini değiştirebilirsin. Boş bırakırsan dokunulmaz.'
-                : 'Kullanıcıya güvenli bir şekilde iletilmeli; en az 8 karakter.'}
-            </em>
-          </label>
-        )}
-        <button className="primary-button" disabled={saving}>
-          {saving ? <><span className="spinner" aria-hidden="true" /> Kaydediliyor…</> : (editing ? 'Güncelle' : 'Ekle')}
-        </button>
-      </form>
-      {/* Uzun listeler (özellikle telefonda) formu ekrandan aşağı itmesin:
-          liste isteğe göre kapatılıp açılabilir. */}
-      <div className="admin-list-toggle">
-        <button onClick={() => setListOpen((v) => !v)} aria-expanded={listOpen}>
-          {listOpen
-            ? `▲ Kayıtları gizle (${tab === 'categories' ? categories.length : rows.length})`
-            : `▼ Kayıtları göster (${tab === 'categories' ? categories.length : rows.length})`}
-        </button>
-      </div>
-      {listOpen && (
-      <>
-      {/* Liste arama: uzun listelerde aranan kaydı filtreler (tüm alanlarda arar). */}
-      <input
-        className="admin-row-filter"
-        type="search"
-        value={rowFilter}
-        onChange={(e) => setRowFilter(e.target.value)}
-        placeholder="Kayıtlarda ara…"
-        aria-label="Kayıtlarda ara"
-      />
-      <div className="admin-list">
-        {(tab === 'categories' ? categories : rows).filter((row: any) =>
-          !rowFilter.trim()
-            || Object.values(row).some((v) => String(v ?? '').toLowerCase().includes(rowFilter.trim().toLowerCase()))
-        ).map((row: any) => (
-          <article key={row.id}>
-            <div>
-              <strong>{row.title || row.name || row.username}</strong>
-              <small>{row.summary || row.email || row.description || row.role || ''}</small>
-              {/* Yayın durumu rozeti: taslak/yayında/arşiv satırda hemen görünür. */}
-              {row.status && <span className={`pub-badge ${row.status}`}>{publicationStatus[row.status] ?? row.status}</span>}
-            </div>
-            <div className="row-actions">
-              {tab === 'users' && <span className={`role-badge ${row.role}`}>{roleName(row.role)}</span>}
-              {tab === 'users' && row.is_owner && (
-                <span className="owner-badge" title="Kurucu hesap: başka bir yönetici düşüremez">👑 Kurucu</span>
-              )}
-              {/* Tüm adminler eşit yetkili; tek istisna kurucu hesap: başka bir
-                  yönetici onu düzenleyemez. Kendi hesabını düzenleyebilir. */}
-              {(tab !== 'users' || !row.is_owner || row.id === me?.id) && (
-                <button onClick={() => { setEditing(row); setForm({ ...defaults(), ...row }) }}>Düzenle</button>
-              )}
-              {!(tab === 'users' && row.is_owner) && (
-                <button className="danger-button" onClick={() => void remove(row.id)}>Sil</button>
-              )}
-            </div>
-          </article>
-        ))}
-      </div>
-      </>
-      )}
-      </>
-      )}
-
-      {/* Onay diyaloğu: native confirm/prompt yerine tema uyumlu kutu */}
-      {dialog}
-    </section>
-  )
-}
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+import type { FormEvent } from 'react'
+
+import { QRCodeSVG } from 'qrcode.react'
+
+import { ChatWidget, LoansPanel, MaintenancePanel, Reveal, StatsBoard } from './Modules'
+
+import { ClubSpaces } from './ClubSpaces'
+
+import { AddItemPanel } from './AddItem'
+
+import { NotesPanel } from './NotesPanel'
+
+import { ShelfBoard } from './ShelfBoard'
+
+import { LastUpdated, NotificationCenter } from './Notifications'
+
+import { ContentSkeleton, ShortcutHelp, ToastStack, useAsk, useForm } from './Dialogs'
+
+import { useHotkeys, useLastView } from './hooks'
+
+import { Sidebar, type View } from './Sidebar'
+
+import MobileTabs, { type MobileTabItem } from './MobileTabs'
+
+import ProfileCard from './ui/ProfileCard'
+
+import SectionWatermark from './ui/SectionWatermark'
+
+import Dock from './ui/Dock'
+
+import ClickSpark from './ui/ClickSpark'
+
+import SpecularButton from './ui/SpecularButton'
+
+import { BentoCard } from './ui/MagicBento'
+
+import SwipeRow from './ui/SwipeRow'
+
+import { driveThumbnailUrl } from './imageUrl'
+
+import './App.css'
+
+
+
+type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
+
+type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number; category_id?: number | null; specs?: string | null }
+
+type Category = { id: number; name: string; description: string | null }
+
+type Assignment = { id: number; item_id: number; user_id: number; quantity: number; returned_quantity: number; returned_at: string | null; due_date?: string | null }
+
+/** Herkese acik, hassas veri icermeyen uye dizini girdisi. */
+
+type DirectoryEntry = { id: number; full_name: string; team_role: string | null; category: string | null; role: Role; avatar_url?: string | null }
+
+type Publication = { id: number; title: string; summary: string; content: string | null; image_url?: string | null; date: string; status?: 'draft' | 'published' | 'archived' }
+
+
+
+// Kulüp cesitlilik modülleri
+
+type Plan = { id: number; title: string; summary: string; content: string | null; image_url: string | null; start_date: string | null; end_date: string | null; status: 'planned' | 'active' | 'done' }
+
+type Team = { id: number; name: string; description: string | null }
+
+type TeamTask = { id: number; team_id: number; title: string; description: string | null; assignee_id: number | null; created_by: number | null; due_date: string | null; progress: number; status: 'open' | 'in_progress' | 'done' }
+
+type TeamMessage = { id: number; team_id: number; user_id: number | null; content: string; kind: 'message' | 'announcement'; created_at: string }
+
+
+
+type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'users' | 'categories' | 'plans' | 'code' | 'audit'
+
+
+
+/**
+
+ * Yönetim paneli sekmelerinin açıklamaları.
+
+ *
+
+ * Neden? Sekmeler eskiden yalnızca ikon + ad idi ("Planlar", "Duyurular") ve
+
+ * hangi sekmenin ne yaptığı, hangi alanın ne işe yaradığı yazmıyordu. Artık her
+
+ * sekmenin bir başlığı ve tek satırlık "nasıl kullanılır" notu var; sekmeler de
+
+ * anlamlı gruplara ayrıldı (Üyeler / İçerik / Kurulum).
+
+ */
+
+const adminTabInfo: Record<AdminTab, {
+
+  icon: string; label: string; title: string; hint: string; group: string
+
+}> = {
+
+  approvals: {
+
+    icon: '✅', label: 'Başvurular', group: 'Üyeler',
+
+    title: 'Üyelik başvuruları',
+
+    hint: 'Başvuruyu incele, rol seç ve onayla. Onaylanan üye hemen giriş yapabilir; reddedilen başvuru listeden düşer.',
+
+  },
+
+  users: {
+
+    icon: '👥', label: 'Kullanıcılar', group: 'Üyeler',
+
+    title: 'Kullanıcılar ve roller',
+
+    hint: 'Panel hesaplarını ve rollerini yönet. Tüm adminler eşit yetkilidir; yalnız 👑 kurucu hesabın rolü düşürülemez.',
+
+  },
+
+  announcements: {
+
+    icon: '📢', label: 'Duyurular', group: 'İçerik',
+
+    title: 'Duyurular',
+
+    hint: '“Yayında” olan duyuru ana sayfada ve kulüp akışında görünür. Taslaklar yalnızca burada kalır.',
+
+  },
+
+  achievements: {
+
+    icon: '🏆', label: 'Başarılar', group: 'İçerik',
+
+    title: 'Başarılar',
+
+    hint: 'Görsel bağlantısı eklersen ana sayfadaki slaytta döner; boş bırakırsan metin olarak listelenir.',
+
+  },
+
+  plans: {
+
+    icon: '📅', label: 'Planlar', group: 'İçerik',
+
+    title: 'Planlar & etkinlikler',
+
+    hint: 'Tarih aralığı ve durum ver: “planlandı / devam ediyor / tamamlandı”. Takvim ve durum etiketi buradan beslenir.',
+
+  },
+
+  code: {
+
+    icon: '🗂️', label: 'Kod arşivi', group: 'İçerik',
+
+    title: 'Kod arşivi kayıtları',
+
+    hint: 'Kulüp depoları ve projeler. Görsel bağlantısı Google Drive paylaşım bağlantısı olabilir; depo alanı boş bırakılabilir.',
+
+  },
+
+  categories: {
+
+    icon: '🏷️', label: 'Kategoriler', group: 'Kurulum',
+
+    title: 'Kategoriler',
+
+    hint: 'Kategoriler yalnızca envanteri gruplar (örn. Elektronik, Mekanik Eşya). Üyelik tipi (öğrenci/mezun) ile ilişkisi yoktur.',
+
+  },
+
+  audit: {
+
+    icon: '🧾', label: 'Denetim kaydı', group: 'Kurulum',
+
+    title: 'Denetim kaydı',
+
+    hint: 'Kim, neyi, ne zaman değiştirdi? Onay, rol değişimi, silme ve stok işlemleri burada listelenir.',
+
+  },
+
+}
+
+
+
+/** Sekme grupları: sekmeler ekranda bu sırayla, başlıklarıyla görünür.
+
+ *  Her grupta en fazla 3 sekme — tek başlık altında 4-5 şey birikmesin,
+
+ *  kullanıcı hangi grubun ne olduğunu tek bakışta anlasın.
+
+ *  "Kod arşivi" sekmesi "Yayın" grubuna geri eklendi: kayıt girebilmek için
+
+ *  yönetim panelinde CRUD olmalı; görsel alanı ancak oradan doldurulur. */
+
+const ADMIN_TAB_GROUPS: Array<{ title: string; tabs: AdminTab[] }> = [
+
+  { title: 'Üyeler', tabs: ['approvals', 'users'] },
+
+  { title: 'Yayın', tabs: ['announcements', 'achievements', 'code'] },
+
+  { title: 'Planlar', tabs: ['plans'] },
+
+  { title: 'Kurulum', tabs: ['categories', 'audit'] },
+
+]
+
+
+
+/** Yayın durumu etiketleri (duyuru/başarı listelerinde). */
+
+const publicationStatus: Record<string, string> = {
+
+  draft: '📝 Taslak', published: '✅ Yayında', archived: '📦 Arşiv',
+
+}
+
+
+
+/** Alan ipuçları: formda etiketin altında görünür (yanlış doldurmayı önler). */
+
+const fieldHints: Record<string, string> = {
+
+  username: 'Panele girişte kullanılacak kısa ad (boşluksuz).',
+
+  email: 'Aynı e-posta ikinci kez kaydedilemez.',
+
+  role: 'Junior: görüntüleme · Senior: ekleme/düzenleme · Admin: tam yetki.',
+
+  active: 'İşaretli değilse hesap panele giremez.',
+
+  team_role: 'Örn. “Yazılım ekibi”. Üye dizininde görünür.',
+
+  password: 'En az 8 karakter; büyük-küçük harf, rakam ve sembol karışık olsun.',
+
+  status: 'Taslak → yalnız yönetim görür. Yayında → vitrinde ve akışta çıkar.',
+
+  image_url: 'İnternetten görsel bağlantısı (dosya yüklenmez, boş bırakılabilir). Google Drive paylaşım bağlantısı da olur.',
+
+  repository_url: 'Depo (GitHub/GitLab) ya da Google Drive indirme bağlantısı. Boş bırakılabilir.',
+
+  published: 'İşaretliyse yayınlanır ve vitrinde görünür.',
+
+  start_date: 'Etkinlik takviminde görünen başlangıç tarihi.',
+
+  end_date: 'Bitiş tarihi (tek günlük etkinlikte boş bırakılabilir).',
+
+  name: 'Kısa ve anlaşılır bir ad seç (örn. Mekanik Eşya).',
+
+  description: 'Bir cümlelik açıklama (isteğe bağlı).',
+
+  summary: 'Kartlarda görünen tek cümlelik özet.',
+
+  content: 'İsteğe bağlı uzun metin; kart açıldığında görünür.',
+
+  language: 'Örn. Python, TypeScript.',
+
+  version: 'Örn. 1.0.0 (isteğe bağlı).',
+
+  category: 'Üyelik tipi: öğrenci, mezun, öğretmen veya diğer.',
+
+}
+
+
+
+type Role = 'admin' | 'senior' | 'junior'
+
+
+
+const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+
+const statusLabels: Record<ItemStatus, string> = {
+
+  available: 'Kullanıma hazır',
+
+  in_use: 'Zimmetli',
+
+  maintenance: 'Bakımda',
+
+  retired: 'Kullanım dışı',
+
+}
+
+const roleLabels: Record<Role, string> = {
+
+  admin: 'Admin',
+
+  senior: 'Senior',
+
+  junior: 'Junior',
+
+}
+
+const roleHints: Record<Role, string> = {
+
+  admin: 'Tam yetki',
+
+  senior: 'Ekleme / düzenleme',
+
+  junior: 'Görüntüleme',
+
+}
+
+const roleName = (role?: string | null) => roleLabels[(role ?? 'junior') as Role] ?? role ?? 'Junior'
+
+const isStaff = (role?: string | null) => role === 'admin' || role === 'senior'
+
+
+
+/** Sekme başlığı + tarayıcı sekmesi adı: tek kaynaktan (uzun ternary zinciri yerine). */
+
+export const viewTitles: Record<string, string> = {
+
+  overview: 'Genel görünüm',
+
+  resume: 'Kaldığım yer',
+
+  inventory: 'Envanter',
+
+  plans: 'Planlar',
+
+  notes: 'Notlarım',
+
+  board: 'Ekip panosu',
+
+  loans: 'Ödünç talepleri',
+
+  map: 'Kulüp alanları',
+
+  club: 'Kulüp akışı',
+
+  team: 'Ekip rehberi',
+
+  members: 'Üyeler',
+
+  maintenance: 'Bakım & arıza',
+
+  code: 'Kod arşivi',
+
+  admin: 'Yönetim paneli',
+
+  settings: 'Ayarlar',
+
+}
+
+
+
+const fieldLabels: Record<string, string> = {
+
+  username: 'Kullanıcı adı', email: 'E-posta', role: 'Rol', category: 'Üyelik tipi',
+
+  team_role: 'Kulüpteki görevi', project_association: 'Proje / ekip', active: 'Aktif',
+
+  name: 'Ad', description: 'Açıklama', grade: 'Sınıf / Bölüm', title: 'Başlık',
+
+  summary: 'Özet', content: 'İçerik', date: 'Tarih', status: 'Durum',
+
+  repository_url: 'Depo adresi', language: 'Dil', version: 'Sürüm', published: 'Yayında',
+
+  image_url: 'Görsel bağlantısı (URL)', start_date: 'Başlangıç tarihi', end_date: 'Bitiş tarihi',
+
+}
+
+
+
+const selectOptions: Record<string, Record<string, string>> = {
+
+  category: { student: 'Öğrenci', alumni: 'Mezun', teacher: 'Öğretmen', other: 'Diğer' },
+
+  status: { draft: 'Taslak', published: 'Yayında', archived: 'Arşiv' },
+
+}
+
+const planStatusLabels: Record<string, string> = {
+
+  planned: '📅 Planlandı', active: '▶️ Devam ediyor', done: '✅ Tamamlandı',
+
+}
+
+
+
+/**
+
+ * specs JSON'undan ekipman türü etiketi.
+
+ * Ürün ekleme paneli türü (Bilgisayar / Elektronik / Mekanik eşya) JSON içine
+
+ * `tur` olarak yazılır; şemaya alan eklemeden ayrımın görünmesini sağlar.
+
+ */
+
+function itemTypeLabel(specs?: string | null) {
+
+  if (!specs) return ''
+
+  try {
+
+    const parsed = JSON.parse(specs) as Record<string, unknown>
+
+    return typeof parsed.tur === 'string' ? parsed.tur : ''
+
+  } catch {
+
+    return ''
+
+  }
+
+}
+
+
+
+function initials(value?: string | null) {
+
+  const parts = (value ?? '').trim().split(/\s+/).filter(Boolean)
+
+  if (parts.length === 0) return 'OX'
+
+  return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('')
+
+}
+
+
+
+export default function App() {
+
+  const [token, setToken] = useState(localStorage.getItem('access_token'))
+
+  const [showLogin, setShowLogin] = useState(false)
+
+  const [username, setUsername] = useState('')
+
+  const [password, setPassword] = useState('')
+
+  const [showPassword, setShowPassword] = useState(false)
+
+  const [capsLockOn, setCapsLockOn] = useState(false)
+
+  const [authBusy, setAuthBusy] = useState(false)
+
+  const [error, setError] = useState('')
+
+  const [notice, setNotice] = useState('')
+
+  const [view, setView] = useState<View>('overview')
+
+  // Tema varsayılanı KOYU: `index.html` önyükleyicisiyle aynı kural.
+
+  // Eskiden burası hep 'light' açılıyordu; koyu tema kullanan biri ilk karede
+
+  // açık zemin görüp "amber flaş" sanıyordu (React `useEffect` sonradan düzeltiyordu).
+
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+
+    try {
+
+      const saved = localStorage.getItem('theme')
+
+      if (saved === 'light' || saved === 'dark') return saved
+
+      if (window.matchMedia?.('(prefers-color-scheme: light)').matches) return 'light'
+
+    } catch { /* gizli mod: localStorage yasaklı */ }
+
+    return 'dark'
+
+  })
+
+  const [me, setMe] = useState<any | null>(null)
+
+  // Cikis yapmadan siteye donmek icin: token varken PublicHome gosterilir.
+
+  const [showPublic, setShowPublic] = useState(false)
+
+  // Ayarlar tercihleri (localStorage'da saklanir).
+
+  const [motion, setMotion] = useState<'on' | 'off'>(() => (localStorage.getItem('motion') as 'on' | 'off') || 'on')
+
+  const [autoplay, setAutoplay] = useState<'on' | 'off'>(() => (localStorage.getItem('autoplay') as 'on' | 'off') || 'on')
+
+
+
+  useEffect(() => {
+
+    document.documentElement.dataset.theme = theme
+
+    localStorage.setItem('theme', theme)
+
+  }, [theme])
+
+  useEffect(() => {
+
+    document.documentElement.dataset.motion = motion
+
+    localStorage.setItem('motion', motion)
+
+  }, [motion])
+
+  useEffect(() => {
+
+    localStorage.setItem('autoplay', autoplay)
+
+  }, [autoplay])
+
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
+
+  const [regUsername, setRegUsername] = useState('')
+
+  const [regEmail, setRegEmail] = useState('')
+
+  const [regPassword, setRegPassword] = useState('')
+
+  const [showRegPassword, setShowRegPassword] = useState(false)
+
+  const [regCapsLockOn, setRegCapsLockOn] = useState(false)
+
+  const [pwStrength, setPwStrength] = useState<{ score: number; label: string; feedback: string[] } | null>(null)
+
+  const [regFullName, setRegFullName] = useState('')
+
+  const [regPhone, setRegPhone] = useState('')
+
+  const [regCategory, setRegCategory] = useState<'student' | 'alumni' | 'teacher' | 'other'>('student')
+
+  const [regTeamRole, setRegTeamRole] = useState('')
+
+
+
+  /* ── Şifremi unuttum ──────────────────────────────────────────────
+
+     İki aşamalı akış: (1) e-posta iste, (2) e-postadaki jetonla yeni
+
+     şifre belirle. `resetMode` giriş ekranındaki görünümü seçiyor. */
+
+  const [resetMode, setResetMode] = useState<'idle' | 'request' | 'new'>('idle')
+
+  const [resetIdentifier, setResetIdentifier] = useState('')
+
+  const [resetToken, setResetToken] = useState('')
+
+  const [resetPassword, setResetPassword] = useState('')
+
+  const [resetBusy, setResetBusy] = useState(false)
+
+
+
+  const [items, setItems] = useState<Item[]>([])
+
+  const [categories, setCategories] = useState<Category[]>([])
+
+  /** Kulüp alanları (oda/raf/kutu): ürün eklerken konum seçilebilsin. */
+
+  const [locations, setLocations] = useState<any[]>([])
+
+  const [assignments, setAssignments] = useState<Assignment[]>([])
+
+  const [feed, setFeed] = useState<Publication[]>([])
+
+  const [users, setUsers] = useState<any[]>([])
+
+  const [plans, setPlans] = useState<Plan[]>([])
+
+  const [search, setSearch] = useState('')
+
+  /** Her rol icin acik uye dizini (e-posta/telefon icermez). */
+
+  const [directory, setDirectory] = useState<DirectoryEntry[]>([])
+
+  /** /items/low-stock ucundan gelen minimumun altindaki urunler. */
+
+  const [lowStock, setLowStock] = useState<Item[]>([])
+
+  const [qrItem, setQrItem] = useState<Item | null>(null)
+
+  const [assignDueDate, setAssignDueDate] = useState('')
+
+  // Mobilde kayan menü (hamburger) açık mı?
+
+  const [navOpen, setNavOpen] = useState(false)
+
+  // Envanter ekranındaki "Ürün ekle" paneli açık mı? (Üst barda sürekli
+
+  // duran "Ürün ekle" düğmesi kaldırıldı: panel istenince açılır.)
+
+  const [addOpen, setAddOpen] = useState(false)
+
+
+
+  /** Sayfa değiştirir ve mobil menüyü kapatır. */
+
+  function go(next: View) {
+
+    setView(next)
+
+    setNavOpen(false)
+
+  }
+
+
+
+  // Mobil menü açıkken arka plan kaymasın; Esc ile kapansın.
+
+  useEffect(() => {
+
+    if (!navOpen) return
+
+    const previous = document.body.style.overflow
+
+    document.body.style.overflow = 'hidden'
+
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavOpen(false) }
+
+    window.addEventListener('keydown', onKey)
+
+    return () => {
+
+      document.body.style.overflow = previous
+
+      window.removeEventListener('keydown', onKey)
+
+    }
+
+  }, [navOpen])
+
+
+
+  // Geniş ekrana dönünce menüyü kilitli bırakma.
+
+  useEffect(() => {
+
+    const onResize = () => { if (window.innerWidth > 900) setNavOpen(false) }
+
+    window.addEventListener('resize', onResize)
+
+    return () => window.removeEventListener('resize', onResize)
+
+  }, [])
+
+
+
+  // Son veri çekiliş zamanı (üst bar damgası) + elle yenileme durumu.
+
+  const [lastSync, setLastSync] = useState<number | null>(null)
+
+  const [syncing, setSyncing] = useState(false)
+
+  /** refreshNow'un çift tıklama/kısayolla üst üste tetiklenmesini engeller. */
+
+  const syncingRef = useRef(false)
+
+  const searchRef = useRef<HTMLInputElement | null>(null)
+
+  /** İlk veri geldi mi? Gelene kadar iskelet gösterilir (boş ekran yerine). */
+
+  const [booted, setBooted] = useState(false)
+
+  /** İlk yükleme uzun sürdüyse "sunucu uyanıyor" açıklaması göster. */
+
+  const [slowBoot, setSlowBoot] = useState(false)
+
+  const [helpOpen, setHelpOpen] = useState(false)
+
+  const { askText, askConfirm, dialog } = useAsk()
+
+  // Ürün ekleme / talep / arıza kaydı gibi çok alanlı akışlar için tek pencere.
+
+  const { askForm, formDialog } = useForm()
+
+
+
+  // Klavye kısayolları: "/" aramaya, "Ctrl/Cmd+K" menü, "R" yenile, "?" yardım, "Esc" kapat.
+
+  useHotkeys({
+
+    focusSearch: () => { go('inventory'); window.setTimeout(() => searchRef.current?.focus(), 60) },
+
+    toggleMenu: () => setNavOpen((v) => !v),
+
+    refresh: () => refreshNow(),
+
+    help: () => setHelpOpen(true),
+
+    close: () => {
+
+      setNavOpen(false)
+
+      setHelpOpen(false)
+
+      setSelectedItem(null)
+
+      setEditItem(null)
+
+      setQrItem(null)
+
+    },
+
+  })
+
+
+
+  function refreshNow() {
+
+    if (syncingRef.current) return
+
+    syncingRef.current = true
+
+    setSyncing(true)
+
+    void loadPrivateData().finally(() => {
+
+      syncingRef.current = false
+
+      setSyncing(false)
+
+    })
+
+  }
+
+
+
+  /** Çıkış artık doğrudan değil: yanlışlıkla oturum kapatmayı önleyen onay. */
+
+  async function confirmLogout() {
+
+    const ok = await askConfirm({
+
+      title: 'Çıkış yapılsın mı?',
+
+      body: 'Tekrar giriş yapman gerekecek. Stok ve zimmet kayıtları etkilenmez.',
+
+      confirmText: 'Çıkış yap',
+
+    })
+
+    if (ok) logout()
+
+  }
+
+
+
+  // Görünür sekmeye dönüldüğünde veri eskimişse sessizce tazele
+
+  // (telefonda uygulama arka planda kalınca stok/zimmet bayat kalıyordu).
+
+  useEffect(() => {
+
+    const onVisible = () => {
+
+      if (document.visibilityState !== 'visible') return
+
+      if (!lastSync || Date.now() - lastSync > 60000) refreshNow()
+
+    }
+
+    document.addEventListener('visibilitychange', onVisible)
+
+    return () => document.removeEventListener('visibilitychange', onVisible)
+
+    // lastSync değişince dinleyici tazelenir; refreshNow ref ile korunur.
+
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- refreshNow ref ile sabitlendi; sadece son senkron değişince yeniden bağlan
+
+  }, [lastSync, token])
+
+
+
+  // Tarayıcı sekme adı hangi sayfada olduğunu söylesin.
+
+  useEffect(() => {
+
+    document.title = `${viewTitles[view] ?? 'Panel'} · CZAL Kulüp`
+
+  }, [view])
+
+
+
+  // İlk yükleme uzarsa açıklama göster (kullanıcı "site bozuk" sanmasın).
+
+  useEffect(() => {
+
+    if (booted) { setSlowBoot(false); return }
+
+    const id = window.setTimeout(() => setSlowBoot(true), 4000)
+
+    return () => window.clearTimeout(id)
+
+  }, [booted])
+
+
+
+  const [selectedItem, setSelectedItem] = useState<Item | null>(null)
+
+  const [assignUserId, setAssignUserId] = useState('')
+
+  const [assignQty, setAssignQty] = useState('1')
+
+  const [showAssignModal, setShowAssignModal] = useState(false)
+
+  const [editItem, setEditItem] = useState<Item | null>(null)
+
+  const [editForm, setEditForm] = useState({ name: '', min_quantity: 0, status: 'available', image_url: '', specs: '' })
+
+
+
+  const headers = (json = false) => ({
+
+    Authorization: `Bearer ${token ?? ''}`,
+
+    ...(json ? { 'Content-Type': 'application/json' } : {}),
+
+  })
+
+
+
+  /**
+
+   * Access token suresi dolduysa refresh token ile sessizce yeniler.
+
+   * Backend refresh ucu pasif hesabi reddettigi icin yeni token gelmezse
+
+   * false doner ve kullanici cikis yapar.
+
+   */
+
+  async function refreshSession(): Promise<boolean> {
+
+    const stored = localStorage.getItem('refresh_token')
+
+    if (!stored) return false
+
+    try {
+
+      const response = await fetch(`${API}/api/v1/auth/refresh`, {
+
+        method: 'POST',
+
+        headers: { 'Content-Type': 'application/json' },
+
+        body: JSON.stringify({ refresh_token: stored }),
+
+      })
+
+      if (!response.ok) return false
+
+      const data = await response.json().catch(() => null)
+
+      if (!data?.access_token) return false
+
+      localStorage.setItem('access_token', data.access_token)
+
+      if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token)
+
+      setToken(data.access_token)
+
+      return true
+
+    } catch {
+
+      return false
+
+    }
+
+  }
+
+
+
+  async function request(path: string, options: RequestInit = {}, allowRefresh = true) {
+
+    let response: Response
+
+    try {
+
+      response = await fetch(`${API}${path}`, {
+
+        ...options,
+
+        headers: { ...headers(Boolean(options.body)), ...(options.headers ?? {}) },
+
+      })
+
+    } catch {
+
+      throw new Error('Sunucuya ulaşılamadı. Backend yeni uyanıyor olabilir (30-60 sn bekleyip tekrar deneyin); internet bağlantınızı ve API adresini kontrol edin.')
+
+    }
+
+    if (response.status === 401) {
+
+      // 401 = access token gecersiz/suresi dolmus olabilir; bir kez yenile.
+
+      if (allowRefresh && (await refreshSession())) {
+
+        return request(path, options, false)
+
+      }
+
+      localStorage.removeItem('refresh_token')
+
+      logout()
+
+      throw new Error('Oturum süresi doldu. Lütfen tekrar giriş yap.')
+
+    }
+
+    if (!response.ok) {
+
+      const body = await response.json().catch(() => null)
+
+      const detail = body?.detail
+
+      const msg = Array.isArray(detail)
+
+        ? detail.map((d: any) => typeof d === 'string' ? d : (d?.msg ?? JSON.stringify(d))).join(' | ')
+
+        : (typeof detail === 'string' ? detail : null)
+
+      throw new Error(msg ?? 'İşlem tamamlanamadı.')
+
+    }
+
+    return response.status === 204 ? null : response.json()
+
+  }
+
+
+
+  async function loadPrivateData() {
+
+    if (!token) return
+
+    try {
+
+      const [i, c, a, m] = await Promise.all([
+
+        request('/api/v1/items'),
+
+        request('/api/v1/categories'),
+
+        request('/api/v1/assignments'),
+
+        request('/api/v1/auth/me'),
+
+      ])
+
+      setItems(i)
+
+      setCategories(c)
+
+      setAssignments(a)
+
+      setMe(m)
+
+      // Kulup icerigi her rol icin acik: junior da besleme gorebilsin.
+
+      const canListUsers = m?.role === 'admin' || m?.role === 'senior'
+
+      const [ann, ach, usr, pln, dir, low, loc] = await Promise.all([
+
+        request('/api/v1/announcements').catch(() => []),
+
+        request('/api/v1/achievements').catch(() => []),
+
+        canListUsers ? request('/api/v1/auth/users').catch(() => []) : Promise.resolve([]),
+
+        request('/api/v1/plans').catch(() => []),
+
+        // Uye dizini herkese acik (hassas veri icermeyen minimal liste).
+
+        request('/api/v1/auth/directory').catch(() => []),
+
+        request('/api/v1/items/low-stock').catch(() => []),
+
+        // Konumlar (ürün ekleme formundaki "Nerede duruyor?" seçicisi için).
+
+        request('/api/v1/locations').catch(() => []),
+
+      ])
+
+      const merged = [...(ann as Publication[]), ...(ach as Publication[])]
+
+        .sort((x, y) => String(y.date).localeCompare(String(x.date)))
+
+      setFeed(merged)
+
+      setUsers(usr as any[])
+
+      setPlans(pln as Plan[])
+
+      setDirectory(dir as DirectoryEntry[])
+
+      setLowStock(low as Item[])
+
+      setLocations(loc as any[])
+
+      setLastSync(Date.now())
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Veriler yüklenemedi.')
+
+    }
+
+  }
+
+
+
+  useEffect(() => {
+
+    if (!token) { setBooted(true); return }
+
+    // Yeni oturumda iskelet yeniden gösterilir.
+
+    setBooted(false)
+
+    void loadPrivateData().finally(() => setBooted(true))
+
+    // loadPrivateData token'a bağlı çalışır; kimlik değişince yeniden çekilir.
+
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca token (kimlik) değiştiğinde çek
+
+  }, [token])
+
+
+
+  function logout() {
+
+    localStorage.removeItem('access_token')
+
+    localStorage.removeItem('refresh_token')
+
+    setToken(null)
+
+    setItems([])
+
+    setCategories([])
+
+    setAssignments([])
+
+    setFeed([])
+
+    setUsers([])
+
+    setPlans([])
+
+    setDirectory([])
+
+    setLowStock([])
+
+    setLocations([])
+
+    setQrItem(null)
+
+    setMe(null)
+
+    setView('overview')
+
+    setShowPublic(false)
+
+    setSearch('')
+
+    setError('')
+
+    setNotice('')
+
+  }
+
+
+
+  /**
+
+   * Giriş/kayıt ekranındaki alanlari sifirlar. Sayfa degistirildiginde
+
+   * (ana sayfa / mod gecisi) eski yazilan degerler kalmamali.
+
+   */
+
+  function clearAuthForms() {
+
+    setUsername('')
+
+    setPassword('')
+
+    setRegUsername('')
+
+    setRegEmail('')
+
+    setRegPassword('')
+
+    setRegFullName('')
+
+    setRegPhone('')
+
+    setRegTeamRole('')
+
+    setRegCategory('student')
+
+    setPwStrength(null)
+
+    setShowPassword(false)
+
+    setShowRegPassword(false)
+
+    setCapsLockOn(false)
+
+    setRegCapsLockOn(false)
+
+    setError('')
+
+    setResetMode('idle')
+
+    setResetIdentifier('')
+
+    setResetToken('')
+
+    setResetPassword('')
+
+  }
+
+
+
+  /** "Sifremi unuttum": e-posta adresi/kullanici adi ile baglanti ister. */
+
+  async function requestReset(event: FormEvent) {
+
+    event.preventDefault()
+
+    setError('')
+
+    setNotice('')
+
+    if (resetIdentifier.trim().length < 3) {
+
+      setError('Kullanıcı adın veya e-posta adresin en az 3 karakter olmalı.')
+
+      return
+
+    }
+
+    setResetBusy(true)
+
+    try {
+
+      const body = await request(
+
+        '/api/v1/auth/password-reset/request',
+
+        { method: 'POST', body: JSON.stringify({ identifier: resetIdentifier.trim() }) },
+
+      )
+
+      // Backend her durumda aynı mesajı döner (hesap sızıntısı olmasın diye).
+
+      setNotice(body?.message ?? 'Eğer bu hesap kayıtlıysa sıfırlama bağlantısı gönderildi.')
+
+      // SMTP sunucuda kurulu değilse yönlendiriciye haber veriyoruz.
+
+      if (body?.mail_enabled === false) {
+
+        setNotice(`${body.message} (Şu anda e-posta gönderimi kapalı; yöneticine başvurabilirsin.)`)
+
+      }
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Bağlantı istenemedi.')
+
+    } finally {
+
+      setResetBusy(false)
+
+    }
+
+  }
+
+
+
+  /** E-postadaki jetonla yeni şifre belirler. */
+
+  async function confirmReset(event: FormEvent) {
+
+    event.preventDefault()
+
+    setError('')
+
+    setNotice('')
+
+    if (resetPassword.length < 8) {
+
+      setError('Yeni şifren en az 8 karakter olmalı.')
+
+      return
+
+    }
+
+    setResetBusy(true)
+
+    try {
+
+      const body = await request(
+
+        '/api/v1/auth/password-reset/confirm',
+
+        { method: 'POST', body: JSON.stringify({ token: resetToken, new_password: resetPassword }) },
+
+      )
+
+      setNotice(body?.message ?? 'Şifren güncellendi.')
+
+      // Başarılıysa giriş ekranına dön ve alanları temizle.
+
+      setTimeout(() => {
+
+        clearAuthForms()
+
+        setAuthMode('login')
+
+      }, 1500)
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Şifre güncellenemedi.')
+
+    } finally {
+
+      setResetBusy(false)
+
+    }
+
+  }
+
+
+
+  /** E-postadaki baglantiya tiklandiginda jetonu alip "yeni sifre" ekranina gecer. */
+
+  useEffect(() => {
+
+    const params = new URLSearchParams(window.location.search)
+
+    const token = params.get('token')
+
+    if (token) {
+
+      setResetToken(token)
+
+      setResetMode('new')
+
+      setShowLogin(true)
+
+    }
+
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez
+
+  }, [])
+
+
+
+  async function register(event: FormEvent) {
+
+    event.preventDefault()
+
+    setError('')
+
+    setNotice('')
+
+    if (regPassword.length < 8) {
+
+      setError('Şifren en az 8 karakter olmalı. Daha güçlü bir şifre seç.')
+
+      return
+
+    }
+
+    setAuthBusy(true)
+
+    try {
+
+      const user = await request('/api/v1/auth/register', {
+
+        method: 'POST',
+
+        body: JSON.stringify({
+
+          username: regUsername,
+
+          email: regEmail,
+
+          password: regPassword,
+
+          category: regCategory,
+
+          team_role: regTeamRole || null,
+
+          project_association: null,
+
+          full_name: regFullName,
+
+          phone: regPhone,
+
+        }),
+
+      })
+
+      setAuthMode('login')
+
+      setUsername(regUsername)
+
+      // Kayit formundaki degerler (telefon vb.) ekranda kalmasin.
+
+      setRegUsername('')
+
+      setRegFullName('')
+
+      setRegEmail('')
+
+      setRegPassword('')
+
+      setRegPhone('')
+
+      setRegTeamRole('')
+
+      setPassword('')
+
+      setPwStrength(null)
+
+      setNotice(`Başvurun alındı ${user.username}! Admin onayından sonra giriş yapabilirsin.`)
+
+    } catch (e) {
+
+      setError(friendlyAuthError(e, 'Kayıt oluşturulamadı.'))
+
+    } finally {
+
+      setAuthBusy(false)
+
+    }
+
+  }
+
+
+
+  async function login(event: FormEvent) {
+
+    event.preventDefault()
+
+    setError('')
+
+    setNotice('')
+
+    setAuthBusy(true)
+
+    try {
+
+      const response = await fetch(`${API}/api/v1/auth/login`, {
+
+        method: 'POST',
+
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+
+        body: new URLSearchParams({ username: username.trim(), password }),
+
+      })
+
+      const body = await response.json().catch(() => null)
+
+      if (!response.ok) {
+
+        const detail = (body as any)?.detail
+
+        const msg = Array.isArray(detail)
+
+          ? detail.map((d: any) => d?.msg ?? JSON.stringify(d)).join(' | ')
+
+          : (typeof detail === 'string' ? detail : 'Kullanıcı adı veya şifre hatalı.')
+
+        // Onay bekleyen hesaba ozel yonlendirme mesaji
+
+        throw new Error(response.status === 403 ? msg : msg)
+
+      }
+
+      localStorage.setItem('access_token', body.access_token)
+
+      // Refresh token saklanir: access token dolunca oturum duser.
+
+      if (body.refresh_token) localStorage.setItem('refresh_token', body.refresh_token)
+
+      setToken(body.access_token)
+
+      setShowLogin(false)
+
+      clearAuthForms()
+
+    } catch (e) {
+
+      if (e instanceof TypeError) {
+
+        setError('Sunucuya ulaşılamadı. Backend yeni uyanıyor olabilir (30-60 sn bekleyip tekrar deneyin).')
+
+      } else {
+
+        setError(friendlyAuthError(e, 'Giriş yapılamadı.'))
+
+      }
+
+    } finally {
+
+      setAuthBusy(false)
+
+    }
+
+  }
+
+
+
+/** Backend'den gelen teknik hata metinlerini kullanicinin anlayacagi dile cevirir. */
+
+function friendlyAuthError(e: unknown, fallback: string) {
+
+  const raw = e instanceof Error ? e.message : fallback
+
+  if (/503|hazır değil|migration/i.test(raw)) {
+
+    return '⏳ Sunucu şu anda hazırlanıyor (veritabanı açılıyor). 1-2 dakika bekleyip tekrar deneyin.'
+
+  }
+
+  if (/Failed to fetch|ulaşılamadı|NetworkError/i.test(raw)) {
+
+    return '📡 Sunucuya ulaşılamadı. İnternetinizi kontrol edip 30-60 sn sonra tekrar deneyin.'
+
+  }
+
+  if (/401|hatalı|Geçersiz/i.test(raw)) {
+
+    return '🔑 Kullanıcı adı veya şifre hatalı. Caps Lock açık olabilir mi?'
+
+  }
+
+  if (/403|onay/i.test(raw)) {
+
+    return '⏸️ Hesabın admin onayı bekliyor. Onaylanınca giriş yapabilirsin.'
+
+  }
+
+  if (/zayıf/i.test(raw)) {
+
+    return `🛡️ ${raw}`
+
+  }
+
+  return raw || fallback
+
+}
+
+
+
+/** Sifre gucunu frontend'de anlik hesaplar (backend ile ayni kriterler). */
+
+function localPasswordStrength(pw: string) {
+
+  const feedback: string[] = []
+
+  const common = new Set(['password', '12345678', 'qwerty123', 'admin123', 'letmein1', 'sifre123', 'parola12'])
+
+  if (common.has(pw.toLowerCase())) {
+
+    return { score: 0, label: 'Çok zayıf', feedback: ['Çok yaygın bir şifre, tahmin edilmesi kolay.'] }
+
+  }
+
+  let score = 0
+
+  if (pw.length >= 8) score += 1
+
+  else feedback.push('En az 8 karakter olmalı.')
+
+  if (pw.length >= 12) score += 1
+
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score += 1
+
+  else feedback.push('Büyük ve küçük harfi birlikte kullanın.')
+
+  if (/\d/.test(pw)) score += 1
+
+  else feedback.push('En az bir rakam ekleyin.')
+
+  if (/[^A-Za-z0-9]/.test(pw)) score += 1
+
+  else feedback.push('En az bir sembol ekleyin (!, ?, *, ...).')
+
+  if (pw.length < 8) score = Math.max(0, score - 1)
+
+  score = Math.max(0, Math.min(4, score))
+
+  const labels = ['Çok zayıf', 'Zayıf', 'Orta', 'Güçlü', 'Çok güçlü']
+
+  return { score, label: labels[score], feedback }
+
+}
+
+
+
+function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolean) => void) {
+
+  try {
+
+    const caps = typeof e.getModifierState === 'function' ? e.getModifierState('CapsLock') : false
+
+    set(Boolean(caps))
+
+  } catch {
+
+    set(false)
+
+  }
+
+}
+
+
+
+  async function createAssignment(event: FormEvent) {
+
+    event.preventDefault()
+
+    if (!selectedItem) return
+
+    try {
+
+      await request(`/api/v1/assignments/items/${selectedItem.id}`, {
+
+        method: 'POST',
+
+        body: JSON.stringify({
+
+          user_id: Number(assignUserId),
+
+          quantity: Number(assignQty),
+
+          // Bos birakiliyorsa gonderilmez (opsiyonel iade tarihi).
+
+          ...(assignDueDate ? { due_date: assignDueDate } : {}),
+
+        }),
+
+      })
+
+      setNotice('Zimmet kaydı oluşturuldu.')
+
+      setShowAssignModal(false)
+
+      setAssignUserId('')
+
+      setAssignQty('1')
+
+      setAssignDueDate('')
+
+      await loadPrivateData()
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Zimmet işlemi başarısız.')
+
+    }
+
+  }
+
+
+
+  /** Kismi veya tam iade: kalan adet kadar dondurulur, kayit kapanir. */
+
+  async function returnAssignment(a: Assignment) {
+
+    const outstanding = Math.max(1, a.quantity - (a.returned_quantity ?? 0))
+
+    const raw = await askText({
+
+      title: `“${itemById.get(a.item_id)?.name ?? 'Ürün'}” iadesi`,
+
+      body: `Zimmet: ${a.quantity} adet · Kalan: ${outstanding} adet`,
+
+      label: 'İade edilecek adet',
+
+      defaultValue: String(outstanding),
+
+      inputMode: 'numeric',
+
+      hint: 'Tamamı için dokunmadan onayla.',
+
+      confirmText: 'İadeyi al',
+
+    })
+
+    if (raw === null) return
+
+    const qty = raw.trim() === '' ? outstanding : Number(raw)
+
+    if (!Number.isInteger(qty) || qty <= 0 || qty > outstanding) {
+
+      setError(`1 ile ${outstanding} arasında bir tam sayı gir.`)
+
+      return
+
+    }
+
+    try {
+
+      await request(`/api/v1/assignments/${a.id}/return`, {
+
+        method: 'POST',
+
+        body: JSON.stringify(qty === outstanding ? {} : { quantity: qty }),
+
+      })
+
+      setNotice(qty === outstanding
+
+        ? 'Ekipman tam olarak iade alındı ✅'
+
+        : `Kısmi iade alındı: ${qty} adet (${outstanding - qty} adet hâlâ üyede).`)
+
+      await loadPrivateData()
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'İade işlemi başarısız.')
+
+    }
+
+  }
+
+
+
+  // ═══════════════════════════════════════════════════════════════
+
+  //  KATEGORİ EKLEME kısayolu (envanter başlığındaki düğme)
+
+  //  Ürün ekleme formu artık AddItemPanel içinde: orada kategori
+
+  //  seçilir ya da "＋ Yeni kategori…" ile aynı adımda oluşturulur.
+
+  // ═══════════════════════════════════════════════════════════════
+
+
+
+  /** Envanter/ödünç ekranından tek adımda kategori ekleme kısayolu. */
+
+  async function addCategory() {
+
+    const name = await askText({
+
+      title: '🏷️ Yeni kategori ekle',
+
+      body: 'Kategori, envanterdeki ürünleri gruplar (örn. Elektronik, Mekanik Eşya). Ürün eklerken de aynı anda yeni kategori oluşturabilirsin.',
+
+      label: 'Kategori adı',
+
+      placeholder: 'örn. Elektronik',
+
+      confirmText: 'Kategoriyi ekle',
+
+    })
+
+    if (name === null) return
+
+    const clean = name.trim()
+
+    if (!clean) { setError('Kategori adı boş olamaz.'); return }
+
+    try {
+
+      await request('/api/v1/categories', { method: 'POST', body: JSON.stringify({ name: clean }) })
+
+      setNotice(`“${clean}” kategorisi eklendi ✅`)
+
+      await loadPrivateData()
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Kategori eklenemedi.')
+
+    }
+
+  }
+
+
+
+  // ═══════════════════════════════════════════════════════════════
+
+  //  ÜRÜN EKLEME artık AddItemPanel bileşeninde (aç/kapa panel).
+
+  //  Üst barda sürekli duran "Ürün ekle" düğmesi kaldırıldı: kullanıcı
+
+  //  ürün eklemek istediğinde Envanter ekranındaki paneli kendi açar.
+
+  // ═══════════════════════════════════════════════════════════════
+
+
+
+
+
+
+
+  /** Envanter ekranındaki "Ürün ekle" panelini açar (başka ekrandan çağrılabilir). */
+
+  function openAddItem() {
+
+    setAddOpen(true)
+
+    if (view !== 'inventory') go('inventory')
+
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+
+  }
+
+
+
+
+
+  /** Envanter düzenleme modalini açar. */
+
+  function openEdit(item: Item) {
+
+    setEditItem(item)
+
+    setEditForm({
+
+      name: item.name, min_quantity: item.min_quantity,
+
+      status: item.status, image_url: item.image_url ?? '', specs: item.specs ?? '',
+
+    })
+
+  }
+
+
+
+  async function saveItem(event: FormEvent) {
+
+    event.preventDefault()
+
+    if (!editItem) return
+
+    try {
+
+      await request(`/api/v1/items/${editItem.id}`, {
+
+        method: 'PUT',
+
+        body: JSON.stringify({
+
+          name: editForm.name,
+
+          // Miktar burada GONDERILMEZ: stok yalnizca hareket kaydiyla oynar.
+
+          min_quantity: Number(editForm.min_quantity),
+
+          status: editForm.status,
+
+          // Bos birakilan gorsel linki kaldirilir; dosya yukleme yok, sadece URL.
+
+          image_url: editForm.image_url.trim() || null,
+
+          // Specs JSON olmali; gecersizse null (bos) gonderilir.
+
+          specs: (() => {
+
+            const raw = editForm.specs.trim()
+
+            if (!raw) return null
+
+            try { JSON.parse(raw); return raw } catch { return null }
+
+          })(),
+
+        }),
+
+      })
+
+      setNotice('Ürün güncellendi.')
+
+      setEditItem(null)
+
+      await loadPrivateData()
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Ürün güncellenemedi.')
+
+    }
+
+  }
+
+
+
+  /** Silme kritik ve admin onaylidir: iki adimli yazili onay alinir. */
+
+  async function deleteItem(item: Item) {
+
+    if (me?.role !== 'admin') {
+
+      setError('Ürün silme yalnızca admin yetkisiyle yapılabilir.')
+
+      return
+
+    }
+
+    // Tek kutuda yazılı onay: iki ayrı native pencere yerine (SİL yazılmadan onay kapalı).
+
+    const typed = await askText({
+
+      title: `“${item.name}” silinsin mi?`,
+
+      body: 'Bu işlem geri alınamaz ve admin onayı gerektirir.',
+
+      tone: 'danger',
+
+      label: 'Onay metni',
+
+      requireText: 'SİL',
+
+      placeholder: 'SİL',
+
+      confirmText: 'Kalıcı olarak sil',
+
+    })
+
+    if (typed !== 'SİL') {
+
+      setNotice('Silme iptal edildi.')
+
+      return
+
+    }
+
+    try {
+
+      await request(`/api/v1/items/${item.id}`, { method: 'DELETE' })
+
+      setNotice('Ürün silindi (admin onayıyla).')
+
+      await loadPrivateData()
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Ürün silinemedi.')
+
+    }
+
+  }
+
+
+
+  /** Hızlı stok girişi: sayıyı artırır ve hareket kaydı düşürür. */
+
+  async function restock(item: Item) {
+
+    const raw = await askText({
+
+      title: `“${item.name}” stok girişi`,
+
+      body: `Şu anki stok: ${item.quantity} adet · Minimum: ${item.min_quantity}`,
+
+      label: 'Eklenecek adet',
+
+      defaultValue: '1',
+
+      inputMode: 'numeric',
+
+      confirmText: 'Stok gir',
+
+    })
+
+    if (raw === null || raw.trim() === '') return
+
+    const qty = Number(raw)
+
+    if (!Number.isInteger(qty) || qty <= 0) { setError('Pozitif bir tam sayı gir.'); return }
+
+    try {
+
+      await request('/api/v1/stock-movements', {
+
+        method: 'POST',
+
+        body: JSON.stringify({ item_id: item.id, movement_type: 'stock_in', quantity: qty, reason: 'Manuel stok girişi' }),
+
+      })
+
+      setNotice(`${item.name}: +${qty} adet giriş yapıldı.`)
+
+      await loadPrivateData()
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Stok girişi yapılamadı.')
+
+    }
+
+  }
+
+
+
+  /** Stok çıkışı: parça/film/sarf alınabilir — miktar azalır, hareket kaydı düşer. */
+
+  async function consume(item: Item) {
+
+    const raw = await askText({
+
+      title: `“${item.name}” stok çıkışı`,
+
+      body: `Stokta ${item.quantity} adet var. Çıkış sebebi kayda geçer.`,
+
+      label: 'Çıkacak adet',
+
+      defaultValue: '1',
+
+      inputMode: 'numeric',
+
+      confirmText: 'Devam',
+
+    })
+
+    if (raw === null || raw.trim() === '') return
+
+    const qty = Number(raw)
+
+    if (!Number.isInteger(qty) || qty <= 0) { setError('Pozitif bir tam sayı gir.'); return }
+
+    const reason = await askText({
+
+      title: 'Çıkış sebebi',
+
+      label: 'Sebep',
+
+      defaultValue: 'Stok çıkışı',
+
+      placeholder: 'örn. parçalandı, harcandı, transfer edildi',
+
+      confirmText: 'Çıkışı yap',
+
+    })
+
+    if (reason === null) return
+
+    const reasonText = reason.trim() || 'Stok çıkışı'
+
+    try {
+
+      await request('/api/v1/stock-movements', {
+
+        method: 'POST',
+
+        body: JSON.stringify({ item_id: item.id, movement_type: 'stock_out', quantity: qty, reason: reasonText }),
+
+      })
+
+      setNotice(`${item.name}: -${qty} adet çıkış yapıldı (${reasonText}).`)
+
+      await loadPrivateData()
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Stok çıkışı yapılamadı.')
+
+    }
+
+  }
+
+
+
+  function downloadCsv(kind: 'inventory' | 'movements' | 'members' | 'categories') {
+
+    const link = document.createElement('a')
+
+    link.href = `${API}/api/v1/exports/${kind}.csv`
+
+    link.download = `${kind}.csv`
+
+    link.click()
+
+  }
+
+
+
+  // Envanter arama: ad, seri no ve kategori; sıralama seçenekleri.
+
+  const [categoryFilter, setCategoryFilter] = useState('all')
+
+  const [sortBy, setSortBy] = useState<'name' | 'stock' | 'low' | 'new'>('name')
+
+  const visibleItems = useMemo(() => {
+
+    const q = search.trim().toLocaleLowerCase('tr-TR')
+
+    const catName = (id?: number | null) =>
+
+      categories.find((c) => c.id === id)?.name.toLocaleLowerCase('tr-TR') ?? ''
+
+    const list = items.filter((i) => {
+
+      const matchQuery = !q
+
+        || i.name.toLocaleLowerCase('tr-TR').includes(q)
+
+        || (i.serial_number ?? '').toLocaleLowerCase('tr-TR').includes(q)
+
+        || catName(i.category_id).includes(q)
+
+      const matchCat = categoryFilter === 'all'
+
+        || String(i.category_id ?? '') === categoryFilter
+
+      return matchQuery && matchCat
+
+    })
+
+    const sorted = [...list]
+
+    if (sortBy === 'name') sorted.sort((a, b) => a.name.localeCompare(b.name, 'tr'))
+
+    if (sortBy === 'stock') sorted.sort((a, b) => b.quantity - a.quantity)
+
+    if (sortBy === 'low') sorted.sort((a, b) => (a.quantity - a.min_quantity) - (b.quantity - b.min_quantity))
+
+    if (sortBy === 'new') sorted.sort((a, b) => b.id - a.id)
+
+    return sorted
+
+  }, [items, categories, search, categoryFilter, sortBy])
+
+  const activeAssignments = assignments.filter((a) => !a.returned_at)
+
+  // Dusuk stok listesi backend'den gelir (/items/low-stock); bos donerse
+
+  // istemci tarafi filtre yedek olarak kullanilir.
+
+  const lowStockItems = lowStock.length
+
+    ? lowStock
+
+    : items.filter((i) => i.quantity <= i.min_quantity)
+
+  const staff = isStaff(me?.role)
+
+
+
+  /**
+
+   * Mobil sekme şeridi içeriği.
+
+   *
+
+   * Masaüstünde 14 sayfa sol menüde duruyor; telefonda hepsini göstermek
+
+   * hem yer hem okunabilirlik açısından imkânsız. Bu yüzden sadece 5 ana
+
+   * sayfa şeritte yer alır, kalanı çekmecede kalır. Yetkiye göre filtrelenir:
+
+   * junior "Yönetim" sekmesini hiç görmemeli.
+
+   */
+
+  const mobileTabs = useMemo<MobileTabItem[]>(() => {
+
+    /* ÖNEMLİ: Buradaki liste mobilde TEK erişim yoludur; sol menü (sidebar)
+
+       telefonda gizlidir. Önceden `resume`, `maintenance`, `map`, `plans` ve
+
+       `team` eksikti → o beş sayfa telefonda HİÇ açılamıyordu.
+
+       Şerit yatay kaydırılabilir olduğu için hepsi burada yer alır. */
+
+    const base: MobileTabItem[] = [
+
+      { id: 'overview', label: 'Panel', icon: '◈' },
+
+      { id: 'resume', label: 'Devam et', icon: '⏱️' },
+
+      { id: 'inventory', label: 'Stok', icon: '📦', badge: lowStockItems.length },
+
+      { id: 'loans', label: 'Zimmet', icon: '🎒' },
+
+      { id: 'maintenance', label: 'Bakım', icon: '🔧' },
+
+      { id: 'map', label: 'Yerleşim', icon: '🧭' },
+
+      { id: 'board', label: 'Görevler', icon: '🤝' },
+
+      { id: 'notes', label: 'Notlar', icon: '🗒️' },
+
+      { id: 'club', label: 'Duyurular', icon: '📣' },
+
+      { id: 'plans', label: 'Takvim', icon: '📅' },
+
+      { id: 'code', label: 'Kod', icon: '🗂️' },
+
+      { id: 'members', label: 'Üyeler', icon: '🪪' },
+
+      { id: 'team', label: 'Ekip', icon: '👥' },
+
+    ]
+
+    if (staff) base.push({ id: 'admin', label: 'Yönetim', icon: '⚙️' })
+
+    base.push({ id: 'settings', label: 'Ayarlar', icon: '👤' })
+
+    return base
+
+  }, [staff, lowStockItems.length])
+
+  const lastView = useLastView(view, [
+
+    'overview', 'inventory', 'plans', 'board', 'club', 'members',
+
+    'loans', 'maintenance', 'map', 'code', 'admin', 'team', 'settings',
+
+  ])
+
+  const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
+
+  const myActive = activeAssignments.filter((a) => a.user_id === me?.id)
+
+  const userName = (id: number) => {
+
+    if (id === me?.id) return me?.full_name || me?.username || 'Sen'
+
+    return users.find((u) => u.id === id)?.full_name || users.find((u) => u.id === id)?.username || `Üye #${id}`
+
+  }
+
+  const activeMembers = users.filter((u) => u.active !== false).map((u) => ({
+
+    id: u.id,
+
+    name: u.full_name || u.username,
+
+    full_name: u.full_name,
+
+    team_role: u.team_role || roleName(u.role),
+
+    role: u.role,
+
+    grade: u.grade,
+
+    category: u.category,
+
+    avatar_url: u.avatar_url,
+
+  }))
+
+  const today = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })
+
+
+
+  // Siteyi gör: cikis yapmadan herkese acik vitrine donus.
+
+  if (token && showPublic) {
+
+    return <PublicHome loggedIn autoplay={autoplay === 'on'} onEnter={() => setShowPublic(false)} onLogin={() => setShowPublic(false)} theme={theme} onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')} />
+
+  }
+
+  if (!token && !showLogin) {
+
+    return (
+
+      <PublicHome
+
+        autoplay={autoplay === 'on'}
+
+        onLogin={() => setShowLogin(true)}
+
+        theme={theme}
+
+        onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+
+      />
+
+    )
+
+  }
+
+
+
+  if (!token) {
+
+    return (
+
+      <main className="login-shell">
+
+        <section className="login-panel">
+
+          <div className="login-header">
+
+            <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
+
+            <button className="back-link" onClick={() => { setShowLogin(false); clearAuthForms() }}>← Ana sayfa</button>
+
+            <button
+
+              className="theme-toggle"
+
+              onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+
+              title="Giriş yapmadan tema değiştir"
+
+              aria-label="Tema değiştir"
+
+            >{theme === 'light' ? '🌙' : '☀️'}</button>
+
+          </div>
+
+          <div className="login-copy">
+
+            <p className="eyebrow">CZAL SOFTWARE · KULÜP İŞLETİM SİSTEMİ</p>
+
+            <h1>Envanterin<br /><em>tek görünümü.</em></h1>
+
+            <p>Ekipman, stok, zimmet ve kulüp içeriğini tek panelden yönet.</p>
+
+          </div>
+
+          <div className="auth-switch">
+
+            <button type="button" className={authMode === 'login' ? 'selected' : ''} onClick={() => { setAuthMode('login'); clearAuthForms() }}>Giriş yap</button>
+
+            <button type="button" className={authMode === 'register' ? 'selected' : ''} onClick={() => { setAuthMode('register'); clearAuthForms() }}>Kayıt ol</button>
+
+          </div>
+
+
+
+          {/* ── Şifremi unuttum (resetMode) ────────────────────────────
+
+              Normal giriş/kayıt formundan ayrı bir akış: önce e-posta
+
+              istenir, sonra e-postadaki jetonla yeni şifre belirlenir. */}
+
+          {resetMode === 'request' && (
+
+            <form onSubmit={requestReset}>
+
+              <label>Kullanıcı adın veya e-posta
+
+                <input
+
+                  value={resetIdentifier}
+
+                  onChange={(e) => setResetIdentifier(e.target.value)}
+
+                  required
+
+                  placeholder="ornek@ornek.com"
+
+                  autoComplete="username"
+
+                />
+
+              </label>
+
+              <p className="hint">Sana bir sıfırlama bağlantısı gönderelim (30 dakika geçerli).</p>
+
+              {error && <p className="error">{error}</p>}
+
+              {notice && <p className="success-note">{notice}</p>}
+
+              <button className="primary-button" disabled={resetBusy}>
+
+                {resetBusy ? <><span className="spinner" aria-hidden="true" /> Gönderiliyor…</> : 'Bağlantı gönder'}
+
+              </button>
+
+              <p className="muted">
+
+                <button type="button" className="back-link" onClick={() => { setResetMode('idle'); clearAuthForms() }}>← Girişe dön</button>
+
+              </p>
+
+            </form>
+
+          )}
+
+
+
+          {resetMode === 'new' && (
+
+            <form onSubmit={confirmReset}>
+
+              <label>Yeni şifre
+
+                <span className="password-wrap">
+
+                  <input
+
+                    type={showPassword ? 'text' : 'password'}
+
+                    value={resetPassword}
+
+                    onChange={(e) => setResetPassword(e.target.value)}
+
+                    required
+
+                    minLength={8}
+
+                    placeholder="••••••••"
+
+                    autoComplete="new-password"
+
+                  />
+
+                  <button type="button" className="password-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
+
+                    {showPassword ? '🙈' : '👁️'}
+
+                  </button>
+
+                </span>
+
+              </label>
+
+              <p className="hint">En az 8 karakter; büyük-küçük harf ve rakam önerilir.</p>
+
+              {error && <p className="error">{error}</p>}
+
+              {notice && <p className="success-note">{notice}</p>}
+
+              <button className="primary-button" disabled={resetBusy}>
+
+                {resetBusy ? <><span className="spinner" aria-hidden="true" /> Kaydediliyor…</> : 'Şifreyi kaydet'}
+
+              </button>
+
+              <p className="muted">
+
+                <button type="button" className="back-link" onClick={() => { setResetMode('idle'); clearAuthForms() }}>← Girişe dön</button>
+
+              </p>
+
+            </form>
+
+          )}
+
+
+
+          {resetMode === 'idle' && (
+
+          <form onSubmit={authMode === 'login' ? login : register}>
+
+            {authMode === 'register' && (
+
+              <>
+
+                <label>Ad Soyad<input value={regFullName} onChange={(e) => setRegFullName(e.target.value)} required placeholder="örn. Kerem Berk" /></label>
+
+                <label>E-posta<input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required placeholder="ad@ornek.com" /></label>
+
+                <label>Telefon<input type="tel" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} required placeholder="05__ ___ __ __" /></label>
+
+                <label>Üyelik tipi
+
+                  <select value={regCategory} onChange={(e) => setRegCategory(e.target.value as typeof regCategory)}>
+
+                    <option value="student">Öğrenci</option>
+
+                    <option value="alumni">Mezun</option>
+
+                    <option value="teacher">Öğretmen</option>
+
+                    <option value="other">Diğer</option>
+
+                  </select>
+
+                </label>
+
+                <label>Kulüpteki görevi<input value={regTeamRole} onChange={(e) => setRegTeamRole(e.target.value)} placeholder="örn. Yazılım ekibi (opsiyonel)" /></label>
+
+              </>
+
+            )}
+
+            <label>Kullanıcı adı<input value={authMode === 'login' ? username : regUsername} onChange={(e) => authMode === 'login' ? setUsername(e.target.value) : setRegUsername(e.target.value)} required placeholder={authMode === 'login' ? 'kullanıcı adı' : 'benzersiz bir ad seç'} /></label>
+
+            {authMode === 'login' ? (
+
+              <>
+
+                <label>Şifre
+
+                  <span className="password-wrap">
+
+                    <input
+
+                      type={showPassword ? 'text' : 'password'}
+
+                      value={password}
+
+                      onChange={(e) => setPassword(e.target.value)}
+
+                      onKeyUp={(e) => capsLockCheck(e, setCapsLockOn)}
+
+                      required
+
+                      placeholder="••••••••"
+
+                      autoComplete="current-password"
+
+                    />
+
+                    <button type="button" className="password-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
+
+                      {showPassword ? '🙈' : '👁️'}
+
+                    </button>
+
+                  </span>
+
+                </label>
+
+                {capsLockOn && <p className="hint warning">⚠️ Caps Lock açık görünüyor — şifreni kontrol et.</p>}
+
+              </>
+
+            ) : (
+
+              <>
+
+                <label>Şifre (en az 8 karakter)
+
+                  <span className="password-wrap">
+
+                    <input
+
+                      type={showRegPassword ? 'text' : 'password'}
+
+                      value={regPassword}
+
+                      onChange={(e) => {
+
+                        const v = e.target.value
+
+                        setRegPassword(v)
+
+                        setPwStrength(v ? localPasswordStrength(v) : null)
+
+                      }}
+
+                      onKeyUp={(e) => capsLockCheck(e, setRegCapsLockOn)}
+
+                      required
+
+                      minLength={8}
+
+                      placeholder="Güçlü bir şifre seç"
+
+                      autoComplete="new-password"
+
+                    />
+
+                    <button type="button" className="password-toggle" onClick={() => setShowRegPassword((v) => !v)} aria-label={showRegPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
+
+                      {showRegPassword ? '🙈' : '👁️'}
+
+                    </button>
+
+                  </span>
+
+                </label>
+
+                {regPassword && pwStrength && (
+
+                  <div className={`pw-meter level-${pwStrength.score}`} role="status" aria-live="polite">
+
+                    <div className="pw-bars" aria-hidden="true">
+
+                      {[0, 1, 2, 3].map((i) => (
+
+                        <span key={i} className={i < pwStrength.score ? 'on' : ''} />
+
+                      ))}
+
+                    </div>
+
+                    <p className="pw-label">
+
+                      Şifre gücü: <strong>{pwStrength.label}</strong>
+
+                      {pwStrength.score >= 3 ? ' 🎉' : ''}
+
+                    </p>
+
+                    {pwStrength.feedback.length > 0 && pwStrength.score < 3 && (
+
+                      <ul className="pw-tips">
+
+                        {pwStrength.feedback.slice(0, 2).map((tip) => <li key={tip}>{tip}</li>)}
+
+                      </ul>
+
+                    )}
+
+                  </div>
+
+                )}
+
+                {regCapsLockOn && <p className="hint warning">⚠️ Caps Lock açık görünüyor — şifreni kontrol et.</p>}
+
+              </>
+
+            )}
+
+            {error && <p className="error">{error}</p>}
+
+            {notice && <p className="success-note">{notice}</p>}
+
+            <button className="primary-button" disabled={authBusy}>
+
+              {authBusy ? (
+
+                <><span className="spinner" aria-hidden="true" /> Lütfen bekleyin…</>
+
+              ) : authMode === 'login' ? 'Panele gir →' : 'Başvuru gönder →'}
+
+            </button>
+
+          </form>
+
+          )}
+
+          <p className="muted">
+
+            {authMode === 'login' ? (
+
+              <>Hesabın yok mu? <button type="button" className="back-link" onClick={() => { setAuthMode('register'); clearAuthForms() }}>Kayıt ol</button></>
+
+            ) : (
+
+              <>Zaten hesabın var mı? <button type="button" className="back-link" onClick={() => { setAuthMode('login'); clearAuthForms() }}>Giriş yap</button></>
+
+            )}
+
+          </p>
+
+          {/* Şifremi unuttum yalnızca giriş ekranında anlamlı. */}
+
+          {authMode === 'login' && (
+
+            <p className="muted">
+
+              <button type="button" className="back-link" onClick={() => { setResetMode('request'); setError(''); setNotice('') }}>
+
+                Şifremi unuttum
+
+              </button>
+
+            </p>
+
+          )}
+
+        </section>
+
+        <aside className="login-aside">
+
+          <span className="aside-glow" />
+
+          <strong>Fikirden ürüne,<br />birlikte üretiriz.</strong>
+
+          <ul className="aside-list">
+
+            <li><b>Onaylı üyelik</b> Başvurun admin onayından sonra aktifleşir.</li>
+
+            <li><b>Rol tabanlı yetki</b> junior, senior ve admin seviyeleri.</li>
+
+            <li><b>Canlı stok</b> zimmet ve stok hareketleri anında kayıtta.</li>
+
+          </ul>
+
+        </aside>
+
+      </main>
+
+    )
+
+  }
+
+
+
+  return (
+
+    <main className="app-shell">
+
+      {/* Mobil: menü açıkken arkayı karart */}
+
+      {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
+
+
+
+      <Sidebar
+
+        view={view}
+
+        go={go}
+
+        me={me}
+
+        lowStockCount={lowStockItems.length}
+
+        navOpen={navOpen}
+
+        onClose={() => setNavOpen(false)}
+
+        theme={theme}
+
+        onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+
+        onShowPublic={() => { setShowPublic(true); setNavOpen(false) }}
+
+        onLogout={() => void confirmLogout()}
+
+      />
+
+
+
+      <SectionWatermark view={view} />
+
+
+
+      {/* Sayfa gövdesi: `key={view}` sayfa değişince DOM düğümünü yeniden
+
+          kurar; CSS geçiş animasyonu (pageEnter) böyle tetiklenir.
+
+          Üstteki topbar bu sarmalayıcının DIŞINDA kalır — odak yönetimi
+
+          bozulmaz. `motion: off` veya hareket azaltma tercihinde bu
+
+          animasyon CSS tarafında devre dışı kalır. */}
+
+      <section className="content">
+
+        <header className="topbar">
+
+          {/* Mobil hamburger: kayan menüyü açar (geniş ekranda gizli) */}
+
+          <button
+
+            className="menu-toggle"
+
+            onClick={() => setNavOpen(true)}
+
+            aria-label="Menüyü aç"
+
+            aria-expanded={navOpen}
+
+          >
+
+            <span /><span /><span />
+
+          </button>
+
+          <div className="topbar-title">
+
+            <p className="eyebrow">CZAL SOFTWARE · ORDEXA STUDIOS</p>
+
+            <h2>{viewTitles[view] ?? 'Genel görünüm'}</h2>
+
+          </div>
+
+          <div className="topbar-actions">
+
+            <LastUpdated stamp={lastSync} onRefresh={refreshNow} busy={syncing} />
+
+            <button
+
+              className="theme-toggle top help-toggle"
+
+              aria-label="Klavye kısayolları"
+
+              title="Klavye kısayolları (?)"
+
+              onClick={() => setHelpOpen(true)}
+
+            >⌨️</button>
+
+            <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
+
+            <NotificationCenter
+
+              request={request} items={items} assignments={assignments}
+
+              staff={staff} meId={me?.id} go={go}
+
+            />
+
+            <button className="theme-toggle top" aria-label="Tema değiştir" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙' : '☀️'}</button>
+
+          </div>
+
+        </header>
+
+
+
+        {/* Mobil sayfa şeridi: masaüstünde gizli (CSS), telefonda sol menü
+
+            yerine geçer. Aktif sekme kendiliğinden görünür alana kayar. */}
+
+        <MobileTabs
+
+          items={mobileTabs}
+
+          active={view}
+
+          onChange={(id) => go(id as View)}
+
+        />
+
+
+
+        <ToastStack
+
+          notice={notice}
+
+          error={error}
+
+          onDismissNotice={() => setNotice('')}
+
+          onDismissError={() => setError('')}
+
+        />
+
+
+
+        {/* Mobil alt navigasyon (React Bits Dock): en sık 5 sayfa. Masaüstünde
+
+            App.css ile gizlenir. Etiketler CSS'te kapatılır (yalnız ikon),
+
+            böylece dar ekranda 5 ikon rahat sığar. */}
+
+        <div className="app-dock">
+
+          <Dock
+
+            panelHeight={58}
+
+            baseItemSize={44}
+
+            magnification={62}
+
+            items={
+
+              (
+
+                [
+
+                  { view: 'overview', icon: '◈', label: 'Panel' },
+
+                  { view: 'inventory', icon: '📦', label: 'Stok' },
+
+                  { view: 'loans', icon: '🎒', label: 'Zimmet' },
+
+                  { view: 'club', icon: '📣', label: 'Duyurular' },
+
+                  { view: 'members', icon: '🪪', label: 'Üyeler' },
+
+                ] as const
+
+              ).map((x) => ({
+
+                icon: <span aria-hidden="true">{x.icon}</span>,
+
+                label: x.label,
+
+                onClick: () => go(x.view),
+
+                className: view === x.view ? 'active' : '',
+
+              }))
+
+            }
+
+          />
+
+        </div>
+
+
+
+        {/* İlk veri gelene kadar iskelet: boş ekran yerine "yükleniyor" hissi. */}
+
+        {!booted ? (
+
+          <ContentSkeleton slowHint={slowBoot} />
+
+        ) : (
+
+          <>
+
+        {view === 'settings' ? (
+
+          <SettingsPanel
+
+            me={me} request={request} setNotice={setNotice} setError={setError}
+
+            theme={theme} setTheme={setTheme}
+
+            motion={motion} setMotion={setMotion}
+
+            autoplay={autoplay} setAutoplay={setAutoplay}
+
+            onUpdated={setMe}
+
+          />
+
+        ) : view === 'admin' ? (
+
+          <AdminPanel request={request} categories={categories} onExport={downloadCsv} me={me} />
+
+        ) : view === 'club' ? (
+
+          <ClubFeed feed={feed} staff={staff} />
+
+        ) : view === 'code' ? (
+
+          <CodeArchivePage request={request} />
+
+        ) : view === 'team' ? (
+
+          <TeamDirectory members={activeMembers} me={me} />
+
+        ) : view === 'resume' ? (
+
+          <ResumePanel
+
+            items={items} assignments={assignments} users={users} me={me}
+
+            lastView={lastView} onJump={go}
+
+          />
+
+        ) : view === 'members' ? (
+
+          <MembersPage directory={directory} me={me} />
+
+        ) : view === 'loans' ? (
+
+          <LoansPanel
+
+            request={request} staff={staff} me={me} motion={motion === 'on'}
+
+            askForm={askForm} askConfirm={askConfirm}
+
+            setNotice={setNotice} setError={setError}
+
+          />
+
+        ) : view === 'maintenance' ? (
+
+          <MaintenancePanel
+
+            request={request} items={items} staff={staff} motion={motion === 'on'}
+
+            askForm={askForm}
+
+            setNotice={setNotice} setError={setError}
+
+          />
+
+        ) : view === 'map' ? (
+
+          <ClubSpaces
+
+            request={request} items={items} staff={staff} motion={motion === 'on'}
+
+            askForm={askForm} onAddItem={openAddItem}
+
+            setNotice={setNotice} setError={setError}
+
+          />
+
+        ) : view === 'plans' ? (
+
+          <PlansPage plans={plans} staff={staff} />
+
+        ) : view === 'notes' ? (
+
+          <NotesPanel
+
+            request={request} motion={motion === 'on'}
+
+            setNotice={setNotice} setError={setError}
+
+          />
+
+        ) : view === 'board' ? (
+
+          <TeamBoard staff={staff} me={me} users={users} request={request} setNotice={setNotice} setError={setError} />
+
+        ) : view === 'inventory' ? (
+
+          <>
+
+            <div className="welcome-row">
+
+              <div>
+
+                <h1>Tüm envanter.</h1>
+
+                <p>{staff ? 'Ürün ekle, stok gir, zimmetle veya kaydı düzenle.' : 'Kulüpteki tüm ekipmanları buradan izleyebilirsin.'}</p>
+
+              </div>
+
+              <div className="export-buttons">
+
+                {staff && (
+
+                  <button onClick={() => openAddItem()} title="Ürün ekleme panelini aç">
+
+                    ＋ Ürün ekle
+
+                  </button>
+
+                )}
+
+                {staff && (
+
+                  <button onClick={() => void addCategory()} title="Envanterdeki ürünleri gruplamak için yeni kategori">
+
+                    🏷️ Kategori ekle
+
+                  </button>
+
+                )}
+
+                <button onClick={() => go('loans')}>🎒 Ödünç talepleri</button>
+
+                {staff && <button onClick={() => downloadCsv('inventory')}>⤓ Envanter CSV</button>}
+
+                {staff && <button onClick={() => downloadCsv('movements')}>⤓ Hareketler CSV</button>}
+
+              </div>
+
+            </div>
+
+
+
+            {/* Ürün ekleme: aç/kapa panel. Kapalıyken yer kaplamaz. */}
+
+            {staff && (
+
+              <AddItemPanel
+
+                request={request}
+
+                categories={categories}
+
+                locations={locations}
+
+                open={addOpen}
+
+                onToggle={setAddOpen}
+
+                onCreated={loadPrivateData}
+
+                setNotice={setNotice}
+
+                setError={setError}
+
+              />
+
+            )}
+
+
+
+            <section className="stats-grid">
+
+              <article className="stat-card accent"><span>TOPLAM VARLIK</span><strong>{items.length}</strong><small>{categories.length} kategori</small></article>
+
+              <article className="stat-card"><span>AKTİF ZİMMET</span><strong>{activeAssignments.length}</strong><small>iade bekleyen kayıt</small></article>
+
+              <article className="stat-card warning"><span>DÜŞÜK STOK</span><strong>{lowStockItems.length}</strong><small>minimumun altında</small></article>
+
+            </section>
+
+
+
+            <div className="panel">
+
+              <div className="panel-head">
+
+                <div>
+
+                  <h2>Envanter</h2>
+
+                  <p className="muted">{staff ? 'Ara, stok gir, düzenle veya zimmetle.' : 'Ara ve durumunu gör.'}</p>
+
+                </div>
+
+                <div className="toolbar">
+
+                  <span className="result-count">
+
+                    {visibleItems.length === items.length
+
+                      ? <>toplam <b>{items.length}</b> ürün</>
+
+                      : <><b>{visibleItems.length}</b> / {items.length} ürün</>}
+
+                  </span>
+
+                  <input
+
+                  ref={searchRef}
+
+                  placeholder="Ürün, seri no veya kategori ara…  (/)"
+
+                  value={search}
+
+                  onChange={(e) => setSearch(e.target.value)}
+
+                />
+
+                <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Kategori filtresi">
+
+                  <option value="all">Tüm kategoriler</option>
+
+                  {categories.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+
+                </select>
+
+                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sıralama">
+
+                  <option value="name">A → Z</option>
+
+                  <option value="stock">Stoğa göre (çok → az)</option>
+
+                  <option value="low">Eksik olandan başla</option>
+
+                  <option value="new">En yeni eklenen</option>
+
+                </select>
+
+                {(search !== '' || categoryFilter !== 'all' || sortBy !== 'name') && (
+
+                  <button
+
+                    className="clear-filters"
+
+                    onClick={() => { setSearch(''); setCategoryFilter('all'); setSortBy('name') }}
+
+                    title="Arama ve filtreleri sıfırla"
+
+                  >✕ Filtreleri temizle</button>
+
+                )}
+
+                <button onClick={() => setQrItem(visibleItems[0] ?? null)} disabled={visibleItems.length === 0}>▣ QR</button>
+
+              </div>
+
+              </div>
+
+              {/* Kısayollar yalnızca masaüstünde anlamlı: mobilde gizli. */}
+
+              <p className="shortcut-hint">
+
+                <span><kbd>/</kbd> ara</span>
+
+                <span><kbd>R</kbd> yenile</span>
+
+                <span><kbd>?</kbd> tüm kısayollar</span>
+
+              </p>
+
+              <div className="table-wrap">
+
+                <table>
+
+                  <thead><tr><th>ÜRÜN</th><th>DURUM</th><th>STOK</th>{staff && <th>İŞLEMLER</th>}</tr></thead>
+
+                  <tbody>
+
+                    {visibleItems.map((i) => (
+
+                      <tr key={i.id}>
+
+                        <td data-label="Ürün">
+
+                          <strong>{i.name}</strong>
+
+                          <small>{i.serial_number ?? 'Seri numarası yok'}</small>
+
+                          <small className="cat-tag">
+
+                            {categories.find((c) => c.id === (i as any).category_id)?.name ?? 'Kategorisiz'}
+
+                            {itemTypeLabel((i as any).specs) ? ` · ${itemTypeLabel((i as any).specs)}` : ''}
+
+                          </small>
+
+                        </td>
+
+                        <td data-label="Durum"><span className={`status ${i.status}`}>{statusLabels[i.status]}</span></td>
+
+                        <td data-label="Stok" className={i.quantity <= i.min_quantity ? 'stock-cell low' : 'stock-cell'}>{i.quantity} <small>/ min. {i.min_quantity}</small></td>
+
+                        {staff && (
+
+                          <td data-label="İşlemler" className="actions">
+
+                            <button onClick={() => { setSelectedItem(i); setShowAssignModal(true) }}>Zimmetle</button>
+
+                            <button onClick={() => void restock(i)}>Stok gir</button>
+
+                            <button onClick={() => void consume(i)}>Çıkış</button>
+
+                            <button onClick={() => openEdit(i)}>Düzenle</button>
+
+                            <button onClick={() => setQrItem(i)} title="QR etiket">▣</button>
+
+                            {me?.role === 'admin' && (
+
+                              <button className="danger-button" onClick={() => void deleteItem(i)}>Sil</button>
+
+                            )}
+
+                          </td>
+
+                        )}
+
+                      </tr>
+
+                    ))}
+
+                  </tbody>
+
+                </table>
+
+                {visibleItems.length === 0 && (
+
+                  <div className="empty">
+
+                    <span className="empty-illustration" aria-hidden="true">🔍</span>
+
+                    {items.length === 0
+
+                      ? (staff
+
+                        ? 'Henüz ürün eklenmemiş. Yukarıdaki “Ürün ekle” panelini açıp ilk ekipmanı oluştur. 🧰'
+
+                        : 'Henüz ürün eklenmemiş. Ürün ekleme yetkisi senior ve admin rolünde. 🧰')
+
+                      : (search
+
+                        ? `“${search}” için sonuç bulunamadı. Yazımı kontrol et veya filtreleri temizle.`
+
+                        : 'Bu kategoride ürün yok. Filtreyi değiştir ya da temizle.')}
+
+                    {items.length === 0 && staff && (
+
+                      <button className="primary-button small" onClick={() => openAddItem()}>
+
+                        ＋ İlk ürünü ekle
+
+                      </button>
+
+                    )}
+
+                    {items.length > 0 && (
+
+                      <button
+
+                        className="clear-filters"
+
+                        onClick={() => { setSearch(''); setCategoryFilter('all'); setSortBy('name') }}
+
+                      >✕ Filtreleri temizle</button>
+
+                    )}
+
+                  </div>
+
+                )}
+
+              </div>
+
+            </div>
+
+
+
+            {/* Raf düzeni: ürün eklerken yazılan kodlardan (A3, B2 …) türetilir. */}
+
+            <div className="panel">
+
+              <div className="panel-head">
+
+                <div>
+
+                  <h2>🗄️ Raf düzeni</h2>
+
+                  <p className="muted">
+
+                    Raf kodu yazan ürünler satır satır listelenir. Satıra tıkla: hangi gözde ne var gör.
+
+                  </p>
+
+                </div>
+
+              </div>
+
+              <ShelfBoard items={items} locations={locations} />
+
+            </div>
+
+
+
+            {lowStockItems.length > 0 && (
+
+              <div className="panel low-stock-panel">
+
+                <div className="panel-head">
+
+                  <div>
+
+                    <h2>⚠️ Düşük stok uyarısı</h2>
+
+                    <p className="muted">Minimum stok seviyesinin altında kalan ürünler — yeni alış gerekiyor.</p>
+
+                  </div>
+
+                  {staff && <span className="role-badge senior">Toplam {lowStockItems.reduce((s, i) => s + (i.min_quantity - i.quantity), 0)} eksik adet</span>}
+
+                </div>
+
+                <div className="admin-list">
+
+                  {lowStockItems.map((i) => (
+
+                    <article key={`low-${i.id}`}>
+
+                      <span>
+
+                        <strong>{i.name}</strong> · {i.serial_number || 'seri no yok'} ·
+
+                        <b className="danger-text"> {i.quantity} / min. {i.min_quantity}</b>
+
+                      </span>
+
+                      {staff && <button onClick={() => void restock(i)}>Stok gir</button>}
+
+                    </article>
+
+                  ))}
+
+                </div>
+
+              </div>
+
+            )}
+
+
+
+            <h2 className="section-title">Aktif zimmetler</h2>
+
+            <div className="admin-list">
+
+              {activeAssignments.map((a) => {
+
+                const remaining = a.quantity - (a.returned_quantity ?? 0)
+
+                const overdue = Boolean(a.due_date) && new Date(`${a.due_date}T23:59:59`) < new Date()
+
+                return (
+
+                  <article key={a.id} className={overdue ? 'overdue' : ''}>
+
+                    <span>
+
+                      <strong>{itemById.get(a.item_id)?.name ?? `Ürün #${a.item_id}`}</strong> · {userName(a.user_id)} ·{' '}
+
+                      {a.returned_quantity ? `${remaining} / ${a.quantity} adet` : `${a.quantity} adet`}
+
+                      {a.due_date && (
+
+                        <small className={overdue ? 'danger-text' : 'muted'}>
+
+                          {' '}· {overdue ? '⏰ gecikti: ' : '📅 iade: '}{a.due_date}
+
+                        </small>
+
+                      )}
+
+                    </span>
+
+                    {staff && <button onClick={() => void returnAssignment(a)}>İade al</button>}
+
+                  </article>
+
+                )
+
+              })}
+
+              {activeAssignments.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🎒</span>Şu anda aktif zimmet yok — tüm ekipmanlar rafta. 👍</p>}
+
+            </div>
+
+          </>
+
+        ) : (
+
+          <div className="overview-page">
+
+            <section className="hello-strip">
+
+              <div>
+
+                <p className="eyebrow">{today} · CZAL SOFTWARE</p>
+
+                <h1>Merhaba {(me?.full_name || me?.username || 'ekip').split(' ')[0]} 👋</h1>
+
+                <p className="muted">{staff ? 'Kulübün bugünkü nabzı: stok, zimmet ve son duyurular tek ekranda.' : 'Sendeki ekipmanlar ve kulüpteki son gelişmeler burada.'}</p>
+
+              </div>
+
+              <span className="hello-emblem" aria-hidden="true">OX</span>
+
+            </section>
+
+
+
+            {/* Sayı kartları: React Bits MagicBento yüzeyi. Önce sadece
+
+                dört ham sayıydı; şimdi her kart "ne olduğu" cümlesini de
+
+                söylüyor ve imleçle kenarı aydınlanıyor. */}
+
+            <section className="bento-grid" aria-label="Özet">
+
+              {staff ? (
+
+                <>
+
+                  <BentoCard glowColor="rgba(91, 91, 246, .55)">
+
+                    <span className="bento-card__label">Varlık</span>
+
+                    <span className="bento-card__value">{items.length}</span>
+
+                    <p className="bento-card__desc">Envanterde kayıtlı toplam ürün.</p>
+
+                  </BentoCard>
+
+                  <BentoCard glowColor="rgba(18, 200, 224, .5)">
+
+                    <span className="bento-card__label">Zimmet</span>
+
+                    <span className="bento-card__value">{activeAssignments.length}</span>
+
+                    <p className="bento-card__desc">Şu an üyelerde duran ekipman.</p>
+
+                  </BentoCard>
+
+                  <BentoCard
+
+                    className={lowStockItems.length ? 'bento-card--accent' : ''}
+
+                    glowColor={lowStockItems.length ? 'rgba(224, 90, 68, .6)' : undefined}
+
+                  >
+
+                    <span className="bento-card__label">Düşük stok</span>
+
+                    <span className="bento-card__value">{lowStockItems.length}</span>
+
+                    <p className="bento-card__desc">
+
+                      {lowStockItems.length
+
+                        ? 'Minimum adedin altına inen ürünler — sipariş ver.'
+
+                        : 'Her ürün minimum adedinin üstünde.'}
+
+                    </p>
+
+                  </BentoCard>
+
+                  <BentoCard glowColor="rgba(123, 123, 255, .5)">
+
+                    <span className="bento-card__label">Üye</span>
+
+                    <span className="bento-card__value">{activeMembers.length}</span>
+
+                    <p className="bento-card__desc">Aktif kulüp üyesi sayısı.</p>
+
+                  </BentoCard>
+
+                </>
+
+              ) : (
+
+                <>
+
+                  <BentoCard glowColor="rgba(91, 91, 246, .55)">
+
+                    <span className="bento-card__label">Üzerimde</span>
+
+                    <span className="bento-card__value">{myActive.length}</span>
+
+                    <p className="bento-card__desc">Şu an sende duran ekipman.</p>
+
+                  </BentoCard>
+
+                  <BentoCard glowColor="rgba(18, 200, 224, .5)">
+
+                    <span className="bento-card__label">Kulüp ekipmanı</span>
+
+                    <span className="bento-card__value">{items.length}</span>
+
+                    <p className="bento-card__desc">Ödünç alabileceğin toplam ürün.</p>
+
+                  </BentoCard>
+
+                  <BentoCard glowColor="rgba(123, 123, 255, .5)">
+
+                    <span className="bento-card__label">Üye</span>
+
+                    <span className="bento-card__value">{activeMembers.length}</span>
+
+                    <p className="bento-card__desc">Kulüpte aktif olan kişi sayısı.</p>
+
+                  </BentoCard>
+
+                </>
+
+              )}
+
+            </section>
+
+
+
+            {/* Hızlı işlemler: junior'da yalnızca kendi işi (ödünç + envanter). */}
+
+            <section className="quick-actions" aria-label="Hızlı işlemler">
+
+              <p className="quick-actions-title">Hızlı işlemler</p>
+
+              <div className="quick-grid">
+
+                {/* Not: "Ürün ekle" kartı kaldırıldı — ekleme yalnızca
+
+                    Envanter ekranındaki aç/kapa panelinden yapılır. */}
+
+                <button className="quick-card accent" onClick={() => go('loans')}>
+
+                  <span aria-hidden="true">🎒</span>
+
+                  <strong>{staff ? 'Ödünç talepleri' : 'Ödünç iste'}</strong>
+
+                  <small>{staff ? 'Talepleri onayla / reddet' : 'Stoktan talep oluştur'}</small>
+
+                </button>
+
+                {staff && (
+
+                  <button className="quick-card" onClick={() => go('maintenance')}>
+
+                    <span aria-hidden="true">🔧</span>
+
+                    <strong>Arıza / bakım kaydı</strong>
+
+                    <small>Ekipmanı bakıma al</small>
+
+                  </button>
+
+                )}
+
+                {me?.role === 'admin' && (
+
+                  <button className="quick-card" onClick={() => go('admin')}>
+
+                    <span aria-hidden="true">⚙</span>
+
+                    <strong>Yönetim paneli</strong>
+
+                    <small>Başvuru, üye ve içerik</small>
+
+                  </button>
+
+                )}
+
+              </div>
+
+            </section>
+
+
+
+            {staff && (
+
+              <Reveal motion={motion === 'on'}>
+
+                <StatsBoard request={request} motion={motion === 'on'} />
+
+              </Reveal>
+
+            )}
+
+
+
+            <div className="split">
+
+              <section className="panel">
+
+                <div className="panel-head">
+
+                  <div>
+
+                    <h2>Benim zimmetlerim</h2>
+
+                    <p className="muted">Sende duran ekipmanlar.</p>
+
+                  </div>
+
+                </div>
+
+                <div className="mini-list">
+
+                  {myActive.map((a) => (
+
+                    <article key={a.id}>
+
+                      <div>
+
+                        <strong>{itemById.get(a.item_id)?.name ?? `Ürün #${a.item_id}`}</strong>
+
+                        <small>{a.quantity} adet · {a.returned_quantity} iade edildi</small>
+
+                      </div>
+
+                      <span className="status in_use">Sende</span>
+
+                    </article>
+
+                  ))}
+
+                  {myActive.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🎒</span>Üzerinde zimmetli ekipman yok.</p>}
+
+                </div>
+
+              </section>
+
+
+
+              <section className="panel">
+
+                <div className="panel-head">
+
+                  <div>
+
+                    <h2>Kulüp akışı</h2>
+
+                    <p className="muted">Son duyuru ve başarılar.</p>
+
+                  </div>
+
+                  <button className="link-button" onClick={() => setView('club')}>Tümü →</button>
+
+                </div>
+
+                <div className="mini-list">
+
+                  {feed.slice(0, 4).map((p) => (
+
+                    <article key={`f-${p.id}-${p.title}`}>
+
+                      <div>
+
+                        <strong>{p.title}</strong>
+
+                        <small>{p.summary}</small>
+
+                      </div>
+
+                      <small className="muted">{p.date}</small>
+
+                    </article>
+
+                  ))}
+
+                  {feed.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">📭</span>Henüz yayınlanmış duyuru yok.</p>}
+
+                </div>
+
+              </section>
+
+            </div>
+
+
+
+            {staff && (
+
+              <section className="panel attention-panel">
+
+                <div className="panel-head">
+
+                  <div>
+
+                    <h2>Dikkat gerekiyor</h2>
+
+                    <p className="muted">Minimumun altındaki stoklar.</p>
+
+                  </div>
+
+                  <button className="link-button" onClick={() => setView('inventory')}>Envantere git →</button>
+
+                </div>
+
+                <div className="mini-list">
+
+                  {lowStockItems.slice(0, 5).map((i) => (
+
+                    <article key={i.id}>
+
+                      <div>
+
+                        <strong>{i.name}</strong>
+
+                        <small>stok {i.quantity} · min. {i.min_quantity}</small>
+
+                      </div>
+
+                      <button onClick={() => void restock(i)}>Stok gir</button>
+
+                    </article>
+
+                  ))}
+
+                  {lowStockItems.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">✅</span>Tüm stoklar güvenli seviyede.</p>}
+
+                </div>
+
+              </section>
+
+            )}
+
+
+
+            {/* Aynı hedefler soldaki menüde de var: tekrar şeridi kaldırıldı
+
+                (arayüzü sadeleştirmek için — menü yeterli). */}
+
+          </div>
+
+        )}
+
+          </>
+
+        )}
+
+      </section>
+
+
+
+      <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+      {dialog}
+
+      {formDialog}
+
+
+
+      {showAssignModal && selectedItem && (
+
+        <div className="modal-backdrop">
+
+          <div className="modal">
+
+            <button className="modal-close" onClick={() => setShowAssignModal(false)}>×</button>
+
+            <h2>Zimmet oluştur</h2>
+
+            <form onSubmit={createAssignment}>
+
+              <label>Üye
+
+                <select value={assignUserId} onChange={(e) => setAssignUserId(e.target.value)} required>
+
+                  <option value="">Seçiniz…</option>
+
+                  {users.filter((u) => u.active !== false && u.id !== me?.id).map((u) => (
+
+                    <option key={u.id} value={u.id}>{u.full_name || u.username} ({roleName(u.role)})</option>
+
+                  ))}
+
+                </select>
+
+              </label>
+
+              {users.length === 0 && <p className="hint">Üye listesi boş görünüyor — önce yönetim panelinden kullanıcı ekleyin.</p>}
+
+              <label>Miktar<input type="number" min="1" max={selectedItem.quantity} value={assignQty} onChange={(e) => setAssignQty(e.target.value)} required /></label>
+
+              <label>Son iade tarihi (opsiyonel)
+
+                <input type="date" value={assignDueDate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setAssignDueDate(e.target.value)} />
+
+              </label>
+
+              <p className="hint">📅 Son iade tarihi verirsen gecikme olduğunda panelde kırmızı uyarı çıkar.</p>
+
+              <button className="primary-button">Kaydet</button>
+
+            </form>
+
+          </div>
+
+        </div>
+
+      )}
+
+
+
+      {qrItem && (
+
+        <div className="modal-backdrop" onClick={() => setQrItem(null)}>
+
+          <div className="modal qr-modal" onClick={(e) => e.stopPropagation()}>
+
+            <button className="modal-close" onClick={() => setQrItem(null)}>×</button>
+
+            <h2>QR etiket</h2>
+
+            <p className="hint">Bu kodu telefondan okutarak ürün sayfasına ve hızlı zimmet ekranına ulaş.</p>
+
+            <div className="qr-holder">
+
+              <QRCodeSVG
+
+                value={`KLUP|${qrItem.serial_number || qrItem.id}|${qrItem.name}`}
+
+                size={200}
+
+                level="M"
+
+                includeMargin
+
+                bgColor="#ffffff"
+
+                fgColor="#0f172a"
+
+              />
+
+            </div>
+
+            <p className="qr-value"><code>{qrItem.serial_number || `KLUP-${qrItem.id}`}</code></p>
+
+            <p className="muted"><strong>{qrItem.name}</strong> · {qrItem.quantity} adet · {statusLabels[qrItem.status]}</p>
+
+            <div className="row-actions">
+
+              <button onClick={() => window.print()}>🖨️ Yazdır</button>
+
+              <button onClick={() => { setSelectedItem(qrItem); setShowAssignModal(true); setQrItem(null) }}>Zimmetle</button>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      )}
+
+
+
+      {editItem && (
+
+        <div className="modal-backdrop">
+
+          <div className="modal">
+
+            <button className="modal-close" onClick={() => setEditItem(null)}>×</button>
+
+            <h2>Ürünü düzenle</h2>
+
+            <form onSubmit={saveItem}>
+
+              <label>Ürün adı<input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required /></label>
+
+              <label>Minimum stok<input type="number" min="0" value={editForm.min_quantity} onChange={(e) => setEditForm({ ...editForm, min_quantity: Number(e.target.value) })} required /></label>
+
+              <label>Durum
+
+                <select value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
+
+                  {Object.entries(statusLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+
+                </select>
+
+              </label>
+
+              <label>Görsel bağlantısı (URL)
+
+                <input
+
+                  value={editForm.image_url}
+
+                  onChange={(e) => setEditForm({ ...editForm, image_url: e.target.value })}
+
+                  placeholder="https://…/urun-gorseli.jpg"
+
+                />
+
+              </label>
+
+              <label>Teknik özellikler (JSON)
+
+                <input
+
+                  value={editForm.specs}
+
+                  onChange={(e) => setEditForm({ ...editForm, specs: e.target.value })}
+
+                  placeholder='{"cpu":"i5-12400","ram":"16GB","gpu":"RTX 3060"}'
+
+                />
+
+              </label>
+
+              {editForm.specs.trim().startsWith('{') && (() => {
+
+                try {
+
+                  const parsed = JSON.parse(editForm.specs) as Record<string, string>
+
+                  return (
+
+                    <p className="hint specs-preview">
+
+                      {Object.entries(parsed).map(([k, v]) => (
+
+                        <span key={k}><b>{k.toUpperCase()}</b> {String(v)}</span>
+
+                      ))}
+
+                    </p>
+
+                  )
+
+                } catch {
+
+                  return <p className="hint warning">⚠️ JSON geçerli değil; kaydederken boş olur.</p>
+
+                }
+
+              })()}
+
+              <p className="hint">💻 Bilgisayar/kamera gibi ürünler için CPU, RAM, GPU, disk gibi bilgileri JSON olarak yaz.</p>
+
+              <p className="hint">🖼️ Görsel internetten link olarak eklenir — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılırsa kaldırılır.</p>
+
+              <p className="hint">🔢 Stok sayısı bu formda <b>güncellenmez</b>: miktar yalnızca “Stok gir” / “Çıkış” hareketleriyle değişir ve her değişim kayda geçer. Şu anki miktar: <b>{editItem.quantity}</b> adet.</p>
+
+              <button className="primary-button">Kaydet</button>
+
+            </form>
+
+          </div>
+
+        </div>
+
+      )}
+
+
+
+      {/* Yüzen sohbet: 7 günlük, kulüp geneli + ekip odaları */}
+
+      <ChatWidget request={request} me={me} staff={staff} askConfirm={askConfirm} />
+
+      <PwaInstallHint />
+
+    </main>
+
+  )
+
+}
+
+
+
+type ClubProps = {
+
+  feed: Publication[]
+
+  staff: boolean
+
+}
+
+/**
+
+ * Kulup akisi: duyurular ve basarilar.
+
+ * Bu alan her rol acik — junior da kulup icerigini gorebilsin.
+
+ * (Kod arşivi bölümü kaldırıldı: artık panelden yönetilmiyor.)
+
+ */
+
+function ClubFeed({ feed, staff }: ClubProps) {
+
+  const [open, setOpen] = useState<number | null>(null)
+
+
+
+  const published = feed.filter((p) => !p.status || p.status === 'published')
+
+  const drafts = feed.filter((p) => p.status === 'draft' || p.status === 'archived')
+
+
+
+  return (
+
+    <div className="club-page">
+
+      <section className="club-hero">
+
+        <div>
+
+          <p className="eyebrow">CZAL SOFTWARE TOPLULUĞU</p>
+
+          <h1>Kulüp akışı</h1>
+
+          <p className="muted">Duyurular ve başarılar — hepsi tek akışta.</p>
+
+        </div>
+
+        <div className="club-counts">
+
+          <span><b>{published.length}</b> yayın</span>
+
+        </div>
+
+      </section>
+
+
+
+      {staff && drafts.length > 0 && (
+
+        <p className="draft-note">📝 {drafts.length} taslak/arşiv kaydı burada görünmez — yönetim panelinden yayınlayabilirsin.</p>
+
+      )}
+
+
+
+      {/* Duyuru akışı: her kart başlığına tıklanınca açılıp kapanır (akordiyon).
+
+          Önce buton sadece `content` doluyken çıkıyordu; içeriği boş duyurularda
+
+          hiç görünmediği için kart hiç açılmıyordu. */}
+
+      <section className="timeline">
+
+        {(published.length ? published : drafts).map((p) => {
+
+          const isOpen = open === p.id
+
+          const body = [p.content, p.summary].filter(Boolean).join('\n\n')
+
+          return (
+
+            <article className={`timeline-card ${isOpen ? 'open' : ''}`} key={`c-${p.id}-${p.title}`}>
+
+              <span className="timeline-dot" aria-hidden="true" />
+
+              <button
+
+                type="button"
+
+                className="timeline-head"
+
+                aria-expanded={isOpen}
+
+                onClick={() => setOpen(isOpen ? null : p.id)}
+
+              >
+
+                <span className="timeline-head-text">
+
+                  <small>{p.date}</small>
+
+                  <strong>{p.title}</strong>
+
+                  {!isOpen && p.summary && <small className="timeline-teaser">{p.summary}</small>}
+
+                </span>
+
+                <span className="nav-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+
+              </button>
+
+              {p.image_url && (
+
+                <img
+
+                  className="timeline-image"
+
+                  src={p.image_url}
+
+                  alt=""
+
+                  loading="lazy"
+
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+
+                />
+
+              )}
+
+              {isOpen && <div className="timeline-body">{body}</div>}
+
+            </article>
+
+          )
+
+        })}
+
+        {feed.length === 0 && (
+
+          <p className="empty"><span className="empty-illustration" aria-hidden="true">📣</span>Henüz yayınlanmış duyuru veya başarı yok. İlk duyuru yayınlandığında burada olacak.</p>
+
+        )}
+
+
+
+      </section>
+
+    </div>
+
+  )
+
+}
+
+
+
+/**
+
+ * Kod arşivi — üyelere açık depo ve proje listesi.
+
+ *
+
+ * Bu ekran kulüp akışından ayrıldı: sidebar'da "Kod" adıyla kendi
+
+ * kategorisinde duruyor. Yönetim panelinden kaldırıldığı için burada
+
+ * yalnızca GÖRÜNTÜLEME var — kayıt ekleme/düzenleme yetkisi yok.
+
+ *
+
+ * Veri `/api/v1/code-archive` uç noktasından gelir; endpoint yerinde
+
+ * durduğu için arayüzden kaldırmak veriyi bozmadı.
+
+ */
+
+function CodeArchivePage({ request }: { request: (path: string, options?: RequestInit) => Promise<any> }) {
+
+  const [codes, setCodes] = useState<any[]>([])
+
+  const [loading, setLoading] = useState(true)
+
+  const [query, setQuery] = useState('')
+
+
+
+  // request her render'da yeni bir fonksiyon olabilir; effect'i sonsuz
+
+  // döngüye sokmamak için bağımlılığa almıyoruz (ClubFeed'deki desen).
+
+  const requestRef = useRef(request)
+
+  requestRef.current = request
+
+
+
+  useEffect(() => {
+
+    let alive = true
+
+    void requestRef.current('/api/v1/code-archive')
+
+      .then((rows) => { if (alive) setCodes(Array.isArray(rows) ? rows : []) })
+
+      .catch(() => { if (alive) setCodes([]) })
+
+      .finally(() => { if (alive) setLoading(false) })
+
+    return () => { alive = false }
+
+  }, [])
+
+
+
+  const filtered = codes.filter((c) => `${c.title ?? ''} ${c.description ?? ''} ${c.language ?? ''}`
+
+    .toLocaleLowerCase('tr-TR').includes(query.trim().toLocaleLowerCase('tr-TR')))
+
+
+
+  return (
+
+    <div className="code-page">
+
+      <section className="club-hero">
+
+        <div>
+
+          <p className="eyebrow">CZAL SOFTWARE · KOD ARŞİVİ</p>
+
+          <h1>Kod arşivi</h1>
+
+          <p className="muted">
+
+            Kulüp depoları ve projeleri — kopyalayıp kendi çalışman üzerine kur.
+
+          </p>
+
+        </div>
+
+        <div className="club-counts"><span><b>{codes.length}</b> kayıt</span></div>
+
+      </section>
+
+
+
+      <div className="toolbar team-search">
+
+        <input
+
+          placeholder="Proje veya dil ara…"
+
+          value={query}
+
+          onChange={(e) => setQuery(e.target.value)}
+
+          aria-label="Kod arşivinde ara"
+
+        />
+
+      </div>
+
+
+
+      <div className="code-grid">
+
+        {filtered.map((c) => {
+
+          // Drive paylaşım bağlantısı doğrudan <img src> olmaz; thumbnail'a çevir.
+
+          const thumb = codeImageUrl(c.image_url)
+
+          const isDrive = /(drive|docs)\.google\.com/i.test(c.repository_url || '')
+
+          return (
+
+            <article className="code-card" key={c.id}>
+
+              {thumb && (
+
+                <div className="code-card-media">
+
+                  <img
+
+                    src={thumb}
+
+                    alt={c.title ? `${c.title} ekran görüntüsü` : 'Proje görseli'}
+
+                    loading="lazy"
+
+                    // Bozuk/izinli olmayan Drive baglantisi karti bosaltmasin:
+
+                    // gorsel gizlenir, metin ve baglantilar kalir.
+
+                    onError={(e) => {
+
+                      const el = e.currentTarget as HTMLImageElement
+
+                      const box = el.parentElement
+
+                      if (box) box.style.display = 'none'
+
+                    }}
+
+                  />
+
+                </div>
+
+              )}
+
+              <header>
+
+                <strong>{c.title}</strong>
+
+                {c.language && <span className="lang-chip">{c.language}</span>}
+
+              </header>
+
+              <p>{c.description || 'Açıklama eklenmemiş.'}</p>
+
+              <footer>
+
+                {c.version && <small>v{c.version}</small>}
+
+                {c.repository_url && (
+
+                  <a
+
+                    href={c.repository_url}
+
+                    target="_blank"
+
+                    rel="noreferrer noopener"
+
+                  >
+
+                    {/* Drive baglantisi bir depo degil, indirme dosyasi. */}
+
+                    {isDrive ? 'Dosyayı aç →' : 'Depoya git →'}
+
+                  </a>
+
+                )}
+
+              </footer>
+
+            </article>
+
+          )
+
+        })}
+
+        {loading && <p className="muted">Kod arşivi yükleniyor…</p>}
+
+        {!loading && filtered.length === 0 && (
+
+          <p className="empty">
+
+            <span className="empty-illustration" aria-hidden="true">🗂️</span>
+
+            {codes.length === 0
+
+              ? 'Henüz kod kaydı yok. Kulüp projeleri eklendiğinde burada görünecek.'
+
+              : 'Aramana uyan kayıt yok. Farklı bir kelime dene.'}
+
+          </p>
+
+        )}
+
+      </div>
+
+    </div>
+
+  )
+
+}
+
+
+
+/** Ekip rehberi: kulup uyelileri herkese acik kisa liste. */
+
+function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
+
+  const [query, setQuery] = useState('')
+
+  const filtered = members.filter((m) =>
+
+    `${m.name ?? ''} ${m.team_role ?? ''} ${m.role ?? ''}`.toLocaleLowerCase('tr-TR').includes(query.toLocaleLowerCase('tr-TR')))
+
+
+
+  return (
+
+    <div className="team-page">
+
+      <section className="club-hero">
+
+        <div>
+
+          <p className="eyebrow">CZAL SOFTWARE EKİBİ</p>
+
+          <h1>Ekip rehberi</h1>
+
+          <p className="muted">Kulüpteki arkadaşlarını ve rollerini buradan görebilirsin.</p>
+
+        </div>
+
+        <div className="club-counts"><span><b>{members.length}</b> üye</span></div>
+
+      </section>
+
+
+
+      <div className="toolbar team-search">
+
+        <input placeholder="İsim veya görev ara…" value={query} onChange={(e) => setQuery(e.target.value)} />
+
+      </div>
+
+
+
+      <div className="team-grid">
+
+        {filtered.map((m) => (
+
+          <article className="team-card" key={m.id}>
+
+            {/* Varsa gerçek fotoğraf; yoksa isimden üretilen avatar. */}
+
+            {m.avatar_url ? (
+
+              <img
+
+                className="avatar large"
+
+                src={driveThumbnailUrl(m.avatar_url)}
+
+                alt={m.name || m.full_name || 'Üye'}
+
+                loading="lazy"
+
+                onError={(e) => {
+
+                  const el = e.currentTarget as HTMLImageElement
+
+                  el.style.display = 'none'
+
+                  el.nextElementSibling?.removeAttribute('hidden')
+
+                }}
+
+              />
+
+            ) : null}
+
+            <span className="avatar large" hidden={!!m.avatar_url}>
+
+              {initials(m.name || m.full_name)}
+
+            </span>
+
+            <strong>{m.name || m.full_name || 'İsimsiz'}</strong>
+
+            <small>{m.team_role || m.role || 'Üye'}</small>
+
+            <span className="team-meta">{m.grade ? `${m.grade}` : m.category === 'student' ? 'Öğrenci' : (m.category ?? '')}</span>
+
+          </article>
+
+        ))}
+
+        {filtered.length === 0 && (
+
+          <p className="empty">
+
+            <span className="empty-illustration" aria-hidden="true">👥</span>
+
+            {query ? `"${query}" için eşleşen üye yok.` : (me ? 'Üye kayıtları henüz oluşturulmadı — admin üyeleri eklediğinde burada görünecek.' : 'Üye listesi mevcut değil.')}
+
+          </p>
+
+        )}
+
+      </div>
+
+    </div>
+
+  )
+
+}
+
+
+
+/** PWA yükleme istemi (Chrome/Android): siteyi ana ekrana eklemeyi önerir. */
+
+function PwaInstallHint() {
+
+  const [deferred, setDeferred] = useState<any>(null)
+
+  const [dismissed, setDismissed] = useState(
+
+    () => localStorage.getItem('pwa_hint_dismissed') === '1',
+
+  )
+
+  useEffect(() => {
+
+    const onPrompt = (e: Event) => {
+
+      e.preventDefault()
+
+      setDeferred(e)
+
+    }
+
+    window.addEventListener('beforeinstallprompt', onPrompt)
+
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt)
+
+  }, [])
+
+  if (!deferred || dismissed) return null
+
+  const close = () => { localStorage.setItem('pwa_hint_dismissed', '1'); setDismissed(true) }
+
+  return (
+
+    <div className="pwa-hint" role="status">
+
+      <span>📲 Siteyi telefonuna ekle — çevrimdışı da açılsın.</span>
+
+      <button className="primary-button small" onClick={async () => {
+
+        deferred.prompt()
+
+        await deferred.userChoice
+
+        setDeferred(null)
+
+      }}>Yükle</button>
+
+      {/* Kapatma düğmesi: "×" karakterine ve sınıfa güveniyordu — mobilde
+
+          alt barın (Dock) altında kaldığı için basılamıyordu. Artık
+
+          44x44 dokunma alanı var ve `z-index` alt barın üstünde. */}
+
+      <button className="pwa-hint__close" aria-label="İpucu kapat" onClick={close}>×</button>
+
+    </div>
+
+  )
+
+}
+
+
+
+/** Son görülen: üye kaldığı yerden devam etsin. */
+
+function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
+
+  items: Item[]; assignments: Assignment[]; users: any[]; me: any
+
+  lastView: string | null
+
+  onJump: (v: any) => void
+
+}) {
+
+  const itemName = (id: number) => items.find((i) => i.id === id)?.name ?? `Ürün #${id}`
+
+  const myOpen = assignments.filter((a) => !a.returned_at && a.user_id === me?.id)
+
+  const othersOpen = assignments.filter((a) => !a.returned_at && a.user_id !== me?.id)
+
+  const today = new Date().toISOString().slice(0, 10)
+
+  const viewNames: Record<string, string> = {
+
+    inventory: '□ Envanter', plans: '📅 Planlar', board: '🤝 Ekip panosu',
+
+    club: '📣 Kulüp akışı', members: '🪪 Üyeler', loans: '🎒 Ödünç talepleri',
+
+    maintenance: '🔧 Bakım', map: '🧭 Kulüp alanları', admin: '⚙ Yönetim paneli',
+
+    team: '👥 Ekip rehberi', settings: '👤 Ayarlar', code: '🗂 Kod arşivi',
+
+  }
+
+  const lateOnes = othersOpen.filter((a) => a.due_date && a.due_date < today)
+
+  return (
+
+    <div className="resume-page">
+
+      <Reveal motion={true}>
+
+        <section className="club-hero">
+
+          <div>
+
+            <p className="eyebrow">CZAL SOFTWARE · DEVAM ET</p>
+
+            <h1>Kaldığın yer</h1>
+
+            <p className="muted">Sende ne var, kulüpte ne bekliyor? Tek ekrandan devam et.</p>
+
+          </div>
+
+          {lastView && viewNames[lastView] && (
+
+            <button className="primary-button" onClick={() => onJump(lastView)}>
+
+              ▶ {viewNames[lastView]} sayfasına dön
+
+            </button>
+
+          )}
+
+        </section>
+
+      </Reveal>
+
+
+
+      <div className="resume-grid">
+
+        <Reveal motion={true}>
+
+          <div className="panel">
+
+            <div className="panel-head">
+
+              <div><h2>🎒 Sende duranlar</h2><p className="muted">{myOpen.length} zimmet</p></div>
+
+            </div>
+
+            <div className="admin-list">
+
+              {myOpen.map((a) => (
+
+                <article key={a.id}>
+
+                  <span>
+
+                    <strong>{itemName(a.item_id)}</strong> · {a.quantity - (a.returned_quantity ?? 0)} adet
+
+                    {a.due_date && (
+
+                      <small className={a.due_date < today ? 'danger-text' : 'muted'}>
+
+                        {' '}· iade {a.due_date}
+
+                      </small>
+
+                    )}
+
+                  </span>
+
+                </article>
+
+              ))}
+
+              {myOpen.length === 0 && <p className="empty">Üzerinde zimmetli ekipman yok.</p>}
+
+            </div>
+
+          </div>
+
+        </Reveal>
+
+
+
+        <Reveal motion={true}>
+
+          <div className="panel">
+
+            <div className="panel-head">
+
+              <div><h2>⏳ Gecikenler</h2><p className="muted">İade tarihi geçmiş zimmetler</p></div>
+
+            </div>
+
+            <div className="admin-list">
+
+              {lateOnes.map((a) => (
+
+                <article key={a.id} className="overdue">
+
+                  <span>
+
+                    <strong>{itemName(a.item_id)}</strong> ·{' '}
+
+                    {users.find((u) => u.id === a.user_id)?.full_name ?? `Üye #${a.user_id}`} · {a.due_date}
+
+                  </span>
+
+                </article>
+
+              ))}
+
+              {lateOnes.length === 0 && <p className="empty">Geciken zimmet yok 🎉</p>}
+
+            </div>
+
+          </div>
+
+        </Reveal>
+
+
+
+        <Reveal motion={true}>
+
+          <div className="panel">
+
+            <div className="panel-head">
+
+              <div><h2>🧭 Kaldığın yer</h2><p className="muted">Son açtığın sayfa</p></div>
+
+            </div>
+
+            <p className="hint">
+
+              {lastView && viewNames[lastView]
+
+                ? <>Son baktığın sayfa: <b>{viewNames[lastView]}</b></>
+
+                : 'Henüz sayfa geçmişi yok.'}
+
+            </p>
+
+            <div className="row-actions">
+
+              {Object.entries(viewNames).slice(0, 6).map(([key, label]) => (
+
+                <button key={key} onClick={() => onJump(key)}>{label}</button>
+
+              ))}
+
+            </div>
+
+          </div>
+
+        </Reveal>
+
+      </div>
+
+    </div>
+
+  )
+
+}
+
+
+
+/**
+
+ * Üyeler: her rolün görebildiği, hassas veri içermeyen üye dizini.
+
+ * E-posta/telefon bilerek gösterilmez (veri sızıntısını önlemek için).
+
+ */
+
+/**
+
+ * Üye kartı için avatar: kayıtta `avatar_url` varsa onu kullan; yoksa isimden
+
+ * üretilen sıcak tonlu SVG (isteğe göre fotoğraf eklenebilme desteği).
+
+ *
+
+ * ÖNEMLİ: Kullanıcı Google Drive paylaşım bağlantısı yapıştırabilir
+
+ * (".../file/d/<id>/view?usp=drive_link"). Bu adres bir <img src> olarak
+
+ * ÇALIŞMAZ — tarayıcı resim değil HTML sayfası alır ve `onError` tetiklenir.
+
+ * Bu yüzden `driveThumbnailUrl()` ile thumbnail'a çevrilir. Dosyanın Drive'da
+
+ * "herkese açık" olması bu çevrimden bağımsızdır; paylaşım kapalıysa yine de
+
+ * görsel gelmez (sistem yöneticisine dosyayı paylaşması gerekir).
+
+ */
+
+function memberAvatarUrl(name: string, url?: string | null): string {
+
+  if (url) return driveThumbnailUrl(url)
+
+  const letters = initials(name)
+
+  const hue = [...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="560">`
+
+    + `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">`
+
+    + `<stop offset="0" stop-color="hsl(${hue},72%,56%)"/>`
+
+    + `<stop offset="1" stop-color="hsl(${(hue + 48) % 360},64%,36%)"/>`
+
+    + `</linearGradient></defs><rect width="400" height="560" fill="url(#g)"/>`
+
+    + `<text x="200" y="330" font-family="DM Sans, sans-serif" font-size="150" font-weight="700" `
+
+    + `fill="rgba(255,255,255,.92)" text-anchor="middle">${letters}</text></svg>`
+
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+
+}
+
+
+
+/** Kod arşivi kartındaki görsel: yüklenemezse boş döner (kart bozulmaz). */
+
+function codeImageUrl(raw?: string | null): string {
+
+  return driveThumbnailUrl(raw)
+
+}
+
+
+
+function MembersPage({ directory, me }: { directory: DirectoryEntry[]; me: any | null }) {
+
+  const [query, setQuery] = useState('')
+
+  const [roleFilter, setRoleFilter] = useState<'all' | Role>('all')
+
+  const categoryLabels: Record<string, string> = {
+
+    student: 'Öğrenci', alumni: 'Mezun', teacher: 'Öğretmen', other: 'Diğer',
+
+  }
+
+  const filtered = useMemo(() => directory.filter((m) => {
+
+    const q = query.trim().toLocaleLowerCase('tr-TR')
+
+    const matchQuery = !q
+
+      || m.full_name.toLocaleLowerCase('tr-TR').includes(q)
+
+      || (m.team_role ?? '').toLocaleLowerCase('tr-TR').includes(q)
+
+    const matchRole = roleFilter === 'all' || m.role === roleFilter
+
+    return matchQuery && matchRole
+
+  }), [directory, query, roleFilter])
+
+  const counts = useMemo(() => ({
+
+    total: directory.length,
+
+    staff: directory.filter((m) => m.role !== 'junior').length,
+
+  }), [directory])
+
+
+
+  return (
+
+    <div className="members-page">
+
+      <section className="club-hero">
+
+        <div>
+
+          <p className="eyebrow">CZAL SOFTWARE · KULÜP NÜFUSU</p>
+
+          <h1>Üyeler</h1>
+
+          <p className="muted">Kulüpteki onaylı üyeler, görevleri ve rolleri. E-posta ve telefon bilgileri gizli tutulur.</p>
+
+        </div>
+
+        <div className="club-counts">
+
+          <span><b>{counts.total}</b> üye</span>
+
+          <span><b>{counts.staff}</b> yetkili</span>
+
+        </div>
+
+      </section>
+
+
+
+      <div className="panel">
+
+        <div className="panel-head">
+
+          <div>
+
+            <h2>Üye listesi</h2>
+
+            <p className="muted">{filtered.length} kişi gösteriliyor.</p>
+
+          </div>
+
+          <div className="toolbar">
+
+            <input placeholder="İsim veya görev ara…" value={query} onChange={(e) => setQuery(e.target.value)} />
+
+            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as 'all' | Role)} aria-label="Rol filtresi">
+
+              <option value="all">Tüm roller</option>
+
+              <option value="admin">Admin</option>
+
+              <option value="senior">Senior</option>
+
+              <option value="junior">Junior</option>
+
+            </select>
+
+          </div>
+
+        </div>
+
+        <div className="member-profile-grid">
+
+          {filtered.map((m) => {
+
+            const handle = (m.full_name || 'uye')
+
+              .toLocaleLowerCase('tr-TR')
+
+              .replace(/[^\p{L}\p{N}]+/gu, '.')
+
+              .replace(/^\.+|\.+$/g, '')
+
+            return (
+
+              <ProfileCard
+
+                key={m.id}
+
+                className={`member-pc ${m.id === me?.id ? 'is-me' : ''}`}
+
+                /* Drive paylaşım bağlantısı thumbnail'a çevrilir; aksi hâlde
+
+                   <img> sayfa alır ve fotoğraf yerine boş kart çıkar. */
+
+                avatarUrl={driveThumbnailUrl((m as any).avatar_url)}
+
+                // Fotoğraf yoksa ya da bağlantı bozuksa isimden üretilen avatar.
+
+                fallbackAvatarUrl={memberAvatarUrl(m.full_name)}
+
+                name={m.full_name + (m.id === me?.id ? ' (sen)' : '')}
+
+                title={m.team_role || roleName(m.role)}
+
+                handle={handle}
+
+                status={m.category ? categoryLabels[m.category] ?? m.category : 'Üye'}
+
+                /* "Notlara git" butonu kaldirildi: kartin altindaki kullanici
+
+                   seridini isimlerle birlestiriyor, isim altta gorusunmuyordu.
+
+                   Kullaniciya ulasmanin yolu kulup sohbeti. */
+
+                showUserInfo={false}
+
+              />
+
+            )
+
+          })}
+
+        </div>
+
+        {filtered.length === 0 && (
+
+          <p className="empty">
+
+            <span className="empty-illustration" aria-hidden="true">🪪</span>
+
+            {directory.length === 0
+
+              ? 'Henüz onaylı üye yok. Başvurular yönetim panelinden onaylandıkça burada görünecek.'
+
+              : 'Aramana uyan üye yok. Farklı bir kelime dene.'}
+
+          </p>
+
+        )}
+
+      </div>
+
+    </div>
+
+  )
+
+}
+
+
+
+type TeamBoardProps = {
+
+  staff: boolean
+
+  me: any | null
+
+  users: any[]
+
+  request: (path: string, options?: RequestInit) => Promise<any>
+
+  setNotice: (v: string) => void
+
+  setError: (v: string) => void
+
+}
+
+
+
+/**
+
+ * Ekip panosu: ekibe görev verme (son teslim + süre), ilerleme paylaşma,
+
+ * ekip duyurusu ve konuşma akışı. İlerleme güncellendiğinde akışa otomatik
+
+ * mesaj düşer.
+
+ */
+
+function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoardProps) {
+
+  const [teams, setTeams] = useState<Team[]>([])
+
+  const [teamId, setTeamId] = useState<number | null>(null)
+
+  const [tasks, setTasks] = useState<TeamTask[]>([])
+
+  const [messages, setMessages] = useState<TeamMessage[]>([])
+
+  const [loading, setLoading] = useState(true)
+
+  const [busy, setBusy] = useState(false)
+
+  const [msgText, setMsgText] = useState('')
+
+  const [announce, setAnnounce] = useState(false)
+
+  // Duyurular & konuşmalar paneli: sohbet gibi açılıp kapatılabilsin
+
+  // (ekip panosunda görevlere odaklanmak isteyen paneli gizlesin).
+
+  const [chatPanelOpen, setChatPanelOpen] = useState(true)
+
+  const [taskForm, setTaskForm] = useState({ title: '', description: '', due_date: '' })
+
+  const [showTaskForm, setShowTaskForm] = useState(false)
+
+  const { askText, askConfirm, dialog } = useAsk()
+
+  // request her render'da yenilenir; sonsuz donguyu onlemek icin ref.
+
+  const requestRef = useRef(request)
+
+  requestRef.current = request
+
+
+
+  // Ekipleri tek sefer yukle.
+
+  useEffect(() => {
+
+    let alive = true
+
+    void requestRef.current('/api/v1/teams')
+
+      .then((t: Team[]) => { if (alive) setTeams(Array.isArray(t) ? t : []) })
+
+      .catch(() => { if (alive) setTeams([]) })
+
+      .finally(() => { if (alive) setLoading(false) })
+
+    return () => { alive = false }
+
+  }, [])
+
+
+
+  // Secili ekibin gorevleri + konusma akisi.
+
+  useEffect(() => {
+
+    if (teamId == null) { setTasks([]); setMessages([]); return }
+
+    let alive = true
+
+    void Promise.all([
+
+      requestRef.current(`/api/v1/teams/${teamId}/tasks`),
+
+      requestRef.current(`/api/v1/teams/${teamId}/messages`),
+
+    ])
+
+      .then(([tk, ms]: [TeamTask[], TeamMessage[]]) => {
+
+        if (!alive) return
+
+        setTasks(Array.isArray(tk) ? tk : [])
+
+        setMessages(Array.isArray(ms) ? ms : [])
+
+      })
+
+      .catch(() => { if (alive) { setTasks([]); setMessages([]) } })
+
+    return () => { alive = false }
+
+  }, [teamId])
+
+
+
+  // Ilk ekibi otomatik sec.
+
+  useEffect(() => {
+
+    if (teamId == null && teams.length > 0) setTeamId(teams[0].id)
+
+  }, [teams, teamId])
+
+
+
+  async function refreshBoard(id: number) {
+
+    const [tk, ms] = await Promise.all([
+
+      request(`/api/v1/teams/${id}/tasks`),
+
+      request(`/api/v1/teams/${id}/messages`),
+
+    ])
+
+    setTasks(tk)
+
+    setMessages(ms)
+
+  }
+
+
+
+  const daysLeft = (due?: string | null): number | null => {
+
+    if (!due) return null
+
+    const ms = new Date(`${due}T23:59:59`).getTime() - Date.now()
+
+    return Math.ceil(ms / 86400000)
+
+  }
+
+
+
+  async function createTeam() {
+
+    const name = await askText({
+
+      title: 'Yeni ekip kur',
+
+      label: 'Ekip adı',
+
+      placeholder: 'örn. Yazılım Ekibi, Turnuva Ekibi',
+
+      confirmText: 'Devam',
+
+    })
+
+    if (!name?.trim()) return
+
+    const description = await askText({
+
+      title: `“${name.trim()}” açıklaması`,
+
+      label: 'Açıklama (opsiyonel)',
+
+      placeholder: 'Ekibin ne yaptığını bir cümleyle yaz',
+
+      confirmText: 'Ekibi kur',
+
+    })
+
+    if (description === null) return
+
+    try {
+
+      const team = await request('/api/v1/teams', {
+
+        method: 'POST',
+
+        body: JSON.stringify({ name: name.trim(), description }),
+
+      })
+
+      setTeams((prev) => [...prev, team])
+
+      setTeamId(team.id)
+
+      setNotice(`“${team.name}” ekibi kuruldu 🤝`)
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Ekip kurulamadı.')
+
+    }
+
+  }
+
+
+
+  /** Staff: ekibe gorev verir (son teslim tarihi = yer taninan sure). */
+
+  async function createTask(event: FormEvent) {
+
+    event.preventDefault()
+
+    if (teamId == null) return
+
+    setBusy(true)
+
+    try {
+
+      await request(`/api/v1/teams/${teamId}/tasks`, {
+
+        method: 'POST',
+
+        body: JSON.stringify({
+
+          title: taskForm.title,
+
+          description: taskForm.description || null,
+
+          due_date: taskForm.due_date || null,
+
+        }),
+
+      })
+
+      setNotice('Görev verildi ✅ Ekip panosuna düştü.')
+
+      setTaskForm({ title: '', description: '', due_date: '' })
+
+      setShowTaskForm(false)
+
+      await refreshBoard(teamId)
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Görev oluşturulamadı.')
+
+    } finally {
+
+      setBusy(false)
+
+    }
+
+  }
+
+
+
+  /** Ilerleme/durum guncellemesi: her uye yapabilir, akisa mesaj duser. */
+
+  async function patchTask(task: TeamTask, payload: Record<string, unknown>) {
+
+    try {
+
+      const updated = await request(`/api/v1/teams/${task.team_id}/tasks/${task.id}`, {
+
+        method: 'PATCH',
+
+        body: JSON.stringify(payload),
+
+      })
+
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)))
+
+      const ms = await request(`/api/v1/teams/${task.team_id}/messages`)
+
+      setMessages(Array.isArray(ms) ? ms : [])
+
+      if (payload.progress != null) {
+
+        setNotice(`İlerleme %${payload.progress} olarak paylaşıldı — ekip akışına düştü.`)
+
+      }
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Görev güncellenemedi.')
+
+    }
+
+  }
+
+
+
+  async function removeTask(task: TeamTask) {
+
+    if (me?.role !== 'admin') {
+
+      setError('Görev silme yalnızca admin yetkisiyle yapılabilir.')
+
+      return
+
+    }
+
+    if (!(await askConfirm({
+
+      title: `“${task.title}” görevi silinsin mi?`,
+
+      body: 'Görev silme admin onayı gerektirir.',
+
+      tone: 'danger',
+
+      confirmText: 'Görevi sil',
+
+    }))) return
+
+    try {
+
+      await request(`/api/v1/teams/${task.team_id}/tasks/${task.id}`, { method: 'DELETE' })
+
+      setNotice('Görev silindi.')
+
+      await refreshBoard(task.team_id)
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Görev silinemedi.')
+
+    }
+
+  }
+
+
+
+  async function sendMessage(event: FormEvent) {
+
+    event.preventDefault()
+
+    if (teamId == null || !msgText.trim()) return
+
+    setBusy(true)
+
+    try {
+
+      await request(`/api/v1/teams/${teamId}/messages`, {
+
+        method: 'POST',
+
+        body: JSON.stringify({
+
+          content: msgText.trim(),
+
+          kind: announce && staff ? 'announcement' : 'message',
+
+        }),
+
+      })
+
+      setMsgText('')
+
+      setAnnounce(false)
+
+      await refreshBoard(teamId)
+
+    } catch (e) {
+
+      setError(e instanceof Error ? e.message : 'Mesaj gönderilemedi.')
+
+    } finally {
+
+      setBusy(false)
+
+    }
+
+  }
+
+
+
+  const selected = teams.find((t) => t.id === teamId) ?? null
+
+  const authorName = (id: number | null) => {
+
+    if (id == null) return 'Sistem'
+
+    if (id === me?.id) return 'Sen'
+
+    const u = users.find((x) => x.id === id)
+
+    return u?.full_name || u?.username || `Üye #${id}`
+
+  }
+
+
+
+  return (
+
+    <div className="board-page">
+
+      <section className="club-hero">
+
+        <div>
+
+          <p className="eyebrow">CZAL SOFTWARE · EKİP PANOSU</p>
+
+          <h1>Ekip panosu</h1>
+
+          <p className="muted">Görevi ver, ilerlemeyi paylaş, yer tanınan süreyi takip et ve ekip içinde konuş.</p>
+
+        </div>
+
+        <div className="club-counts">
+
+          <span><b>{teams.length}</b> ekip</span>
+
+          <span><b>{tasks.filter((t) => t.status !== 'done').length}</b> açık görev</span>
+
+          {staff && <button className="primary-button small" onClick={() => void createTeam()}>+ Ekip kur</button>}
+
+        </div>
+
+      </section>
+
+
+
+      {loading && <p className="muted">Ekipler yükleniyor…</p>}
+
+
+
+      {!loading && teams.length === 0 && (
+
+        <p className="empty">
+
+          <span className="empty-illustration" aria-hidden="true">🤝</span>
+
+          Henüz ekip kurulmamış.
+
+          {staff ? ' “+ Ekip kur” ile ilk ekibi oluştur; ardından görev ver ve akışı başlat.' : ''}
+
+        </p>
+
+      )}
+
+
+
+      {teams.length > 0 && (
+
+        <div className="team-tabs" role="tablist" aria-label="Ekip sekmeleri"
+
+          onKeyDown={(e) => {
+
+            // Sekme kalıbı (WCAG 2.1.1): ok tuşlarıyla gezinilebilir olmalı.
+
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+
+            e.preventDefault()
+
+            const i = teams.findIndex((t) => t.id === teamId)
+
+            if (i < 0) return
+
+            const next = teams[(i + (e.key === 'ArrowRight' ? 1 : teams.length - 1)) % teams.length]
+
+            if (next) setTeamId(next.id)
+
+          }}
+
+        >
+
+          {teams.map((t) => (
+
+            <button
+
+              key={t.id}
+
+              role="tab"
+
+              aria-selected={teamId === t.id}
+
+              tabIndex={teamId === t.id ? 0 : -1}
+
+              className={teamId === t.id ? 'selected' : ''}
+
+              onClick={() => setTeamId(t.id)}
+
+            >
+
+              {t.name}
+
+            </button>
+
+          ))}
+
+        </div>
+
+      )}
+
+
+
+      {selected && (
+
+        <div className="board-grid">
+
+          <section className="panel tasks-panel">
+
+            <div className="panel-head">
+
+              <div>
+
+                <h2>📋 Görevler</h2>
+
+                <p className="muted">{selected.description || `${selected.name} ekibinin görevleri`}</p>
+
+              </div>
+
+              {staff && (
+
+                <button onClick={() => setShowTaskForm((v) => !v)}>
+
+                  {showTaskForm ? 'Vazgeç' : '+ Görev ver'}
+
+                </button>
+
+              )}
+
+            </div>
+
+
+
+            {showTaskForm && (
+
+              <form className="task-form" onSubmit={createTask}>
+
+                <label>Görev başlığı
+
+                  <input value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} required placeholder="örn. Kayıt formunu bitir" />
+
+                </label>
+
+                <label>Açıklama
+
+                  <input value={taskForm.description} onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })} placeholder="opsiyonel" />
+
+                </label>
+
+                <label>Yer tanınan süre (son teslim)
+
+                  <input type="date" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} />
+
+                </label>
+
+                <button className="primary-button" disabled={busy}>{busy ? 'Veriliyor…' : 'Görevi ver'}</button>
+
+              </form>
+
+            )}
+
+
+
+            <div className="task-list">
+
+              {tasks.map((t) => {
+
+                const left = daysLeft(t.due_date)
+
+                // Görev kartı: soldan kaydırınca arşiv / sil çubuğu açılır
+
+                // (React Bits SwipeRow). Yetki yoksa sadece okunur kalır.
+
+                const canManage = me?.role === 'admin'
+
+                const body = (
+
+                  <>
+
+                    <header>
+
+                      <strong>{t.title}</strong>
+
+                      <span className={`task-status ${t.status}`}>
+
+                        {t.status === 'done' ? '✅ Tamamlandı' : t.status === 'in_progress' ? '▶️ Devam ediyor' : '🆕 Açık'}
+
+                      </span>
+
+                    </header>
+
+                    {t.description && <p>{t.description}</p>}
+
+                    <footer className="task-meta">
+
+                      {t.due_date ? (
+
+                        <small className={`due ${left != null && left < 0 ? 'overdue' : ''}`}>
+
+                          🗓 {t.due_date} · {left == null ? '' : left < 0 ? `${Math.abs(left)} gün gecikti ⚠️` : left === 0 ? 'son gün!' : `${left} gün kaldı`}
+
+                        </small>
+
+                      ) : (
+
+                        <small className="due muted">⏱ Süre belirtilmemiş</small>
+
+                      )}
+
+                      {me?.role === 'admin' && (
+
+                        <button className="link-button" onClick={() => void removeTask(t)}>Sil</button>
+
+                      )}
+
+                    </footer>
+
+                    <div className="progress-row">
+
+                      <div className="progress-track" aria-hidden="true">
+
+                        <span style={{ width: `${t.progress}%` }} />
+
+                      </div>
+
+                      <strong>%{t.progress}</strong>
+
+                    </div>
+
+                    <div className="progress-actions">
+
+                      <input
+
+                        type="range" min={0} max={100} step={5}
+
+                        value={t.progress}
+
+                        aria-label={`İlerleme: %${t.progress}`}
+
+                        onChange={(e) => {
+
+                          const value = Number(e.target.value)
+
+                          setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, progress: value } : x)))
+
+                        }}
+
+                        onBlur={(e) => {
+
+                          const value = Number(e.currentTarget.value)
+
+                          if (value !== t.progress) {
+
+                            void patchTask(t, {
+
+                              progress: value,
+
+                              status: value >= 100 ? 'done' : value > 0 ? 'in_progress' : 'open',
+
+                            })
+
+                          }
+
+                        }}
+
+                      />
+
+                      <button
+
+                        title="İlerlemeyi kaydet ve ekip akışında paylaş"
+
+                        onClick={() => void patchTask(t, {
+
+                          progress: t.progress,
+
+                          status: t.progress >= 100 ? 'done' : t.progress > 0 ? 'in_progress' : 'open',
+
+                        })}
+
+                      >
+
+                        Paylaş
+
+                      </button>
+
+                    </div>
+
+                    <p className="progress-hint">İlerlemeni kaydettiğinde ekip akışına otomatik mesaj düşer.</p>
+
+                  </>
+
+                )
+
+                return (
+
+                  <SwipeRow
+
+                    key={t.id}
+
+                    label={`Görev: ${t.title}`}
+
+                    disabled={!canManage}
+
+                    actions={
+
+                      canManage
+
+                        ? [
+
+                            { id: 'archive', label: 'Arşiv', icon: '🗄️' },
+
+                            { id: 'delete', label: 'Sil', icon: '🗑️', dismiss: true },
+
+                          ]
+
+                        : []
+
+                    }
+
+                    onAction={(a) => {
+
+                      // Backend'de arşiv ucu yok: görevi "done" işaretleyip
+
+                      // kullanıcıya bildiriyoruz. Sil ise mevcut uçta.
+
+                      if (a.id === 'archive') {
+
+                        void patchTask(t, { status: 'done', progress: 100 })
+
+                        setNotice(`“${t.title}” arşivlendi 🗄️`)
+
+                      } else if (a.id === 'delete') {
+
+                        void removeTask(t)
+
+                      }
+
+                    }}
+
+                  >
+
+                    {body}
+
+                  </SwipeRow>
+
+                )
+
+              })}
+
+              {tasks.length === 0 && (
+
+                <p className="empty">
+
+                  <span className="empty-illustration" aria-hidden="true">🎯</span>
+
+                  {staff ? 'Bu ekibe henüz görev verilmedi. “+ Görev ver” ile başla.' : 'Ekibe henüz görev verilmedi.'}
+
+                </p>
+
+              )}
+
+            </div>
+
+          </section>
+
+
+
+          <section className={`panel chat-panel ${chatPanelOpen ? 'open' : 'closed'}`}>
+
+            <div className="panel-head">
+
+              <div>
+
+                <h2>💬 Duyurular & konuşmalar</h2>
+
+                <p className="muted">{chatPanelOpen ? 'Ekip içi mesajlar ve ekibe özel duyurular.' : 'Panel gizli — tekrar açmak için başlığa dokun.'}</p>
+
+              </div>
+
+              <button
+
+                className="panel-collapse"
+
+                onClick={() => setChatPanelOpen((v) => !v)}
+
+                aria-expanded={chatPanelOpen}
+
+                aria-controls="team-chat-body"
+
+                title={chatPanelOpen ? 'Paneli kapat' : 'Paneli aç'}
+
+              >
+
+                {chatPanelOpen ? '▲ Kapat' : '▼ Aç'}
+
+              </button>
+
+            </div>
+
+            <div id="team-chat-body" className="panel-collapse-body" hidden={!chatPanelOpen}>
+
+            <div className="chat-list">
+
+              {messages.map((m) => (
+
+                <article className={`chat-item ${m.kind}`} key={m.id}>
+
+                  <header>
+
+                    <strong>{m.kind === 'announcement' ? '📣 Duyuru · ' : ''}{authorName(m.user_id)}</strong>
+
+                    <small>{new Date(m.created_at).toLocaleString('tr-TR')}</small>
+
+                  </header>
+
+                  <p>{m.content}</p>
+
+                </article>
+
+              ))}
+
+              {messages.length === 0 && (
+
+                <p className="empty"><span className="empty-illustration" aria-hidden="true">💬</span>Henüz mesaj yok — ilk mesajı sen yaz.</p>
+
+              )}
+
+            </div>
+
+            <form className="chat-form" onSubmit={sendMessage}>
+
+              <textarea
+
+                value={msgText}
+
+                onChange={(e) => setMsgText(e.target.value)}
+
+                placeholder={staff && announce ? 'Duyuru metni…' : 'Ekip arkadaşlarına yaz…'}
+
+                rows={2}
+
+                required
+
+              />
+
+              <div className="chat-actions">
+
+                {staff && (
+
+                  <label className="check">
+
+                    <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.currentTarget.checked)} />
+
+                    📣 Duyuru olarak paylaş
+
+                  </label>
+
+                )}
+
+                <button className="primary-button" disabled={busy || !msgText.trim()}>Gönder →</button>
+
+              </div>
+
+            </form>
+
+            </div>
+
+          </section>
+
+        </div>
+
+      )}
+
+
+
+      {dialog}
+
+    </div>
+
+  )
+
+}
+
+
+
+/** Planlar: kulüp etkinlikleri, aylık hedefler ve yol haritası. */
+
+
+
+/** Planlari iCal (.ics) olarak disa aktarir; takvim uygulamasina eklenir. */
+
+function downloadIcs(plans: Plan[]) {
+
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z'
+
+  const day = (d: string) => d.replace(/-/g, '')
+
+  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
+
+  const events = plans.filter((p) => p.start_date || p.end_date).map((p) => {
+
+    // Tum gun etkinligi: [baslangic, bitis+1] araligi DTEND haric tutulur.
+
+    const start = day(p.start_date ?? p.end_date ?? '')
+
+    const end = day(p.end_date ?? p.start_date ?? '')
+
+    return [
+
+      'BEGIN:VEVENT',
+
+      `UID:plan-${p.id}@klup`,
+
+      `DTSTAMP:${stamp}`,
+
+      `DTSTART;VALUE=DATE:${start}`,
+
+      `DTEND;VALUE=DATE:${day(new Date(new Date(end).getTime() + 86400000).toISOString().slice(0, 10))}`,
+
+      `SUMMARY:${esc(p.title)}`,
+
+      `DESCRIPTION:${esc([p.summary, p.content].filter(Boolean).join(' — '))}`,
+
+      `STATUS:${p.status === 'done' ? 'COMPLETED' : p.status === 'active' ? 'CONFIRMED' : 'TENTATIVE'}`,
+
+      'END:VEVENT',
+
+    ].join('\r\n')
+
+  })
+
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CZAL SOFTWARE//Kulup Planlari//TR',
+
+    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...events, 'END:VCALENDAR'].join('\r\n')
+
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' })
+
+  const url = URL.createObjectURL(blob)
+
+  const link = document.createElement('a')
+
+  link.href = url
+
+  link.download = 'kulup-planlari.ics'
+
+  link.click()
+
+  URL.revokeObjectURL(url)
+
+}
+
+
+
+function PlansPage({ plans, staff }: { plans: Plan[]; staff: boolean }) {
+
+  const [filter, setFilter] = useState<'all' | Plan['status']>('all')
+
+  const shown = filter === 'all' ? plans : plans.filter((p) => p.status === filter)
+
+  const meta: Record<Plan['status'], { label: string; cls: string }> = {
+
+    planned: { label: '📅 Planlandı', cls: 'planned' },
+
+    active: { label: '▶️ Devam ediyor', cls: 'active' },
+
+    done: { label: '✅ Tamamlandı', cls: 'done' },
+
+  }
+
+  const range = (p: Plan) => {
+
+    if (p.start_date && p.end_date) return `${p.start_date} → ${p.end_date}`
+
+    if (p.start_date) return `${p.start_date}’den itibaren`
+
+    if (p.end_date) return `${p.end_date}’e kadar`
+
+    return 'Tarih belirtilmedi'
+
+  }
+
+  return (
+
+    <div className="plans-page">
+
+      <section className="club-hero">
+
+        <div>
+
+          <p className="eyebrow">CZAL SOFTWARE · YOL HARİTASI</p>
+
+          <h1>Planlar & etkinlikler</h1>
+
+          <p className="muted">Bu ay ne yapıyoruz, sırada ne var? Kulübün güncel planları ve etkinlik takvimi.</p>
+
+        </div>
+
+        <div className="club-counts">
+
+          <span><b>{plans.length}</b> plan</span>
+
+          <div className="export-buttons">
+
+            <div className="plans-filter">
+
+              {(['all', 'planned', 'active', 'done'] as const).map((s) => (
+
+                <button key={s} className={filter === s ? 'selected' : ''} onClick={() => setFilter(s)}>
+
+                  {s === 'all' ? 'Tümü' : planStatusLabels[s].replace(/^\S+\s/, '')}
+
+                </button>
+
+              ))}
+
+            </div>
+
+            <button onClick={() => downloadIcs(plans)} disabled={plans.length === 0}>⤓ Takvime ekle (.ics)</button>
+
+          </div>
+
+        </div>
+
+      </section>
+
+
+
+      <div className="plans-grid">
+
+        {shown.map((p) => {
+
+          const m = meta[p.status] ?? meta.planned
+
+          return (
+
+            <article className={`plan-card ${p.status}`} key={p.id}>
+
+              {p.image_url && (
+
+                <img
+
+                  className="plan-image"
+
+                  src={p.image_url}
+
+                  alt=""
+
+                  loading="lazy"
+
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+
+                />
+
+              )}
+
+              <div className="plan-body">
+
+                <header>
+
+                  <span className={`plan-status ${m.cls}`}>{m.label}</span>
+
+                  <small className="plan-range">{range(p)}</small>
+
+                </header>
+
+                <h3>{p.title}</h3>
+
+                <p>{p.summary}</p>
+
+                {p.content && <p className="plan-content">{p.content}</p>}
+
+              </div>
+
+            </article>
+
+          )
+
+        })}
+
+        {shown.length === 0 && (
+
+          <p className="empty">
+
+            <span className="empty-illustration" aria-hidden="true">📅</span>
+
+            {plans.length === 0
+
+              ? <>Henüz plan eklenmemiş.
+
+                {staff ? ' Yönetim panelindeki “Planlar” sekmesinden ilk planı ekleyebilirsin.' : ' Yeni planlar burada görünecek.'}</>
+
+              : 'Bu durumda plan yok. Filtreyi değiştirip tüm planlara bakabilirsin.'}
+
+          </p>
+
+        )}
+
+      </div>
+
+    </div>
+
+  )
+
+}
+
+
+
+/** Resimli başarılar slaytı: görselli başarıları otomatik döndürür. */
+
+function AchievementSlider({ items, autoplay }: { items: Publication[]; autoplay?: boolean }) {
+
+  const withImages = items.filter((x) => Boolean(x.image_url))
+
+  const [index, setIndex] = useState(0)
+
+
+
+  useEffect(() => {
+
+    if (!autoplay || withImages.length <= 1) return
+
+    const timer = window.setInterval(() => {
+
+      setIndex((i) => (i + 1) % withImages.length)
+
+    }, 5000)
+
+    return () => window.clearInterval(timer)
+
+  }, [autoplay, withImages.length])
+
+
+
+  if (withImages.length === 0) return null
+
+  const safeIndex = index % withImages.length
+
+  const current = withImages[safeIndex]
+
+
+
+  return (
+
+    <div className="hero-slider" aria-roledescription="slayt gösterisi">
+
+      <div className="slider-frame" key={current.id}>
+
+        <img
+
+          src={current.image_url!}
+
+          alt={current.title}
+
+          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+
+        />
+
+        <div className="slider-caption">
+
+          <small>🏆 Başarı · {current.date}</small>
+
+          <h3>{current.title}</h3>
+
+          <p>{current.summary}</p>
+
+        </div>
+
+      </div>
+
+      {withImages.length > 1 && (
+
+        <div className="slider-dots">
+
+          {withImages.map((x, i) => (
+
+            <button
+
+              key={x.id}
+
+              className={i === safeIndex ? 'on' : ''}
+
+              onClick={() => setIndex(i)}
+
+              aria-label={`${i + 1}. slayt`}
+
+            />
+
+          ))}
+
+        </div>
+
+      )}
+
+    </div>
+
+  )
+
+}
+
+
+
+export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onToggleTheme }: {
+
+  onLogin: () => void
+
+  onEnter?: () => void
+
+  loggedIn?: boolean
+
+  autoplay?: boolean
+
+  /** Giriş yapmadan da tema değiştirilebilsin (tercih localStorage'da kalır). */
+
+  theme?: 'light' | 'dark'
+
+  onToggleTheme?: () => void
+
+}) {
+
+  const [announcements, setAnnouncements] = useState<Publication[]>([])
+
+  const [achievements, setAchievements] = useState<Publication[]>([])
+
+  const [statsReady, setStatsReady] = useState(false)
+
+
+
+  useEffect(() => {
+
+    let alive = true
+
+    // Sayfa degisip geri gelinince eski sayilar ekranda kalmasin.
+
+    setAnnouncements([])
+
+    setAchievements([])
+
+    setStatsReady(false)
+
+    const get = async (path: string) => {
+
+      const response = await fetch(`${API}${path}`)
+
+      return response.ok ? response.json() : []
+
+    }
+
+    // NOT: /api/v1/plans BILERE OZEL (oturumsuz 401). Vitrin herkese acik
+
+    // oldugu icin cekilemez; bu yuzden sayac da tutulmaz. Yanlis bilgi
+
+    // gostermek yerine hero'da kilit rozeti kullanilir.
+
+    void Promise.all([
+
+      get('/api/v1/announcements'),
+
+      get('/api/v1/achievements'),
+
+    ])
+
+      .then(([a, b]) => {
+
+        if (!alive) return
+
+        setAnnouncements(Array.isArray(a) ? a : [])
+
+        setAchievements(Array.isArray(b) ? b : [])
+
+        setStatsReady(true)
+
+      })
+
+      .catch(() => { if (alive) setStatsReady(true) })
+
+    return () => { alive = false }
+
+  }, [])
+
+
+
+  return (
+
+    <main className="public-home">
+
+      {/* Tıklama kıvılcımları (React Bits ClickSpark): sayfanın tamamında hissedilir. */}
+
+      <ClickSpark sparkColor="rgba(255, 158, 90, 0.9)" sparkCount={7} sparkRadius={16} sparkSize={9}>
+
+      <nav className="public-nav">
+
+        <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
+
+        <div className="public-links">
+
+          {/* "Planlar" ve "Projeler" bağlantıları kaldırıldı: bölümler
+
+              yeni adlarını aldı (Başarılar / Etkinlikler). */}
+
+          <a href="#basarilar">Başarılar</a>
+
+          <a href="#iletisim">İletişim</a>
+
+        </div>
+
+        {onToggleTheme && (
+
+          <button
+
+            className="theme-toggle public"
+
+            onClick={onToggleTheme}
+
+            title="Giriş yapmadan tema değiştir"
+
+            aria-label="Tema değiştir"
+
+          >
+
+            {theme === 'light' ? '🌙 Koyu tema' : '☀️ Açık tema'}
+
+          </button>
+
+        )}
+
+        {loggedIn ? (
+
+          <button className="primary-button small" onClick={onEnter}>← Panele dön</button>
+
+        ) : (
+
+          <button className="primary-button small" onClick={onLogin}>Panele giriş</button>
+
+        )}
+
+      </nav>
+
+
+
+      <section className="hero-section">
+
+        <div className="hero-copy">
+
+          <span className="pill">● CZAL Software için geliştirildi</span>
+
+          <h1>Kulübün<br /><em>üretim alanı.</em></h1>
+
+          <p>Ekipman, stok, zimmet ve kulüp içeriğini sade bir çalışma alanında bir araya getir.</p>
+
+          <div className="hero-actions">
+
+            {/* Ana CTA: imleci takip eden specular parlama (React Bits Specular). */}
+
+            <SpecularButton onClick={onLogin}>
+
+              {loggedIn ? 'Panele dön →' : 'Sisteme giriş yap →'}
+
+            </SpecularButton>
+
+          </div>
+
+          <dl className="hero-stats">
+
+            <div><dt>{statsReady ? announcements.length : '…'}</dt><dd>duyuru</dd></div>
+
+            <div><dt>{statsReady ? achievements.length : '…'}</dt><dd>başarı</dd></div>
+
+            {/* Planlar üyelere özel; sayı vermek yerine kapı rozeti gösterilir. */}
+
+            <div><dt aria-hidden="true">🔒</dt><dd>üyelere özel takvim</dd></div>
+
+          </dl>
+
+        </div>
+
+        <div className="hero-art">
+
+          <span className="glow glow-one" />
+
+          <span className="glow glow-two" />
+
+          <span className="orbit orbit-one" />
+
+          <span className="orbit orbit-two" />
+
+          <span className="hero-mark">OX</span>
+
+        </div>
+
+      </section>
+
+
+
+      <section className="feature-grid">
+
+        {/* Kart adları sadeleştirildi: Stok / Zimmet / Üyelik / Vitrin. */}
+
+        <article className="feature-card"><span className="feature-icon">◈</span><h3>Stok</h3><p>Ürün, konum ve minimum stok takibini tek ekrandan yönet.</p></article>
+
+        <article className="feature-card"><span className="feature-icon">⇄</span><h3>Zimmet</h3><p>Üyelerin aldıkları envanterler kayıt altında.</p></article>
+
+        <article className="feature-card"><span className="feature-icon">✓</span><h3>Üyelik</h3><p>Üyeler adminlerin onayıyla katılabilir.</p></article>
+
+        <article className="feature-card"><span className="feature-icon">⌘</span><h3>Vitrin</h3><p>Duyurular, başarılar ve yaklaşan etkinlikler herkese açık.</p></article>
+
+      </section>
+
+
+
+      <section className="content-preview" id="basarilar">
+
+        <h2>Başarılar</h2>
+
+        <AchievementSlider items={achievements} autoplay={autoplay} />
+
+        <div className="public-card-grid">
+
+          {announcements.map((x) => (
+
+            <article className="public-card" key={x.id}>
+
+              {x.image_url && (
+
+                <img className="card-image" src={x.image_url} alt="" loading="lazy"
+
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
+
+              )}
+
+              <small>📣 {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p>
+
+            </article>
+
+          ))}
+
+          {achievements.map((x) => (
+
+            <article className="public-card achievement" key={`a${x.id}`}>
+
+              {x.image_url && (
+
+                <img className="card-image" src={x.image_url} alt="" loading="lazy"
+
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
+
+              )}
+
+              <small>🏆 Başarı · {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p>
+
+            </article>
+
+          ))}
+
+          {announcements.length === 0 && achievements.length === 0 && (
+
+            <article className="public-card"><small>YAKINDA</small><h3>İlk duyuru yolda</h3><p>Duyurular yayınlandığında burada görünecek.</p></article>
+
+          )}
+
+        </div>
+
+      </section>
+
+
+
+      {/* Etkinlikler/plans herkese acik DEGIL (/api/v1/plans oturumsuz 401).
+
+          Vitrinde sayi vermek yaniltici olurdu; onun yerine uyelere
+
+          yonlendiren bir cagri yapilir. Gercek takvim panelde "Takvim"dedir. */}
+
+      <section className="content-preview" id="etkinlikler">
+
+        <h2>Etkinlikler</h2>
+
+        <div className="public-card-grid">
+
+          <article className="public-card public-card-cta">
+
+            <small>ÜYELERE ÖZEL</small>
+
+            <h3>Etkinlik takvimi panelde</h3>
+
+            <p>Yaklaşan etkinlikler, hedef tarihler ve durumları giriş yaptıktan sonra Takvim bölümünde görünür.</p>
+
+            <button className="primary-button small" onClick={onLogin}>
+
+              {loggedIn ? 'Panele dön →' : 'Sisteme giriş yap →'}
+
+            </button>
+
+          </article>
+
+        </div>
+
+      </section>
+
+
+
+      <footer className="contact-section" id="iletisim">
+
+        <p className="eyebrow">İLETİŞİM</p>
+
+        <h2>Ordexa Studios <em>ile iletişime geç</em></h2>
+
+        <p>Kulüp üyeliği, ekipman talepleri ve iş birliği için bizimle iletişime geçin.</p>
+
+        <a className="primary-button contact-button" href="mailto:SWAXFORCE">SWAXFORCE</a>
+
+        <p className="muted" style={{ marginTop: 18 }}>CZAL Software için Ordexa Studios tarafından geliştirildi · © 2026</p>
+
+      </footer>
+
+      </ClickSpark>
+
+    </main>
+
+  )
+
+}
+
+
+
+type SettingsProps = {
+
+  me: any | null
+
+  request: (path: string, options?: RequestInit) => Promise<any>
+
+  setNotice: (s: string) => void
+
+  setError: (s: string) => void
+
+  theme: 'light' | 'dark'
+
+  setTheme: (t: 'light' | 'dark') => void
+
+  motion: 'on' | 'off'
+
+  setMotion: (v: 'on' | 'off') => void
+
+  autoplay: 'on' | 'off'
+
+  setAutoplay: (v: 'on' | 'off') => void
+
+  onUpdated: (me: any) => void
+
+}
+
+function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, motion, setMotion, autoplay, setAutoplay, onUpdated }: SettingsProps) {
+
+  const [form, setForm] = useState({ full_name: '', email: '', phone: '', team_role: '', avatar_url: '' })
+
+  const [pw, setPw] = useState('')
+
+  useEffect(() => {
+
+    if (me) setForm({
+
+      full_name: me.full_name ?? '', email: me.email ?? '', phone: me.phone ?? '',
+
+      team_role: me.team_role ?? '', avatar_url: me.avatar_url ?? '',
+
+    })
+
+  }, [me])
+
+  async function saveProfile(e: FormEvent) {
+
+    e.preventDefault()
+
+    try {
+
+      const updated = await request('/api/v1/auth/me', { method: 'PUT', body: JSON.stringify(form) })
+
+      onUpdated(updated)
+
+      setNotice('Profilin güncellendi.')
+
+    } catch (err) { setError(err instanceof Error ? err.message : 'Güncellenemedi.') }
+
+  }
+
+  async function changePassword(e: FormEvent) {
+
+    e.preventDefault()
+
+    try {
+
+      const updated = await request('/api/v1/auth/me', { method: 'PUT', body: JSON.stringify({ password: pw }) })
+
+      onUpdated(updated)
+
+      setPw('')
+
+      setNotice('Şifren değiştirildi.')
+
+    } catch (err) { setError(err instanceof Error ? err.message : 'Şifre değiştirilemedi.') }
+
+  }
+
+  return (
+
+    <section className="settings-page">
+
+      <div className="identity-card">
+
+        {form.avatar_url ? (
+
+          <>
+
+            <img
+
+              className="avatar large"
+
+              src={driveThumbnailUrl(form.avatar_url)}
+
+              alt="Profil fotoğrafın"
+
+              onError={(e) => { const el = e.currentTarget as HTMLImageElement; el.style.display = 'none'; (el.nextElementSibling as HTMLElement | null)?.removeAttribute('hidden') }}
+
+            />
+
+            <span className="avatar large" hidden>{initials(me?.full_name || me?.username)}</span>
+
+          </>
+
+        ) : (
+
+          <span className="avatar large">{initials(me?.full_name || me?.username)}</span>
+
+        )}
+
+        <div>
+
+          <h1>{me?.full_name || me?.username || 'Profil'}</h1>
+
+          <p className="muted">@{me?.username} · {roleHints[me?.role as Role] ?? 'Üye'}</p>
+
+        </div>
+
+        <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
+
+      </div>
+
+      <div className="settings-grid">
+
+        <form className="settings-card" onSubmit={saveProfile}>
+
+          <h2>👤 Profil bilgileri</h2>
+
+          <p className="muted">Kullanıcı adın ve rolün değişmez. Diğer alanları güncelleyebilirsin.</p>
+
+          <label>Kullanıcı adı<input value={me?.username ?? ''} disabled /></label>
+
+          <label>Rol<input value={roleName(me?.role)} disabled /></label>
+
+          <label>Ad Soyad<input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></label>
+
+          <label>E-posta<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+
+          <label>Telefon<input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+
+          <label>Kulüpteki görevi<input value={form.team_role} onChange={(e) => setForm({ ...form, team_role: e.target.value })} /></label>
+
+          <label>Profil fotoğrafı (isteğe bağlı)
+
+            <input
+
+              type="url"
+
+              placeholder="https://… (resim bağlantısı)"
+
+              value={form.avatar_url}
+
+              onChange={(e) => setForm({ ...form, avatar_url: e.target.value })}
+
+            />
+
+            <small className="hint">Dosya yüklenmez — bir bağlantı yapıştır. Boş bırakırsan isminle bir avatar üretilir.</small>
+
+          </label>
+
+          <button className="primary-button">Kaydet</button>
+
+        </form>
+
+        <form className="settings-card" onSubmit={changePassword}>
+
+          <h2>🔑 Şifre değiştir</h2>
+
+          <label>Yeni şifre (en az 8 karakter)<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} /></label>
+
+          <button className="primary-button">Şifreyi güncelle</button>
+
+        </form>
+
+        <div className="settings-card">
+
+          <h2>🎨 Görünüm & hareket</h2>
+
+          <p className="muted">Arayüz tercihlerin tarayıcıda saklanır.</p>
+
+          <div className="theme-row">
+
+            <button className={theme === 'light' ? 'selected' : ''} onClick={() => setTheme('light')}>☀️ Açık</button>
+
+            <button className={theme === 'dark' ? 'selected' : ''} onClick={() => setTheme('dark')}>🌙 Koyu</button>
+
+          </div>
+
+          <div className="pref-row">
+
+            <span>Animasyonlar</span>
+
+            <div className="theme-row compact">
+
+              <button className={motion === 'on' ? 'selected' : ''} onClick={() => setMotion('on')}>Açık</button>
+
+              <button className={motion === 'off' ? 'selected' : ''} onClick={() => setMotion('off')}>Kapalı</button>
+
+            </div>
+
+          </div>
+
+          <div className="pref-row">
+
+            <span>Başarı slaydı otomatik oynat</span>
+
+            <div className="theme-row compact">
+
+              <button className={autoplay === 'on' ? 'selected' : ''} onClick={() => setAutoplay('on')}>Açık</button>
+
+              <button className={autoplay === 'off' ? 'selected' : ''} onClick={() => setAutoplay('off')}>Kapalı</button>
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+  )
+
+}
+
+
+
+type AdminProps = { request: (path: string, options?: RequestInit) => Promise<any>; categories: Category[]; onExport: (kind: 'members' | 'categories') => void; me: any | null }
+
+
+
+const auditActionLabels: Record<string, string> = {
+
+  'user.approved': '✅ Üye onaylandı',
+
+  'user.rejected': '⛔ Başvuru reddedildi',
+
+  'user.role_changed': '🛡️ Rol değişti',
+
+  'user.deactivated': '🔒 Hesap pasifleştirildi',
+
+  'item.created': '➕ Ürün eklendi',
+
+  'item.updated': '✏️ Ürün güncellendi',
+
+  'item.deleted': '🗑️ Ürün silindi',
+
+  'stock.in': '📥 Stok girişi',
+
+  'stock.out': '📤 Stok çıkışı',
+
+  'stock.adjustment': '🔧 Stok düzeltme',
+
+  'assignment.created': '🎒 Zimmet oluşturuldu',
+
+  'assignment.returned': '↩️ İade alındı',
+
+  'category.created': '🗂️ Kategori eklendi',
+
+  'category.updated': '🗂️ Kategori güncellendi',
+
+  'category.deleted': '🗂️ Kategori silindi',
+
+}
+
+
+
+/** Denetim kaydi ekrani: kim, ne zaman, ne yapti (staff-only). */
+
+function AuditLogView({ rows }: { rows: any[] }) {
+
+  const [query, setQuery] = useState('')
+
+  const [action, setAction] = useState('all')
+
+  const [actor, setActor] = useState('all')
+
+  const actions = useMemo(() => Array.from(new Set(rows.map((r) => r.action))).sort(), [rows])
+
+  const actorName = (id: number | null) => (id ? `#${id}` : 'sistem')
+
+  const filtered = rows.filter((r) => {
+
+    const q = query.trim().toLocaleLowerCase('tr-TR')
+
+    const detail = JSON.stringify(r.details ?? {}).toLocaleLowerCase('tr-TR')
+
+    const matchQuery = !q || (auditActionLabels[r.action] ?? r.action).toLocaleLowerCase('tr-TR').includes(q)
+
+      || String(r.entity_type ?? '').toLocaleLowerCase('tr-TR').includes(q) || detail.includes(q)
+
+    const matchAction = action === 'all' || r.action === action
+
+    const matchActor = actor === 'all' || String(r.user_id) === actor
+
+    return matchQuery && matchAction && matchActor
+
+  })
+
+  const actors = useMemo(() => Array.from(new Set(rows.map((r) => r.user_id).filter(Boolean))).sort() as number[], [rows])
+
+  return (
+
+    <div className="audit-view">
+
+      <p className="hint">🧾 Kim, ne zaman, ne yaptı? Stok hareketleri, zimmet/iade, üye onayları ve rol değişiklikleri burada izlenir. Kayıtlar silinemez; sadece staff (admin/senior) görebilir.</p>
+
+      <div className="panel-head">
+
+        <div className="toolbar">
+
+          <input placeholder="İşlem veya nesne ara…" value={query} onChange={(e) => setQuery(e.target.value)} />
+
+          <select value={action} onChange={(e) => setAction(e.target.value)} aria-label="İşlem filtresi">
+
+            <option value="all">Tüm işlemler</option>
+
+            {actions.map((a) => <option key={a} value={a}>{auditActionLabels[a] ?? a}</option>)}
+
+          </select>
+
+          <select value={actor} onChange={(e) => setActor(e.target.value)} aria-label="Kullanıcı filtresi">
+
+            <option value="all">Tüm kullanıcılar</option>
+
+            {actors.map((a) => <option key={a} value={String(a)}>{actorName(a)}</option>)}
+
+          </select>
+
+        </div>
+
+      </div>
+
+      <div className="table-wrap">
+
+        <table>
+
+          <thead><tr><th>TARİH</th><th>KİŞİ</th><th>İŞLEM</th><th>NESNE</th><th>DETAY</th></tr></thead>
+
+          <tbody>
+
+            {filtered.map((r) => (
+
+              <tr key={r.id}>
+
+                <td data-label="Tarih"><small>{new Date(r.timestamp).toLocaleString('tr-TR')}</small></td>
+
+                <td data-label="Kişi">{actorName(r.user_id)}</td>
+
+                <td data-label="İşlem"><span className="status available">{auditActionLabels[r.action] ?? r.action}</span></td>
+
+                <td data-label="Nesne"><small>{r.entity_type}{r.entity_id ? ` #${r.entity_id}` : ''}</small></td>
+
+                <td data-label="Detay"><small className="muted">{r.details ? Object.entries(r.details).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—'}</small></td>
+
+              </tr>
+
+            ))}
+
+          </tbody>
+
+        </table>
+
+        {filtered.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🧾</span>Filtreye uyan denetim kaydı yok.</p>}
+
+      </div>
+
+    </div>
+
+  )
+
+}
+
+function AdminPanel({ request, categories, onExport, me }: AdminProps) {
+
+  const [tab, setTab] = useState<AdminTab>('approvals')
+
+  const [rows, setRows] = useState<any[]>([])
+
+  const [editing, setEditing] = useState<any | null>(null)
+
+  const [form, setForm] = useState<Record<string, any>>({})
+
+  const [saving, setSaving] = useState(false)
+
+  const [feedback, setFeedback] = useState('')
+
+  // Liste çok uzunsa (mobilde) form ekrandan aşağı itilmesin: aç/kapa.
+
+  const [listOpen, setListOpen] = useState(true)
+
+  // Liste arama: çok kayıt olduğunda arananı bulmak için (tüm alanlarda arar).
+
+  const [rowFilter, setRowFilter] = useState('')
+
+  const { askText, askConfirm, dialog } = useAsk()
+
+
+
+  // list: rolleri/gizli taslaklari getiren yol, write: POST/PUT/DELETE'in gittigi yol.
+
+  // (Backend'de POST /announcements/manage diye bir route yok; /manage sadece GET icin var.)
+
+  const cfg = {
+
+    announcements: { list: '/api/v1/announcements/manage', write: '/api/v1/announcements', title: 'Duyurular' },
+
+    achievements: { list: '/api/v1/achievements/manage', write: '/api/v1/achievements', title: 'Başarılar' },
+
+    users: { list: '/api/v1/auth/users', write: '/api/v1/auth/users', title: 'Kullanıcılar' },
+
+    plans: { list: '/api/v1/plans', write: '/api/v1/plans', title: 'Planlar' },
+
+    code: { list: '/api/v1/code-archive/manage', write: '/api/v1/code-archive', title: 'Kod arşivi' },
+
+  } as const
+
+
+
+  const defaults = () =>
+
+    tab === 'categories' ? { name: '', description: '' } :
+
+    (tab === 'announcements' || tab === 'achievements')
+
+      ? { title: '', summary: '', content: '', image_url: '', date: new Date().toISOString().slice(0, 10), status: 'draft' } :
+
+    tab === 'plans'
+
+      ? { title: '', summary: '', content: '', image_url: '', start_date: '', end_date: '', status: 'planned' } :
+
+    tab === 'code'
+
+      ? { title: '', description: '', repository_url: '', language: '', version: '', image_url: '', published: true } :
+
+    { username: '', email: '', role: 'junior', category: 'student', team_role: '', project_association: '', avatar_url: '', active: true, password: '' }
+
+
+
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- defaults() tab'a göre saf; her render'da yeniden oluşur
+
+  useEffect(() => { setForm(defaults()) }, [tab])
+
+  useEffect(() => {
+
+    if (tab === 'approvals') { void request('/api/v1/auth/users/pending').then(setRows).catch(() => setRows([])); return }
+
+    if (tab === 'audit') { void request('/api/v1/audit-logs?limit=200').then(setRows).catch(() => setRows([])); return }
+
+    const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].list
+
+    void request(path).then(setRows).catch(() => setRows([]))
+
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- sekme değişince çek; cfg modül sabiti, request useCallback
+
+  }, [tab])
+
+
+
+  async function approve(id: number, role?: string) {
+
+    setFeedback('')
+
+    try {
+
+      if (role) await request(`/api/v1/auth/users/${id}`, { method: 'PUT', body: JSON.stringify({ role }) })
+
+      await request(`/api/v1/auth/users/${id}/approve`, { method: 'POST' })
+
+      setFeedback('Başvuru onaylandı ✅')
+
+      setRows(await request('/api/v1/auth/users/pending'))
+
+    } catch (err) {
+
+      setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Başvuru onaylanamadı.'}`)
+
+    }
+
+  }
+
+
+
+  async function reject(id: number) {
+
+    if (!(await askConfirm({
+
+      title: 'Başvuru reddedilsin mi?',
+
+      body: 'Kullanıcı bilgilendirilir ve hesap açılmaz.',
+
+      tone: 'danger',
+
+      confirmText: 'Reddet',
+
+    }))) return
+
+    setFeedback('')
+
+    try {
+
+      await request(`/api/v1/auth/users/${id}/reject`, { method: 'POST' })
+
+      setFeedback('Başvuru reddedildi.')
+
+      setRows(await request('/api/v1/auth/users/pending'))
+
+    } catch (err) {
+
+      setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Başvuru reddedilemedi.'}`)
+
+    }
+
+  }
+
+
+
+  const fields =
+
+    tab === 'categories' ? ['name', 'description'] :
+
+    (tab === 'announcements' || tab === 'achievements') ? ['title', 'summary', 'content', 'image_url', 'date', 'status'] :
+
+    tab === 'plans' ? ['title', 'summary', 'content', 'image_url', 'start_date', 'end_date', 'status'] :
+
+    tab === 'code' ? ['title', 'description', 'repository_url', 'language', 'version', 'image_url', 'published'] :
+
+    ['username', 'email', 'role', 'category', 'team_role', 'project_association', 'avatar_url', 'active']
+
+
+
+  // 'approvals' ve 'audit' yazma akışı yoktur; onlar kendi ekranlarını çizer.
+
+  type WriteableTab = Exclude<AdminTab, 'approvals' | 'audit'>
+
+  const tabPath = (t: AdminTab): string => {
+
+    switch (t) {
+
+      case 'categories': return '/api/v1/categories'
+
+      case 'approvals': return '/api/v1/auth/users/pending'
+
+      case 'audit': return '/api/v1/audit-logs'
+
+      default: return cfg[t].list
+
+    }
+
+  }
+
+  const writePath = (t: WriteableTab) => (t === 'categories' ? '/api/v1/categories' : cfg[t].write)
+
+
+
+  async function save(event: FormEvent) {
+
+    event.preventDefault()
+
+    if (tab === 'approvals' || tab === 'audit') return
+
+    setSaving(true)
+
+    setFeedback('')
+
+    try {
+
+      // Bos birakilan alanlar gonderilmez: backend "bos birak → degistirme"
+
+      // mantigiyla calisir (bos sifre/gorsel 422 hatasi uretmez).
+
+      const payload: Record<string, any> = { ...form }
+
+      if (payload.password === '' || payload.password == null) delete payload.password
+
+      if (typeof payload.image_url === 'string' && payload.image_url.trim() === '') delete payload.image_url
+
+      // Kod arşivinde depo alani opsiyonel; bos gonderilince 422 doner.
+
+      if (typeof payload.repository_url === 'string' && payload.repository_url.trim() === '') {
+
+        delete payload.repository_url
+
+        payload.repository_url = null
+
+      }
+
+      if (tab === 'code' && !editing) payload.repository_url ??= null
+
+      for (const key of ['start_date', 'end_date', 'team_role', 'project_association', 'category']) {
+
+        if (payload[key] === '') delete payload[key]
+
+      }
+
+      if (tab === 'users' && !editing) {
+
+        // Panelden kullanici olusturma: rol secilebilir, hesap aninda aktif olur.
+
+        payload.password = payload.password || 'Degistir123!'
+
+        payload.category = payload.category || 'student'
+
+        await request('/api/v1/auth/users', {
+
+          method: 'POST',
+
+          body: JSON.stringify(payload),
+
+        })
+
+      } else {
+
+        const base = writePath(tab)
+
+        const path = editing ? `${base}/${editing.id}` : base
+
+        await request(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) })
+
+      }
+
+      setFeedback(editing ? 'Kayıt güncellendi ✅' : 'Kayıt eklendi ✅')
+
+      setEditing(null)
+
+      setForm(defaults())
+
+      setRows(await request(tabPath(tab)))
+
+    } catch (err) {
+
+      // Hata sessizce yutulurdu; artik ekranda gorunuyor.
+
+      setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Kayıt kaydedilemedi.'}`)
+
+    } finally {
+
+      setSaving(false)
+
+    }
+
+  }
+
+
+
+  async function remove(id: number) {
+
+    if (tab === 'approvals' || tab === 'audit') return
+
+    // Silme kritik: tek kutuda yazılı onay (admin onayı).
+
+    const typed = await askText({
+
+      title: 'Bu kayıt silinsin mi?',
+
+      body: 'Silme işlemi ADMIN ONAYI gerektirir ve geri alınamaz.',
+
+      tone: 'danger',
+
+      label: 'Onay metni',
+
+      requireText: 'SİL',
+
+      placeholder: 'SİL',
+
+      confirmText: 'Kalıcı olarak sil',
+
+    })
+
+    if (typed !== 'SİL') {
+
+      setFeedback('Silme iptal edildi.')
+
+      return
+
+    }
+
+    setSaving(true)
+
+    setFeedback('')
+
+    try {
+
+      await request(`${writePath(tab)}/${id}`, { method: 'DELETE' })
+
+      setFeedback('Kayıt silindi 🗑️')
+
+      setRows(await request(tabPath(tab)))
+
+    } catch (err) {
+
+      setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Kayıt silinemedi.'}`)
+
+    } finally {
+
+      setSaving(false)
+
+    }
+
+  }
+
+
+
+  return (
+
+    <section className="admin-page">
+
+      <div className="panel-head">
+
+        <div>
+
+          <h1>Yönetim paneli</h1>
+
+          <p className="muted">Bir başlık seç, formu doldur, kaydet. Her sekmenin ne yaptığı altındaki notta yazıyor.</p>
+
+        </div>
+
+        <div className="role-legend">
+
+          {(Object.keys(roleLabels) as Role[]).map((role) => (
+
+            <span key={role} className={`role-badge ${role}`}>{roleLabels[role]}<em>{roleHints[role]}</em></span>
+
+          ))}
+
+        </div>
+
+      </div>
+
+      {/* Sekmeler gruplandı: Üyeler / İçerik / Kurulum. Hangi başlığın nerede
+
+          olduğunu bulmak için 8 sekmeyi baştan sona okumak gerekmiyor. */}
+
+      <div className="admin-tabs">
+
+        {ADMIN_TAB_GROUPS.map((group) => (
+
+          <div className="admin-tabgroup" key={group.title}>
+
+            <span className="admin-tabgroup-title">{group.title}</span>
+
+            {group.tabs.map((key) => (
+
+              <button
+
+                key={key}
+
+                className={tab === key ? 'selected' : ''}
+
+                onClick={() => { setTab(key); setEditing(null); setRowFilter('') }}
+
+                title={adminTabInfo[key].hint}
+
+              >
+
+                <span aria-hidden="true">{adminTabInfo[key].icon}</span> {adminTabInfo[key].label}
+
+              </button>
+
+            ))}
+
+          </div>
+
+        ))}
+
+      </div>
+
+      {/* Seçili başlığın ne yaptığını söyleyen tek satırlık not. */}
+
+      <div className="admin-tab-intro">
+
+        <h2>{adminTabInfo[tab].icon} {adminTabInfo[tab].title}</h2>
+
+        <p className="muted">{adminTabInfo[tab].hint}</p>
+
+      </div>
+
+      {feedback && (
+
+        <p className={`admin-feedback ${feedback.startsWith('⚠️') ? 'danger' : 'success'}`} role="status" aria-live="polite">
+
+          {feedback}
+
+          <button onClick={() => setFeedback('')}>×</button>
+
+        </p>
+
+      )}
+
+      {tab === 'audit' ? (
+
+        <AuditLogView rows={rows} />
+
+      ) : tab === 'approvals' ? (
+
+        <div className="admin-list">
+
+          {rows.length === 0 && <p className="empty">Onay bekleyen başvuru yok. 🎉</p>}
+
+          {rows.map((row: any) => (
+
+            <article key={row.id} className="approval-card">
+
+              <span className="avatar">{initials(row.full_name || row.username)}</span>
+
+              <div className="approval-info">
+
+                <strong>{row.full_name || row.username}</strong>
+
+                <small>@{row.username} · {row.email} · {row.phone || 'tel yok'}</small>
+
+                <small>{row.category}{row.team_role ? ` · ${row.team_role}` : ''}</small>
+
+              </div>
+
+              <div className="approval-actions">
+
+                <select id={`role-${row.id}`} defaultValue="junior">
+
+                  {(Object.keys(roleLabels) as Role[]).map((role) => (
+
+                    <option key={role} value={role}>{roleLabels[role]} — {roleHints[role]}</option>
+
+                  ))}
+
+                </select>
+
+                <button onClick={() => {
+
+                  const el = document.getElementById(`role-${row.id}`) as HTMLSelectElement | null
+
+                  void approve(row.id, el?.value)
+
+                }}>Onayla</button>
+
+                <button className="danger-button" onClick={() => void reject(row.id)}>Reddet</button>
+
+              </div>
+
+            </article>
+
+          ))}
+
+        </div>
+
+      ) : (
+
+      <>
+
+      <div className="export-buttons">
+
+        <button onClick={() => onExport('members')}>Üyeleri CSV indir</button>
+
+        <button onClick={() => onExport('categories')}>Kategorileri CSV indir</button>
+
+      </div>
+
+      <form className="admin-editor" onSubmit={save}>
+
+        <h2>{editing ? 'Kaydı düzenle' : 'Yeni kayıt'}</h2>
+
+        {tab === 'categories' && (
+
+          <p className="hint">🗂️ Kategoriler yalnızca <b>envanterdeki ürünleri gruplar</b> (örn. Elektronik, Mekanik Eşya). Üyelik formundaki “Üyelik tipi” ile bir ilişkileri yoktur.</p>
+
+        )}
+
+        {(tab === 'announcements' || tab === 'achievements' || tab === 'plans') && (
+
+          <p className="hint">🖼️ Görsel alanı internetten bağlantı (URL) ister — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılabilir.</p>
+
+        )}
+
+        {tab === 'users' && editing?.is_owner && (
+
+          <p className="hint">👑 Kurucu hesap: rol ve aktiflik kilitli (kurucu hiçbir yönetici tarafından düşürülemez). Diğer alanları güncelleyebilirsin.</p>
+
+        )}
+
+        {fields.map((f) => {
+
+          // Kurucu hesapta rol/aktiflik değiştirilemez: alanlar kilitlenir.
+
+          const ownerLocked = tab === 'users' && Boolean(editing?.is_owner) && (f === 'role' || f === 'active')
+
+          const options = f === 'role' ? (tab === 'users' ? roleLabels : undefined)
+
+            : f === 'status' ? (tab === 'plans' ? planStatusLabels : selectOptions.status)
+
+            : selectOptions[f]
+
+          const label = fieldLabels[f] ?? f
+
+          // Alan ipucu: formda etiketin altında görünür (yanlış doldurmayı önler).
+
+          const hint = fieldHints[f]
+
+          if (options) {
+
+            return (
+
+              <label key={f}>{label}
+
+                <select disabled={ownerLocked} value={form[f] ?? ''} onChange={(e) => setForm({ ...form, [f]: e.target.value })}>
+
+                  <option value="">Seçiniz…</option>
+
+                  {Object.entries(options).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+
+                </select>
+
+                {hint && <em className="field-hint">{hint}</em>}
+
+              </label>
+
+            )
+
+          }
+
+          const isCheckbox = f === 'active' || f === 'published'
+
+          const isDate = f === 'date' || f === 'start_date' || f === 'end_date'
+
+          return (
+
+            <label key={f}>{label}
+
+              <input
+
+                type={isDate ? 'date' : (isCheckbox ? 'checkbox' : 'text')}
+
+                checked={isCheckbox ? Boolean(form[f]) : undefined}
+
+                disabled={ownerLocked}
+
+                value={isCheckbox ? '' : (form[f] ?? '')}
+
+                onChange={(e) => setForm({ ...form, [f]: isCheckbox ? e.currentTarget.checked : e.currentTarget.value })}
+
+                placeholder={f === 'image_url' ? 'https://…/gorsel.jpg' : undefined}
+
+              />
+
+              {hint && <em className="field-hint">{hint}</em>}
+
+            </label>
+
+          )
+
+        })}
+
+        {/* Şifre alanı hem YENİ KAYITTA hem DÜZENLEME sırasında görünür.
+
+            Düzenlemede önce gizliydi; backend şifre değiştirmeyi destekliyor
+
+            (admin için) ama arayüzden erişilemiyordu. Boş bırakılırsa
+
+            mevcut şifre korunur. */}
+
+        {tab === 'users' && (
+
+          <label>
+
+            Şifre
+
+            <input
+
+              type="password"
+
+              autoComplete="new-password"
+
+              value={form.password ?? ''}
+
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+
+              placeholder={editing
+
+                ? 'Boş bırakılırsa mevcut şifre değişmez'
+
+                : 'Yeni kullanıcı için: Degistir123!'}
+
+            />
+
+            <em className="field-hint">
+
+              {editing
+
+                ? 'Admin olarak bu kullanıcının şifresini değiştirebilirsin. Boş bırakırsan dokunulmaz.'
+
+                : 'Kullanıcıya güvenli bir şekilde iletilmeli; en az 8 karakter.'}
+
+            </em>
+
+          </label>
+
+        )}
+
+        <button className="primary-button" disabled={saving}>
+
+          {saving ? <><span className="spinner" aria-hidden="true" /> Kaydediliyor…</> : (editing ? 'Güncelle' : 'Ekle')}
+
+        </button>
+
+      </form>
+
+      {/* Uzun listeler (özellikle telefonda) formu ekrandan aşağı itmesin:
+
+          liste isteğe göre kapatılıp açılabilir. */}
+
+      <div className="admin-list-toggle">
+
+        <button onClick={() => setListOpen((v) => !v)} aria-expanded={listOpen}>
+
+          {listOpen
+
+            ? `▲ Kayıtları gizle (${tab === 'categories' ? categories.length : rows.length})`
+
+            : `▼ Kayıtları göster (${tab === 'categories' ? categories.length : rows.length})`}
+
+        </button>
+
+      </div>
+
+      {listOpen && (
+
+      <>
+
+      {/* Liste arama: uzun listelerde aranan kaydı filtreler (tüm alanlarda arar). */}
+
+      <input
+
+        className="admin-row-filter"
+
+        type="search"
+
+        value={rowFilter}
+
+        onChange={(e) => setRowFilter(e.target.value)}
+
+        placeholder="Kayıtlarda ara…"
+
+        aria-label="Kayıtlarda ara"
+
+      />
+
+      <div className="admin-list">
+
+        {(tab === 'categories' ? categories : rows).filter((row: any) =>
+
+          !rowFilter.trim()
+
+            || Object.values(row).some((v) => String(v ?? '').toLowerCase().includes(rowFilter.trim().toLowerCase()))
+
+        ).map((row: any) => (
+
+          <article key={row.id}>
+
+            <div>
+
+              <strong>{row.title || row.name || row.username}</strong>
+
+              <small>{row.summary || row.email || row.description || row.role || ''}</small>
+
+              {/* Yayın durumu rozeti: taslak/yayında/arşiv satırda hemen görünür. */}
+
+              {row.status && <span className={`pub-badge ${row.status}`}>{publicationStatus[row.status] ?? row.status}</span>}
+
+            </div>
+
+            <div className="row-actions">
+
+              {tab === 'users' && <span className={`role-badge ${row.role}`}>{roleName(row.role)}</span>}
+
+              {tab === 'users' && row.is_owner && (
+
+                <span className="owner-badge" title="Kurucu hesap: başka bir yönetici düşüremez">👑 Kurucu</span>
+
+              )}
+
+              {/* Tüm adminler eşit yetkili; tek istisna kurucu hesap: başka bir
+
+                  yönetici onu düzenleyemez. Kendi hesabını düzenleyebilir. */}
+
+              {(tab !== 'users' || !row.is_owner || row.id === me?.id) && (
+
+                <button onClick={() => { setEditing(row); setForm({ ...defaults(), ...row }) }}>Düzenle</button>
+
+              )}
+
+              {!(tab === 'users' && row.is_owner) && (
+
+                <button className="danger-button" onClick={() => void remove(row.id)}>Sil</button>
+
+              )}
+
+            </div>
+
+          </article>
+
+        ))}
+
+      </div>
+
+      </>
+
+      )}
+
+      </>
+
+      )}
+
+
+
+      {/* Onay diyaloğu: native confirm/prompt yerine tema uyumlu kutu */}
+
+      {dialog}
+
+    </section>
+
+  )
+
+}
+
