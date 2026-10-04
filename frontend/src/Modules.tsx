@@ -30,8 +30,27 @@ export function Reveal({ children, motion, className = '' }: {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// 2) Kısa ömürlü sohbet (7 gün) — kulüp geneli + ekip odaları
+// 2) Kısa ömürlü sohbet (her pazartesi temizlenir) — kulüp + ekipler
 // ═══════════════════════════════════════════════════════════════
+
+/**
+ * Sohbetin sıfırlanacağı an: sıradaki pazartesi 00:00 (YEREL saat).
+ * Backend UTC ile çalışır; sunucudan veri gelene kadar (offline / ilk
+ * açılış) gösterecek yaklaşık bir hedef. Gerçek hedef `expires_in` ile
+ * gelir ve bir sonraki adımda bunu ezer.
+ */
+export function defaultChatResetAt(from: Date = new Date()): number {
+  const d = new Date(from)
+  d.setHours(0, 0, 0, 0)
+  const weekday = d.getDay() // 0 = pazar ... 1 = pazartesi
+  // `|| 7`: bugün PAZARTESİ ise sıfırlama bu sabah 00:00'da oldu; hedef
+  // "bugün" değil BİR SONRAKİ pazartesi olmalı (yoksa sayaç 0'da
+  // takılı kalırdı).
+  const daysUntilMonday = ((1 - weekday) + 7) % 7 || 7
+  d.setDate(d.getDate() + daysUntilMonday)
+  return d.getTime()
+}
+
 export type ChatMessage = {
   id: number; user_id: number; user_name: string; user_role: string
   content: string; scope: string; team_id: number | null
@@ -60,7 +79,19 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
   // İlk açılışta geçmiş mesajlar okunmuş sayılır (eskiden 0'dan başlıyordu ve
   // rozet hiç sıfırlanmıyordu).
   const seenAt = useRef(readChatSeenAt())
-  const nextRoom = useCountdown(Date.now() + 7 * 86400000)
+  // Geri sayım hedefi SUNUCUDAN gelir (`expires_in`): backend mesajları her
+  // pazartesi 00:00'da (UTC) siliyor. ÖNEMLİ: hedef her render'da yeniden
+  // hesaplanırsa sayaç hiç azalmaz — çünkü `Date.now() + 7gün` her render'da
+  // ileri kayar. Bu yüzden yalnızca mesaj listesi değiştiğinde güncellenir
+  // ve hedef `Date.now()` tabanlı KALICI bir zamana çevrilir.
+  const [resetAt, setResetAt] = useState<number>(() => defaultChatResetAt())
+  useEffect(() => {
+    const seconds = messages[0]?.expires_in
+    if (typeof seconds === 'number' && seconds > 0) {
+      setResetAt(Date.now() + seconds * 1000)
+    }
+  }, [messages])
+  const nextRoom = useCountdown(resetAt)
   // Mobilde çekmece: sağa doğru çekince kapanır (dokunmatikte tek elle kullanım).
   const drawer = useSwipeDismiss(() => setOpen(false), { direction: 1 })
 
@@ -179,7 +210,7 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
             <header className="chat-head">
               <div>
                 <strong>💬 Sohbet</strong>
-                <small>⏳ Bu sohbet {nextRoom} sonra kendiliğinden silinir</small>
+                <small>⏳ Sohbet {nextRoom} sonra (pazartesi) temizlenir</small>
               </div>
               <div className="chat-head-actions">
                 {staff && (

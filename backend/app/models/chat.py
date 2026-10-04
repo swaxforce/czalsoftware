@@ -23,7 +23,7 @@ class ChatScope(str, enum.Enum):
 
 
 class ChatMessage(Base):
-    """Kısa ömürlü sohbet mesajı (7 gün sonra otomatik silinir)."""
+    """Kısa ömürlü sohbet mesajı (her pazartesi otomatik temizlenir)."""
 
     __tablename__ = "chat_messages"
 

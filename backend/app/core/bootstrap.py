@@ -263,7 +263,7 @@ async def seed_club_demo() -> None:
                     session.add_all([
                         ChatMessage(
                             user_id=admin_row.id, team_id=None,
-                            content="Hoş geldiniz! Sohbet 7 gün sonra kendiliğinden silinir.",
+                            content="Hoş geldiniz! Sohbet her pazartesi kendiliğinden temizlenir.",
                         ),
                         ChatMessage(
                             user_id=admin_row.id, team_id=None,

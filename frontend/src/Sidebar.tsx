@@ -13,7 +13,7 @@ import { driveThumbnailUrl } from './imageUrl'
 export type View =
   | 'overview' | 'resume' | 'inventory' | 'plans' | 'notes' | 'board'
   | 'loans' | 'map' | 'club' | 'team' | 'members' | 'maintenance'
-  | 'code' | 'admin' | 'settings'
+  | 'code' | 'admin' | 'settings' | 'showroom'
 
 export type NavItem = {
   view: View
@@ -72,6 +72,15 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { view: 'members', icon: '🪪', label: 'Üyeler', hint: 'Aktif üyeler, görevleri ve iletişim kartları' },
       { view: 'team', icon: '👥', label: 'Ekip rehberi', hint: 'Kim hangi ekipte, kiminle iletişim kurulur' },
+    ],
+  },
+  {
+    // 3B vitrin: React Bits ModelViewer (three.js). Üyeler modeli
+    // döndürebilir/yakınlaştırabilir; kulübün "vitrin" temasına uygun.
+    title: 'Vitrin',
+    blurb: 'Kulüp 3B sahnesi',
+    items: [
+      { view: 'showroom', icon: '🏎️', label: 'Vitrin (3B)', hint: 'Araba modelini döndür, yakınlaştır ve ekran görüntüsü al' },
     ],
   },
   {

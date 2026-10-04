@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { ChatWidget, LoansPanel, MaintenancePanel, Reveal, StatsBoard } from './Modules'
@@ -22,6 +22,9 @@ import SwipeRow from './ui/SwipeRow'
 import { driveThumbnailUrl } from './imageUrl'
 import { departmentLabel, departmentSelectOptions } from './departments'
 import { awayUntilFromMinutes, readAwayUntil, writeAwayUntil } from './away'
+// three.js + drei ~600KB'dır; KULLANICI SAYFASI AÇILANA KADAR İNDİRİLMEZ.
+// Bu yüzden vitrin görünümü `React.lazy` ile ayrı parçaya (chunk) konur.
+const ModelViewer = lazy(() => import('./ModelViewer'))
 import './App.css'
 type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
 type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number; category_id?: number | null; specs?: string | null }
@@ -162,6 +165,7 @@ export const viewTitles: Record<string, string> = {
   code: 'Kod arşivi',
   admin: 'Yönetim paneli',
   settings: 'Ayarlar',
+  showroom: 'Vitrin (3B)',
 }
 const fieldLabels: Record<string, string> = {
   username: 'Kullanıcı adı', email: 'E-posta', role: 'Rol', category: 'Üyelik tipi',
@@ -990,6 +994,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       { id: 'club', label: 'Duyurular', icon: '📣' },
       { id: 'plans', label: 'Takvim', icon: '📅' },
       { id: 'code', label: 'Kod', icon: '🗂️' },
+      { id: 'showroom', label: 'Vitrin', icon: '🏎️' },
       { id: 'members', label: 'Üyeler', icon: '🪪' },
       { id: 'team', label: 'Ekip', icon: '👥' },
     ]
@@ -999,7 +1004,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
   }, [staff, lowStockItems.length])
   const lastView = useLastView(view, [
     'overview', 'inventory', 'plans', 'board', 'club', 'members',
-    'loans', 'maintenance', 'map', 'code', 'admin', 'team', 'settings',
+    'loans', 'maintenance', 'map', 'code', 'admin', 'team', 'settings', 'showroom',
   ])
   const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
   const myActive = activeAssignments.filter((a) => a.user_id === me?.id)
@@ -1082,22 +1087,35 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           )}
           {resetMode === 'new' && (
             <form onSubmit={confirmReset}>
-              <label>Yeni şifre
-                <span className="password-wrap">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={resetPassword}
-                    onChange={(e) => setResetPassword(e.target.value)}
-                    required
-                    minLength={8}
-                    placeholder="••••••••"
-                    autoComplete="new-password"
-                  />
-                  <button type="button" className="password-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
-                    {showPassword ? '🙈' : '👁️'}
-                  </button>
-                </span>
-              </label>
+              {/* Şifre alanı: göze-tıklama düğmesi `<label>` İÇİNDE DEĞİL.
+                  Sebep: label'ın aktivasyon davranışı düğmeye tıklanınca
+                  input'a ikinci bir tıklama yeniden yönlendiriyor ve
+                  göster/gizle durumu geri dönüyordu (şifre hiç görünmüyordu).
+                  Düğme bu yüzden label'ın kardeşi, aria-controls ile bağlı. */}
+              <label className="pw-label" htmlFor="reset-new-password">Yeni şifre</label>
+              <span className="password-wrap">
+                <input
+                  id="reset-new-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  required
+                  minLength={8}
+                  placeholder="••••••••"
+                  autoComplete="new-password"
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-controls="reset-new-password"
+                  aria-pressed={showPassword}
+                  aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                  title={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                >
+                  {showPassword ? '🙈' : '👁️'}
+                </button>
+              </span>
               <p className="hint">En az 8 karakter; büyük-küçük harf ve rakam önerilir.</p>
               {error && <p className="error">{error}</p>}
               {notice && <p className="success-note">{notice}</p>}
@@ -1138,9 +1156,10 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <label>Kullanıcı adı<input value={authMode === 'login' ? username : regUsername} onChange={(e) => authMode === 'login' ? setUsername(e.target.value) : setRegUsername(e.target.value)} required placeholder={authMode === 'login' ? 'kullanıcı adı' : 'benzersiz bir ad seç'} /></label>
             {authMode === 'login' ? (
               <>
-                <label>Şifre
+                <label className="pw-label" htmlFor="login-password">Şifre</label>
                   <span className="password-wrap">
                     <input
+                      id="login-password"
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -1149,18 +1168,26 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                       placeholder="••••••••"
                       autoComplete="current-password"
                     />
-                    <button type="button" className="password-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
+                    <button
+                      type="button"
+                      className="password-toggle"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-controls="login-password"
+                      aria-pressed={showPassword}
+                      aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                      title={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                    >
                       {showPassword ? '🙈' : '👁️'}
                     </button>
                   </span>
-                </label>
                 {capsLockOn && <p className="hint warning">⚠️ Caps Lock açık görünüyor — şifreni kontrol et.</p>}
               </>
             ) : (
               <>
-                <label>Şifre (en az 8 karakter)
+                <label className="pw-label" htmlFor="reg-password">Şifre (en az 8 karakter)</label>
                   <span className="password-wrap">
                     <input
+                      id="reg-password"
                       type={showRegPassword ? 'text' : 'password'}
                       value={regPassword}
                       onChange={(e) => {
@@ -1174,11 +1201,18 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                       placeholder="Güçlü bir şifre seç"
                       autoComplete="new-password"
                     />
-                    <button type="button" className="password-toggle" onClick={() => setShowRegPassword((v) => !v)} aria-label={showRegPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}>
+                    <button
+                      type="button"
+                      className="password-toggle"
+                      onClick={() => setShowRegPassword((v) => !v)}
+                      aria-controls="reg-password"
+                      aria-pressed={showRegPassword}
+                      aria-label={showRegPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                      title={showRegPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                    >
                       {showRegPassword ? '🙈' : '👁️'}
                     </button>
                   </span>
-                </label>
                 {regPassword && pwStrength && (
                   <div className={`pw-meter level-${pwStrength.score}`} role="status" aria-live="polite">
                     <div className="pw-bars" aria-hidden="true">
@@ -1372,6 +1406,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <ClubFeed feed={feed} staff={staff} />
         ) : view === 'code' ? (
           <CodeArchivePage request={request} />
+        ) : view === 'showroom' ? (
+          <ShowroomPage />
         ) : view === 'team' ? (
           <TeamDirectory members={activeMembers} me={me} />
         ) : view === 'resume' ? (
@@ -2060,6 +2096,115 @@ function CodeArchivePage({ request }: { request: (path: string, options?: Reques
     </div>
   )
 }
+/**
+ * Kulüp Vitrini (3B) — React Bits `ModelViewer` sarmalayıcısı.
+ *
+ * Neden ayrı bileşen:
+ *  - `ModelViewer` three.js/drei içerir (~600KB). Bu dosyada `React.lazy`
+ *    ile dinamik import edilir; vitrin açılmadıkça o paket indirilmez.
+ *  - three.js yalnız tarayıcıda çalışır; SSR/test'te (vitest) render
+ *    edilirse patlar. Bu yüzden testler bu görünümü render ETMEZ,
+ *    sözleşmeleri (View tipi, sekme listeleri, başlık) assert edilir.
+ */
+type ShowroomModel = { id: string; label: string; icon: string; url: string; hint: string }
+/** Khronos glTF örnek modelleri (canlı CDN'den, CORS açık). */
+/** Vitrin modelleri (testler sözleşmeyi doğrulamak için dışa açık). */
+export const SHOWROOM_MODELS: ShowroomModel[] = [
+  {
+    id: 'toycar',
+    label: 'Oyuncak araba',
+    icon: '🏎️',
+    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/ToyCar/glTF-Binary/ToyCar.glb',
+    hint: 'Klasik araba — Vitrinin varsayılan modeli',
+  },
+  {
+    id: 'boombox',
+    label: 'Boombox',
+    icon: '📻',
+    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/BoomBox/glTF-Binary/BoomBox.glb',
+    hint: 'Taşınabilir müzik kutusu',
+  },
+  {
+    id: 'helmet',
+    label: 'Kask',
+    icon: '🪖',
+    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/DamagedHelmet/glTF-Binary/DamagedHelmet.glb',
+    hint: 'Dokulu yüzey ve ışık testi modeli',
+  },
+  {
+    id: 'avocado',
+    label: 'Avokado',
+    icon: '🥑',
+    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/Avocado/glTF-Binary/Avocado.glb',
+    hint: 'Organik biçim modeli',
+  },
+]
+/** ModelViewer props sözleşmesi (testler bu alanları assert eder). */
+export const SHOWROOM_VIEWER_PROPS = {
+  environmentPreset: 'studio',
+  fadeIn: true,
+  autoRotate: true,
+  modelXOffset: 0.1,
+} as const
+
+function ShowroomPage() {
+  const [modelId, setModelId] = useState('toycar')
+  const model = useMemo(
+    () => SHOWROOM_MODELS.find((m) => m.id === modelId) ?? SHOWROOM_MODELS[0],
+    [modelId],
+  )
+  return (
+    <div className="showroom-page">
+      <section className="club-hero">
+        <div>
+          <p className="eyebrow">CZAL SOFTWARE · KULÜP VITRİNİ</p>
+          <h1>Vitrin</h1>
+          <p className="muted">
+            Modeli fareyle (telefonda parmağınla) döndür, tekerlekle yakınlaştır.
+            İstersen ekran görüntüsü al.
+          </p>
+        </div>
+        <div className="club-counts">
+          <span><b>{SHOWROOM_MODELS.length}</b> model</span>
+        </div>
+      </section>
+
+      <div className="showroom-stage panel">
+        <Suspense fallback={<p className="muted showroom-loading">3B sahne yükleniyor…</p>}>
+          <ModelViewer
+            url={model.url}
+            width="100%"
+            height="min(62vh, 520px)"
+            {...SHOWROOM_VIEWER_PROPS}
+          />
+        </Suspense>
+      </div>
+
+      <section className="panel showroom-models">
+        <div className="panel-head">
+          <div>
+            <h2>🚗 Model seç</h2>
+            <p className="muted">{model.hint}</p>
+          </div>
+        </div>
+        <div className="showroom-model-grid">
+          {SHOWROOM_MODELS.map((m) => (
+            <button
+              key={m.id}
+              className={`showroom-model ${m.id === model.id ? 'selected' : ''}`}
+              onClick={() => setModelId(m.id)}
+              aria-pressed={m.id === model.id}
+              title={m.hint}
+            >
+              <span aria-hidden="true">{m.icon}</span>
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
 /** Ekip rehberi: kulup uyelileri herkese acik kisa liste. */
 function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
   const [query, setQuery] = useState('')
@@ -2382,7 +2527,12 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
   const [announce, setAnnounce] = useState(false)
   // Duyurular & konuşmalar paneli: sohbet gibi açılıp kapatılabilsin
   // (ekip panosunda görevlere odaklanmak isteyen paneli gizlesin).
-  const [chatPanelOpen, setChatPanelOpen] = useState(true)
+  // MOBİLDE KAPALI BAŞLAR: dar ekranda panel + alt navigasyon çubuğu
+  // birbirine sıkışıyordu; kullanıcı göreve odaklanır, paneli isterse
+  // tek dokunuşla açar (geniş ekranda açık başlar).
+  const [chatPanelOpen, setChatPanelOpen] = useState(
+    () => typeof window === 'undefined' || window.innerWidth > 768,
+  )
   const [taskForm, setTaskForm] = useState({ title: '', description: '', due_date: '' })
   const [showTaskForm, setShowTaskForm] = useState(false)
   const { askText, askConfirm, dialog } = useAsk()
@@ -2724,16 +2874,30 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
             </div>
           </section>
           <section className={`panel chat-panel ${chatPanelOpen ? 'open' : 'closed'}`}>
-            <div className="panel-head">
-              <div>
-                <h2>💬 Duyurular & konuşmalar</h2>
-                <p className="muted">{chatPanelOpen ? 'Ekip içi mesajlar ve ekibe özel duyurular.' : 'Panel gizli — tekrar açmak için başlığa dokun.'}</p>
+            {/* Başlık da düğmedir: dar ekranda "başlığa dokun" dediğimiz
+                yerde gerçekten dokunulabilir olsun (metin söz veriyor). */}
+            <div className="panel-head chat-panel-head">
+              <div className="chat-panel-toggle">
+                <button
+                  type="button"
+                  onClick={() => setChatPanelOpen((v) => !v)}
+                  aria-expanded={chatPanelOpen}
+                  aria-controls="team-chat-body"
+                >
+                  <h2>💬 Duyurular & konuşmalar</h2>
+                  <p className="muted">
+                    {chatPanelOpen
+                      ? 'Ekip içi mesajlar ve ekibe özel duyurular.'
+                      : 'Panel gizli — açmak için buraya dokun.'}
+                  </p>
+                </button>
               </div>
               <button
                 className="panel-collapse"
                 onClick={() => setChatPanelOpen((v) => !v)}
                 aria-expanded={chatPanelOpen}
                 aria-controls="team-chat-body"
+                aria-label={chatPanelOpen ? 'Duyurular panelini kapat' : 'Duyurular panelini aç'}
                 title={chatPanelOpen ? 'Paneli kapat' : 'Paneli aç'}
               >
                 {chatPanelOpen ? '▲ Kapat' : '▼ Aç'}
@@ -3099,6 +3263,8 @@ type SettingsProps = {
 function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, motion, setMotion, autoplay, setAutoplay, onUpdated }: SettingsProps) {
   const [form, setForm] = useState({ full_name: '', email: '', phone: '', team_role: '', avatar_url: '' })
   const [pw, setPw] = useState('')
+  // Ayarlar'daki "Şifre değiştir" alanında da göster/gizle düğmesi var.
+  const [showPw, setShowPw] = useState(false)
   // E-posta gönderim testi (yalnızca admin): "gitti dedi ama gelmedi"
   // durumunun GERÇEK nedenini gösterir (ör. Gmail 535 kimlik doğrulama hatası).
   const [mailTo, setMailTo] = useState('')
@@ -3198,7 +3364,29 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
         </form>
         <form className="settings-card" onSubmit={changePassword}>
           <h2>🔑 Şifre değiştir</h2>
-          <label>Yeni şifre (en az 8 karakter)<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} /></label>
+          <label className="pw-label" htmlFor="settings-new-password">Yeni şifre (en az 8 karakter)</label>
+          <span className="password-wrap">
+            <input
+              id="settings-new-password"
+              type={showPw ? 'text' : 'password'}
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              required
+              minLength={8}
+              autoComplete="new-password"
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPw((v) => !v)}
+              aria-controls="settings-new-password"
+              aria-pressed={showPw}
+              aria-label={showPw ? 'Şifreyi gizle' : 'Şifreyi göster'}
+              title={showPw ? 'Şifreyi gizle' : 'Şifreyi göster'}
+            >
+              {showPw ? '🙈' : '👁️'}
+            </button>
+          </span>
           <button className="primary-button">Şifreyi güncelle</button>
         </form>
         <div className="settings-card">
@@ -3230,6 +3418,32 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
               “Şifremi unuttum” e-postası gelmiyorsa gerçek SMTP hatası burada görünür.
               Yalnızca yöneticiler kullanabilir.
             </p>
+            <details className="mail-setup">
+              <summary>SMTP ayarlarım nerede? (Gmail)</summary>
+              <ol>
+                <li>
+                  Google Hesabı → <b>Güvenlik</b> → <b>2 Adımlı Doğrulama</b> açık olmalı.
+                </li>
+                <li>
+                  Google Hesabı → <b>Uygulama parolaları</b> → “Mail” için
+                  <b> 16 haneli</b> parola üret. Normal hesap şifresi <b>ÇALIŞMAZ</b>.
+                </li>
+                <li>
+                  Render → servis → <b>Environment</b> → şu üç anahtarı <b>elle</b> gir
+                  (<code>render.yaml</code> boş bırakır, otomatik gelmez):
+                  <ul>
+                    <li><code>SMTP_USER</code> = tam Gmail adresin</li>
+                    <li><code>SMTP_PASSWORD</code> = 16 haneli uygulama parolası</li>
+                    <li><code>SMTP_HOST</code> = smtp.gmail.com · <code>SMTP_PORT</code> = 587</li>
+                  </ul>
+                </li>
+                <li>Kaydettikten sonra servis otomatik yeniden başlar, sonra testi gönder.</li>
+              </ol>
+              <p className="hint">
+                Aşağıdaki sonuçta “SMTP yapılandırması eksik” yazıyorsa bu
+                değişkenler Render'da tanımlı DEĞİLDİR demektir.
+              </p>
+            </details>
             <label>Alıcı adres (boşsa kendi adresin)
               <input
                 type="email"

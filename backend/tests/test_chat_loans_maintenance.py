@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app.main import app
 from app.db.session import engine
+from app.api.v1.chat import next_week_start, week_start
 
 
 async def _login(client: AsyncClient, username: str) -> dict:
@@ -38,8 +39,8 @@ async def register(client: AsyncClient, username: str, role: str):
 
 
 @pytest.mark.asyncio
-async def test_chat_messages_and_7_day_expiry():
-    """Sohbet çalışır, ekip sohbeti yalnız üyelerine açık, 7 gün sonra silinir."""
+async def test_chat_messages_and_weekly_reset():
+    """Sohbet çalışır, ekip sohbeti yalnız üyelerine açık, her pazartesi temizlenir."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         admin, _ = await register(client, "chatadmin", "admin")
@@ -94,20 +95,40 @@ async def test_chat_messages_and_7_day_expiry():
         )
         assert [m["content"] for m in team_msgs.json()] == ["ekip içi mesaj"]
 
-        # 7 günden eski mesaj otomatik temizlenir.
+        # Mesaj bu haftaya aitse (geçen pazartesinden sonra) KALIR.
+        this_week_msg = await client.post(
+            "/api/v1/chat/messages", json={"content": "bu haftanın mesajı"}, headers=junior
+        )
+        assert this_week_msg.status_code == 201
+        kept = await client.get("/api/v1/chat/messages", headers=junior)
+        assert any(m["content"] == "bu haftanın mesajı" for m in kept.json())
+
+        # Geçen pazartesinden eski mesaj otomatik temizlenir (haftalık pencere).
         async with engine.begin() as conn:
             await conn.execute(
                 text("UPDATE chat_messages SET created_at = :old"),
-                {"old": datetime.now(timezone.utc) - timedelta(days=8)},
+                {"old": week_start(datetime.now(timezone.utc)) - timedelta(seconds=1)},
             )
         after = await client.get("/api/v1/chat/messages", headers=junior)
         assert after.status_code == 200
         assert after.json() == []
 
-        # Admin temizleme yetkisi var; junior'da yok.
-        await client.post(
-            "/api/v1/chat/messages", json={"content": "tekrar"}, headers=junior
+        # Geri sayım hedefi sıradaki pazartesi (tüm mesajlar aynı anda ölür).
+        fresh = await client.post(
+            "/api/v1/chat/messages", json={"content": "yeni mesaj"}, headers=junior
         )
+        assert fresh.status_code == 201
+        expires_in = fresh.json()["expires_in"]
+        assert 0 < expires_in <= 7 * 86400
+        # Hedef, sıradaki pazartesi 00:00'a denk gelmeli (birkaç saniyelik
+        # istek/gecikme toleransi ile: sayaç saniyeye yuvarlanır).
+        now = datetime.now(timezone.utc)
+        target = now + timedelta(seconds=expires_in)
+        assert abs((target - next_week_start(now)).total_seconds()) <= 5, (
+            f"sayaç hedefi sıradaki pazartesinden uzakta: {target}"
+        )
+
+        # Admin temizleme yetkisi var; junior'da yok.
         assert (await client.delete("/api/v1/chat/messages", headers=junior)).status_code == 403
         assert (await client.delete("/api/v1/chat/messages", headers=admin)).status_code == 204
 

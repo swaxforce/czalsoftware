@@ -19,17 +19,38 @@ from app.schemas.chat import (
     LoanRequestCreate, LoanRequestRead, MaintenanceCreate, MaintenanceRead,
 )
 
-# Mesajlar 7 gün sonra otomatik silinir: sohbet geçmiş değil, anlık akış.
-CHAT_TTL = timedelta(days=7)
+# Sohbet haftalık döngüde: mesajlar her PAZARTESİ 00:00'da (UTC) silinir.
+# Neden 7 günlük kayan pencere değil: kayan pencere "her mesajın kendi
+# 7. gününde" ölür, yani kullanıcı her gün farklı bir mesajın kaybolduğunu
+# görür ve sayaç anlamını yitirir. Haftalık sıfırlamada tüm sohbet tek
+# anda, Pazartesi sabahı temizlenir; arayüzdeki geri sayım da o ana
+# kadar işaret eder.
+CHAT_WEEK_START_WEEKDAY = 0  # 0 = Pazartesi
 CHAT_MAX_MESSAGES = 300
 
 router = APIRouter(tags=["Club chat, loans, maintenance"])
 
 
-async def _purge_expired(db: AsyncSession) -> None:
-    """7 günden eski mesajları siler (her istekte temizlik)."""
+def week_start(now: datetime | None = None) -> datetime:
+    """Bu haftanın Pazartesi 00:00'ı (UTC) — sohbetin sıfırlandığı an.
+
+    Pazartesi 00:00'dan hemen sonrası dahil: yani mesaj en fazla
+    7 gün yaşar (geçen Pazartesi'den bu Pazartesi'ye kadar).
+    """
+    now = now or datetime.now(timezone.utc)
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return start - timedelta(days=(start.weekday() - CHAT_WEEK_START_WEEKDAY) % 7)
+
+
+def next_week_start(now: datetime | None = None) -> datetime:
+    """Sıradaki Pazartesi 00:00'ı (UTC) — geri sayımın hedefi."""
+    return week_start(now) + timedelta(days=7)
+
+
+async def _purge_expired(db: AsyncSession, now: datetime | None = None) -> None:
+    """Bu haftanın başından eski mesajları siler (her istekte temizlik)."""
     await db.execute(
-        delete(ChatMessage).where(ChatMessage.created_at < datetime.now(timezone.utc) - CHAT_TTL)
+        delete(ChatMessage).where(ChatMessage.created_at < week_start(now))
     )
 
 
@@ -111,7 +132,7 @@ async def list_chat_messages(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    """Son mesajlar (eskiden yeniye). 7 günlük pencere uygulanır."""
+    """Son mesajlar (eskiden yeniye). Haftalık pencere uygulanır (Pazartesi silinir)."""
     await _purge_expired(db)
     await db.commit()
     query = select(ChatMessage).order_by(ChatMessage.created_at.desc()).limit(CHAT_MAX_MESSAGES)
@@ -121,6 +142,9 @@ async def list_chat_messages(
     rows = list((await db.execute(query)).scalars().all())
     rows.reverse()
     now = datetime.now(timezone.utc)
+    # Geri sayım hedefi sıradaki Pazartesi — tüm mesajlar aynı anda ölür,
+    # bu yüzden tek bir hedef hesaplanıp her mesaja atanır.
+    reset_at = next_week_start(now)
     return [
         ChatMessageRead(
             id=m.id, user_id=m.user_id,
@@ -128,7 +152,7 @@ async def list_chat_messages(
             user_role=m.user.role.value if m.user else "junior",
             content=m.content, scope=m.scope, team_id=m.team_id,
             created_at=_as_utc(m.created_at),
-            expires_in=max(0, int((_as_utc(m.created_at) + CHAT_TTL - now).total_seconds())),
+            expires_in=max(0, int((reset_at - now).total_seconds())),
         )
         for m in rows
     ]
@@ -157,7 +181,8 @@ async def send_chat_message(
         user_name=current_user.full_name or current_user.username,
         user_role=current_user.role.value, content=message.content,
         scope=message.scope, team_id=message.team_id,
-        created_at=_as_utc(message.created_at), expires_in=int(CHAT_TTL.total_seconds()),
+        created_at=_as_utc(message.created_at),
+        expires_in=max(0, int((next_week_start() - datetime.now(timezone.utc)).total_seconds())),
     )
 
 
@@ -167,7 +192,7 @@ async def clear_chat(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    """Sohbeti temizler (admin). 7 günlük pencere zaten otomatik siliyor."""
+    """Sohbeti temizler (admin). Haftalık pencere zaten Pazartesi otomatik siliyor."""
     if team_id is None:
         await db.execute(delete(ChatMessage).where(ChatMessage.team_id.is_(None)))
     else:

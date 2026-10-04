@@ -422,6 +422,15 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
 .hint.warning { color: var(--amber); font-weight: 600; }
 /* --- sifre alani: goster/gizle + guc olcer --- */
 .password-wrap { position: relative; display: block; }
+/* Etiket artık input'un KARSISI (htmlFor ile bagli); eskiden label'in
+   icindeydi ve dugmeye tiklaninca label aktivasyonu state'i geri aliyordu. */
+.pw-label {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
 .password-wrap input { width: 100%; padding-right: 48px; }
 .password-toggle {
   position: absolute;
@@ -1084,6 +1093,30 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
 .settings-card h2 { font-size: 17px; }
 .settings-card label { display: grid; gap: 7px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .settings-card input:disabled { opacity: .65; background: var(--bg-soft); }
+/* SMTP kurulum rehberi: yalnız admin'e açık, katlanır (varsayılan kapalı). */
+.mail-setup {
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  font-size: 13px;
+}
+.mail-setup summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+.mail-setup ol { margin: 10px 0 6px; padding-left: 20px; display: grid; gap: 6px; }
+.mail-setup ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 3px; }
+.mail-setup code {
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--ink);
+}
 .theme-row { display: flex; gap: 10px; }
 .theme-row button {
   flex: 1;
@@ -2925,7 +2958,77 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 @media (prefers-reduced-motion: reduce) {
   .sidebar, .topbar, .mtab { transition: none; }
 }
+/* ── Vitrin (3B ModelViewer) ─────────────────────────────────────────────
+   three.js sahnesi sayfa içinde kart gibi dursun. Model değiştirme
+   düğmeleri panelin altında, dokunma hedefi en az 44px. */
+.showroom-page { display: grid; gap: 20px; }
+.showroom-stage {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  background: linear-gradient(160deg, #10131c, #1b2030);
+  border-color: var(--line-strong);
+}
+.showroom-stage canvas { display: block; touch-action: pan-y pinch-zoom; }
+.showroom-loading {
+  margin: 0;
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--muted);
+}
+.showroom-model-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  padding: 0 20px 20px;
+}
+.showroom-model {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  color: var(--ink-soft);
+  font: 500 13px/1.2 'DM Sans', sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, transform .15s ease;
+}
+.showroom-model:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+.showroom-model.selected {
+  border-color: var(--lime);
+  background: color-mix(in srgb, var(--lime) 14%, var(--card));
+  color: var(--ink);
+}
+.showroom-model span[aria-hidden] { font-size: 19px; }
+@media (max-width: 640px) {
+  .showroom-model-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); padding: 0 16px 16px; }
+}
 /* ── Panel aç/kapa (Duyurular & konuşmalar) ── */
+.chat-panel-head { align-items: center; }
+.chat-panel-toggle { flex: 1 1 auto; min-width: 0; }
+.chat-panel-toggle > button {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-panel-toggle h2 { margin: 0; }
+.chat-panel-toggle p { margin: 6px 0 0; }
+@media (max-width: 768px) {
+  /* Dar ekranda panel görev listesinin altında, alt navigasyonun ÜSTÜNDE
+     kalmalı: boşluk bırakılır ve gövde kendi içinde kayar. */
+  section.chat-panel:not(.is-open) { margin-bottom: calc(var(--mnav-h) + 12px); }
+  section.chat-panel:not(.is-open) .panel-collapse-body { max-height: 52vh; }
+  .chat-panel-toggle p { font-size: 12px; }
+}
 .panel-collapse {
   border: 1px solid var(--line);
   background: var(--bg-soft);

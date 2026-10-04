@@ -87,6 +87,46 @@ async def test_plans_crud_and_permission_split():
 
 
 @pytest.mark.asyncio
+async def test_senior_and_admin_can_create_teams_junior_cannot():
+    """"Ekip oluşturma senior'a AÇIK olmalı" (admin + senior 201, junior 403).
+
+    Regresyon testi: yetki `require_staff` (admin+senior) üzerinden geçer.
+    Kullanıcı bu yetkinin çalışmadığını sandı; backend sözleşmesi burada
+    sabitlenir.
+    """
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        senior = await register(client, "teamsenior", "senior")
+        admin = await register(client, "teamadmin", "admin")
+        junior = await register(client, "teamjunior", "junior")
+
+        senior_team = await client.post(
+            "/api/v1/teams", json={"name": "Seniorin Ekibi", "description": "senior kurar"}, headers=senior
+        )
+        assert senior_team.status_code == 201, senior_team.text
+        assert senior_team.json()["name"] == "Seniorin Ekibi"
+
+        admin_team = await client.post(
+            "/api/v1/teams", json={"name": "Adminin Ekibi"}, headers=admin
+        )
+        assert admin_team.status_code == 201, admin_team.text
+
+        # Aynı isim iki kez kurulamaz.
+        dup = await client.post("/api/v1/teams", json={"name": "Seniorin Ekibi"}, headers=admin)
+        assert dup.status_code == 400, dup.text
+
+        # Junior kuramaz.
+        denied = await client.post("/api/v1/teams", json={"name": "Juniorin Ekibi"}, headers=junior)
+        assert denied.status_code == 403, denied.text
+
+        # Kurulan ekipler herkes tarafından görülebilir.
+        listed = await client.get("/api/v1/teams", headers=junior)
+        assert listed.status_code == 200
+        names = {t["name"] for t in listed.json()}
+        assert {"Seniorin Ekibi", "Adminin Ekibi"} <= names
+
+
+@pytest.mark.asyncio
 async def test_team_board_tasks_and_messages():
     """Ekip panosu: gorev verme, ilerleme paylasimi (otomatik mesaj), duyuru kisiti."""
     transport = ASGITransport(app=app)
