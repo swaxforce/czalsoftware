@@ -101,21 +101,31 @@ class Settings(BaseSettings):
     # True yaparsan uygulama her acilista admin sifrelerini sifirlar.
     BOOTSTRAP_ADMIN_FORCE_PASSWORD: bool = False
 
-    # ── E-posta (SMTP) — "Şifremi unuttum" akışı için ──────────────────
-    # Varsayılan BOŞTUR: SMTP kurulmadan uygulama sorunsuz açılır ve şifre
-    # sıfırlama ucu "kurulmamış" der. Gmail kullanacaksan:
-    #   1) Google Hesabı > Güvenlik > 2 Adımlı Doğrulama'yı AÇ
-    #   2) Google Hesabı > Uygulama parolaları'ndan "Mail" için 16 haneli
-    #      parola üret (normal hesap şifresi ÇALIŞMAZ)
-    #   3) Render > Environment'a aşağıdaki değişkenleri ekle
+    # ── E-posta ────────────────────────────────────────────────────────
+    # İKİ YOL VAR; ikisi de aynı `send_mail_detailed()` içinden seçilir.
     #
-    # GÜVENLİK: Parolayı ASLA koda yazmayın; yalnızca Render env'inde tutun.
+    # (A) SMTP — Gmail/Brevo/Mailgun. Render ÜCRETSİZ planda SMTP çıkışını
+    #     engelliyor: `OSError: [Errno 101] Network is unreachable`.
+    #     Bu bir parola hatası DEĞİLDİR, ağ katmanında olur.
+    #
+    # (B) RESEND_API_KEY — HTTP API. Render yalnız SMTP portlarını kapatır,
+    #     HTTPS (443) serbesttir; bu yüzden ücretsiz planda da ÇALIŞIR.
+    #     Resend: 3.000 e-posta/ay ücretsiz, kredi kartı gerekmez.
+    #     Kazanım: RESEND_API_KEY doluysa SMTP'ye hiç girilmez.
+    #
+    # GÜVENLİK: Anahtarı/parolayı ASLA koda yazmayın; yalnızca Render
+    # dashboard > Environment'ta tutun.
     #
     # SMTP_HOST varsayılanı Gmail'dir: kullanıcı "smtp bilgilerini kaydettim"
     # dediğinde genelde yalnızca SMTP_USER/SMTP_PASSWORD girilir; host boş
     # kalınca `is_configured()` False döner ve arayüz "e-posta kapalı" gösterir.
     # Host'u özellikle boş bırakan (e-postayı kapatmak isteyen) `SMTP_HOST=""`
     # yazabilir — `model_fields_set` ile ayırt edilir.
+    #
+    # RESEND_API_KEY doluyken SMTP_USER/SMTP_PASSWORD gerekmez:
+    # `is_configured()` API anahtarına bakar ve SMTP'ye hiç dokunmaz.
+    RESEND_API_KEY: str = ""     # Resend > API Keys > Create API Key
+    RESEND_FROM: str = ""         # ör. "KLUP <onay@senin-domainin.com>"
     SMTP_HOST: str = "smtp.gmail.com"  # ör. "smtp.gmail.com"
     SMTP_PORT: int = 587         # Gmail TLS için 587 (465 = SSL, desteklenmez)
     SMTP_USER: str = ""          # ör. "kulup@gmail.com"

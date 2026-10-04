@@ -255,7 +255,90 @@ async def test_weak_new_password_is_rejected():
         assert response.status_code == 400, response.text
 
 
-# ── SMTP AĞ HATASI AYRIMI ───────────────────────────────────────────────
+# ── RESEND (HTTP API): Render ücretsiz planında çalışan yol ──────────
+# Render SMTP portlarını (25/465/587) engelliyor; bu yüzden Gmail yerine
+# HTTPS kullanan bir sağlayıcı gerekiyor. Resend ücretsiz (3.000/ay, kart yok).
+def test_resend_anahtari_varken_smtp_bilgisi_gerekmez(monkeypatch):
+    """RESEND_API_KEY doluyken SMTP_USER/PASSWORD boş olsa da e-posta AÇIK.
+
+    Aksi halde kullanıcı Render'da engellenen Gmail'i kullanmaya çalışır.
+    """
+    monkeypatch.setattr(mailer_mod, "_resend_key", lambda: "re_123")
+    monkeypatch.setattr(mailer_mod, "_smtp_user", lambda: "")
+    monkeypatch.setattr(mailer_mod, "_smtp_password", lambda: "")
+    assert mailer_mod.is_configured() is True
+
+
+def test_resend_anahtari_yoksa_smtp_yolu_kalir(monkeypatch):
+    """Anahtar yoksa eski SMTP davranışı korunur (geriye uyum)."""
+    monkeypatch.setattr(mailer_mod, "_resend_key", lambda: "")
+    monkeypatch.setattr(mailer_mod, "_smtp_user", lambda: "a@b.com")
+    monkeypatch.setattr(mailer_mod, "_smtp_password", lambda: "pw")
+    assert mailer_mod.is_configured() is True
+
+
+def test_resend_gonderici_adresi_bosken_anlasilir_hata(monkeypatch):
+    """RESEND_FROM boşsa Resend 422 döner; mesajımız ne yapılacağını söyler."""
+    from app.core.config import Settings
+
+    monkeypatch.setattr(
+        mailer_mod,
+        "get_settings",
+        lambda: Settings(RESEND_API_KEY="re_x", RESEND_FROM="", SMTP_FROM=""),
+    )
+    monkeypatch.setattr(mailer_mod, "_resend_key", lambda: "re_x")
+    with pytest.raises(mailer_mod.ResendError) as exc:
+        mailer_mod._resend_gonder("kime@example.com", "konu", "govde")
+    assert "RESEND_FROM" in str(exc.value)
+
+
+def test_resend_http_hatasi_yonetime_yansir(monkeypatch):
+    """401 (anahtar yanlış) yöneticiye aynen bildirilmeli."""
+    import httpx as httpx_mod
+
+    from app.core.config import Settings
+
+    class _Yanit:
+        status_code = 401
+        text = '{"message":"API key is invalid"}'
+
+    monkeypatch.setattr(
+        mailer_mod,
+        "get_settings",
+        lambda: Settings(RESEND_API_KEY="re_bad", RESEND_FROM="KLUP <a@b.com>"),
+    )
+    monkeypatch.setattr(mailer_mod, "_resend_key", lambda: "re_bad")
+    monkeypatch.setattr(httpx_mod, "post", lambda *a, **k: _Yanit())
+    with pytest.raises(mailer_mod.ResendError) as exc:
+        mailer_mod._resend_gonder("kime@example.com", "konu", "govde")
+    assert "401" in str(exc.value)
+
+
+@pytest.mark.asyncio
+async def test_resend_anahtari_varken_smtp_baglanmaz(monkeypatch):
+    """Anahtar varsa SMTP'ye HİÇ gidilmemeli (Errno 101'in kaynağı bu yol)."""
+    def _patlama(*a, **k):  # pragma: no cover - çağrılmamalı
+        raise AssertionError("SMTP denendi ama Resend anahtarı vardı")
+
+    monkeypatch.setattr(mailer_mod, "_resend_key", lambda: "re_ok")
+    monkeypatch.setattr(mailer_mod, "_resend_gonder", lambda *a: None)
+    monkeypatch.setattr(mailer_mod, "_deliver_via_smtp", _patlama)
+    ok, hata = await mailer_mod.send_mail_detailed("kime@example.com", "konu", "govde")
+    assert ok is True, hata
+    assert hata is None
+
+
+@pytest.mark.asyncio
+async def test_resend_hatasi_kullanici_akisini_kirmaz(monkeypatch):
+    """Resend reddederse de sifre sifirlama ucu 200 donmeli (bilgi sizmaz)."""
+    def _hata(*a, **k):
+        raise mailer_mod.ResendError("Resend reddetti (HTTP 401)")
+
+    monkeypatch.setattr(mailer_mod, "_resend_key", lambda: "re_bad")
+    monkeypatch.setattr(mailer_mod, "_resend_gonder", _hata)
+    ok, hata = await mailer_mod.send_mail_detailed("kime@example.com", "konu", "govde")
+    assert ok is False
+    assert "ResendError" in hata
 # Render loglarinda görülen `OSError: [Errno 101] Network is unreachable`
 # bir parola hatası DEĞİLDİR: kimlik doğrulamadan önce, ağ katmanında
 # bağlantı kurulamıyor. Bu ayrım yanlışsa yönetici saatlerce "parolayı

@@ -5,18 +5,18 @@ services:
     rootDir: backend
     plan: free
     healthCheckPath: /health
-    # ONEMLI: Alembic migration KESINLIKLE calismali. `team_members`,
-    # `chat_messages.pinned_until` gibi sutunlar bu adimla olusur; migration
-    # calismazsa backend "no such column" hatasiyla acilir ve ekip uyeligi /
-    # sabit mesaj ozellikleri sessizce bozulur.
+    # NOT: `dockerCommand` BURAYA YAZILMAZ.
+    # Render bunu shell degil TEK bir calistirilabilir olarak yorumlar ve
+    #   sh: 1: alembic upgrade head && exec uvicorn ...: not found
+    # ile status 127 verir (2024-10 deploy denemesinde boyle oldu).
+    # Migration'i Dockerfile'in CMD'i zaten YAPIYOR:
+    #   CMD ["sh","-c","alembic upgrade head && uvicorn app.main:app ..."]
+    # Yani backend Docker ile kuruldugu icin ek bir baslangic komutu
+    # GEREKMEZ; eklenirse ayni isi iki kez yaptirir.
     #
-    # Docker tabanli oldugu icin `dockerCommand` yerine Docker image'inin
-    # CMD'si kullanilir. Dockerfile icindeki CMD zaten
-    #   alembic upgrade head && uvicorn ...
-    # seklindedir; bu yuzden asagidaki deger onu EZER. Ayni komutu acikca
-    # yaziyoruz ki Render dashboard'da gorulen deger ile Dockerfile
-    # arasinda karisiklik olmasin.
-    dockerCommand: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"
+    # Migration'i elle calistirmak istersen: Render > backend servisi > Shell
+    #   cd backend && alembic upgrade head && alembic current
+    # (beklenen revizyon: k7l8m9n0o1p2)
     envVars:
       # Veritabani baglantisi: ONCELIK SIRASI
       # 1) Render dashboard > Environment'da elle girilen DATABASE_URL (Neon/Supabase)
@@ -48,15 +48,28 @@ services:
         sync: false
       - key: BOOTSTRAP_ADMIN_FULL_NAME
         value: 'Site Yöneticisi'
-      # ── E-posta (SMTP): "Şifremi unuttum" akışı ──────────────────────
-      # Gmail kurulumu:
-      #   1) Google Hesabı > Güvenlik > 2 Adımlı Doğrulama'yı AÇ
-      #   2) Google Hesabı > Uygulama parolaları > "Mail" > 16 haneli parola
-      #      (normal hesap şifresi ÇALIŞMAZ)
-      #   3) Aşağıdaki SMTP_PASSWORD'a o 16 haneli parolayı yapıştırın
-      # NOT: `sync: false` = dashboard'a elle girmeniz gerekir; Blueprint
-      # mevcut servislere yeni env eklemez. SMTP tanımlı değilse uygulama
-      # sorunsuz açılır, sadece e-posta gönderilmez.
+      # ── E-posta: ÖNERİLEN YOL = Resend (ücretsiz, Render uyumlu) ──────
+      # Render ÜCRETSİZ planda SMTP çıkışını engelliyor; Gmail'e bağlanınca
+      #   OSError: [Errno 101] Network is unreachable
+      # çıkıyor (parola hatası DEĞİL, ağ katmanı). Resend ise HTTP API
+      # kullandığı için aynı ücretsiz planda ÇALIŞIR.
+      #
+      # Kurulum (kredi kartı GEREKMEZ, 3.000 e-posta/ay):
+      #   1) resend.com > Sign up
+      #   2) Domains > Add Domain (ör. czalsoftware.com) > doğrulama kayıtlarını ekle
+      #   3) API Keys > Create API Key → `re_...`
+      #   4) Aşağıdaki iki değişkeni Render dashboard > Environment'a girin.
+      #
+      # NOT: RESEND_API_KEY dolduğunda SMTP_USER/SMTP_PASSWORD GEREKMEZ ve
+      # SMTP'ye hiç bağlanılmaz (bkz. app/core/mailer.py).
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        sync: false
+      # ── Alternatif: SMTP (yalnız ücretli Render planında veya SMTP'yi
+      #    engellemeyen bir platformda). Gmail kurulumu:
+      #    1) Google Hesabı > Güvenlik > 2 Adımlı Doğrulama'yı AÇ
+      #    2) Uygulama parolaları > "Mail" > 16 haneli parola (hesap şifresi ÇALIŞMAZ)
       - key: SMTP_HOST
         value: 'smtp.gmail.com'
       - key: SMTP_PORT

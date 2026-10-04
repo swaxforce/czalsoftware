@@ -16,16 +16,17 @@
 
 ### Alembic migration (unutulursa site "no such column" ile açılır)
 
-Render Free'da Docker kullanıldığı için `render.yaml` içindeki `dockerCommand`
-migration'ı **her deploy'da otomatik** çalıştırır:
+Backend **Docker** ile kurulduğu için migration'ı `backend/Dockerfile` içindeki
+CMD otomatik olarak **her deploy'da** çalıştırır:
 
 ```bash
-alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} ...
+alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} ...
 ```
 
-Bu yüzden normalde dashboard'dan hiçbir şey yapmanız gerekmez. Elle
-doğrulamak veya migration'ı ayrı çalıştırmak isterseniz **Render → backend
-servisi → Shell**:
+Bu yüzden normalde dashboard'dan hiçbir şey yapmanız gerekmez (ve
+`render.yaml`'a `dockerCommand` **eklemeyin** — Render onu shell sanıp
+status 127 verir, aşağıda açıklanıyor). Elle doğrulamak veya migration'ı ayrı
+çalıştırmak isterseniz **Render → backend servisi → Shell**:
 
 ```bash
 cd backend
@@ -54,6 +55,62 @@ Aralık boşsa veya 503 alıyorsanız backend henüz migration'ı bitirmemiştir
 (ilk istek 30-60 sn sürebilir). Vitrin tarayıcıda "Model yüklenemedi" diyorsa
 **önce `/api/v1/showroom/models` adresini elle açın**: sorun model dosyası
 değil, backend'in ayakta olmamasıdır.
+
+### E-posta: Render ücretsiz planda Gmail ÇALIŞMAZ (ücretsiz çözüm: Resend)
+
+Render ücretsiz planda **SMTP çıkışını engelliyor**. Gmail'e bağlanma denemesi
+şu hatayla biter:
+
+```text
+OSError: [Errno 101] Network is unreachable
+```
+
+Bu bir **parola hatası değildir** (parola hatası SMTP 535'tir ve `login`
+aşamasında oluşur). Burada bağlantı **kimlik doğrulamadan önce**, ağ
+katmanında kesiliyor; bu yüzden parolayı defalarca değiştirmek işe yaramaz.
+Kod bu iki durumu `SmtpUnreachable` ile ayırır.
+
+**Çözüm (ücretsiz, kredi kartı gerekmez): Resend**
+
+Resend HTTP API kullandığı için Render'ın açık bıraktığı HTTPS (443)
+portundan gider — SMTP portlarının engellenmesi onu etkilemez.
+
+1. <https://resend.com> → ücretsiz kayıt (3.000 e-posta/ay).
+2. **Domains → Add Domain** → alan adınızı ekleyin (örn. `czalsoftware.com`)
+   ve verilen DNS kayıtlarını yayıncınıza ekleyin.
+3. **API Keys → Create API Key** → `re_...` değerini kopyalayın.
+4. Render → backend servisi → **Environment** → iki değişken:
+
+   | Değişken | Değer |
+   | --- | --- |
+   | `RESEND_API_KEY` | `re_...` |
+   | `RESEND_FROM` | `KLUP <onay@alan-adiniz>` |
+
+5. **Save & Deploy**.
+
+`RESEND_API_KEY` dolduğunda uygulama SMTP'ye **hiç bağlanmaz**; Gmail parolası
+gerekmez. Doğrulamak için: Yönetim → E-posta testi.
+
+Alternatif (SMTP): yalnız ücretli Render planında veya SMTP'yi engellemeyen
+bir platformda `SMTP_USER` + `SMTP_PASSWORD` (Gmail'de 16 haneli **uygulama
+parolası**, hesap şifresi değil) yeterlidir.
+
+E-posta hiç yapılandırılmamışsa uygulama **sorunsuz açılır**; yalnız "şifremi
+unuttum" e-postası gönderilmez ve arayüz bunu kullanıcıya söyler.
+
+### Deploy logunda `sh: 1: ... not found` (status 127)
+
+`render.yaml` içinde `dockerCommand` **yazmayın**. Render bunu shell değil tek
+bir çalıştırılabilir sanıp şu hatayı verir:
+
+```text
+sh: 1: alembic upgrade head && exec uvicorn ...: not found
+==> Exited with status 127
+```
+
+Backend Docker ile kurulduğu için **ek başlangıç komutu gerekmez**:
+`backend/Dockerfile` içindeki CMD zaten `alembic upgrade head && uvicorn ...`
+çalıştırır. Migration her deploy'da otomatik yapılır.
 
 ### Deploy logunda `ModuleNotFoundError: No module named 'httpx'`
 

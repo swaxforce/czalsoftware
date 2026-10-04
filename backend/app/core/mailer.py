@@ -23,7 +23,21 @@ def _smtp_password() -> str:
     return "".join((get_settings().SMTP_PASSWORD or "").split())
 def _smtp_user() -> str:
     return (get_settings().SMTP_USER or "").strip()
+def _resend_key() -> str:
+    return (get_settings().RESEND_API_KEY or "").strip()
+
+
 def is_configured(explicit=None) -> bool:
+    """E-posta gönderimi yapılandırılmış mı?
+
+    ÖNCELİK RESEND: Render ücretsiz planda SMTP çıkışını engelliyor
+    (Errno 101). Resend HTTP API kullandığı için aynı planda çalışır.
+    Anahtar varsa SMTP'ye hiç bakılmaz — Gmail parolası gerekmez.
+    """
+    if explicit is not None:
+        return bool(explicit)
+    if _resend_key():
+        return True
     settings = get_settings()
     host_raw = settings.SMTP_HOST or ""
     if not host_raw.strip() and "SMTP_HOST" in settings.model_fields_set:
@@ -39,6 +53,55 @@ class SmtpUnreachable(Exception):
     ve düzeltmesi başka olan bir durum: platform ağ çıkışını engelliyor.
     Yönetici testi bunu kullanıcıya olduğu gibi gösterir.
     """
+
+
+class ResendError(Exception):
+    """Resend HTTP API reddetti (401 anahtar, 403 gönderici, 422 alan adı).
+
+    Ayrı sınıf: SMTP ile ilgisi yoktur ve çözümü SMTP parolası DEĞİLDİR —
+    Resend panelinde doğrulanmış alan adı ya da doğru API anahtarı gerekir.
+    """
+
+
+def _resend_gonder(to: str, subject: str, body: str) -> None:
+    """Resend HTTP API ile gönderir (asagida thread icinden cagrilir).
+
+    Neden HTTPS: Render ücretsiz planda SMTP portlarını (25/465/587) engelliyor
+    ama HTTPS 443 açık. Bu yüzden aynı ücretsiz planda teslim mümkün.
+
+    Kullanim: resend.com > API Keys > Create API Key (ücretsiz, kart gerekmez,
+    3.000 e-posta/ay). `RESEND_FROM` için alan adı DOĞRULANMALI olmalıdır.
+    """
+    import httpx  # lokal import: yalnız bu yol kullanılırken gerekli
+
+    anahtar = _resend_key()
+    settings = get_settings()
+    gonderen = (settings.RESEND_FROM or settings.SMTP_FROM or "").strip()
+    if not gonderen:
+        raise ResendError(
+            "RESEND_FROM boş. Resend'de alan adını doğrulayıp "
+            "'KLUP <onay@domaininiz>' biçiminde bir adres girin."
+        )
+    yanit = httpx.post(
+        "https://api.resend.com/emails",
+        headers={
+            "Authorization": f"Bearer {anahtar}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "from": gonderen,
+            "to": [to],
+            "subject": subject,
+            "text": body,
+        },
+        timeout=20.0,
+    )
+    if yanit.status_code >= 400:
+        # Yanıt gövdesi hatayı insan diliyle anlatır; yöneticinin işine yarar.
+        ayrinti = (yanit.text or "").strip()[:400]
+        raise ResendError(
+            f"Resend reddetti (HTTP {yanit.status_code}): {ayrinti}"
+        )
 
 
 def _deliver_via_smtp(message: EmailMessage) -> None:
@@ -106,13 +169,30 @@ async def send_mail_detailed(to: str, subject: str, body: str) -> tuple:
     sifirlama akisi yine ayni (sizintisiz) mesajini verir.
     """
     if not is_configured():
-        logger.warning("SMTP kurulu degil; e-posta gonderilmedi (alici: %s)", to)
+        logger.warning("E-posta kurulu degil; gonderilmedi (alici: %s)", to)
         return False, (
-            "SMTP yapilandirmasi eksik: SMTP_USER ve SMTP_PASSWORD dolu olmali "
-            "(Gmail'de 16 haneli uygulama parolasi gerekir)."
+            "E-posta yapilandirmasi eksik. Ucretsiz ve Render uyumlu yol: "
+            "RESEND_API_KEY + RESEND_FROM ayarla (resend.com). "
+            "Diger secenek: SMTP_USER ve SMTP_PASSWORD (Gmail'de 16 haneli "
+            "uygulama parolasi gerekir; Render ucretsiz planda SMTP'yi "
+            "engelleyebilir)."
         )
 
     settings = get_settings()
+
+    # ── YOL 1: Resend (HTTP) ── Render ücretsiz planda çalışır.
+    if _resend_key():
+        try:
+            await asyncio.to_thread(_resend_gonder, to, subject, body)
+        except Exception as exc:
+            # Resend hatası SMTP ile ilgili değildir; tipi korunur ki
+            # yönetici paneli "ResendError" görüp doğru yere baksın.
+            logger.exception("Resend ile e-posta gonderilemedi (alici: %s)", to)
+            return False, f"{type(exc).__name__}: {exc}"
+        logger.info("E-posta gonderildi (Resend) → %s", to)
+        return True, None
+
+    # ── YOL 2: SMTP (Gmail/Brevo/Mailgun) ──
     sender = (settings.SMTP_FROM or "").strip() or _smtp_user()
     message = EmailMessage()
     message["From"] = sender
