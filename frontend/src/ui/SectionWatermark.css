@@ -1,82 +1,168 @@
-/* Bölüme göre animasyonlu filigran — arka planda yüzen sembol.
-   `position: fixed` + `pointer-events: none`: içeriği kaydırmaz, tıklamayı
-   engellemez, ekran okuyuculara da görünmez (aria-hidden bileşenin kökünde). */
-.section-watermark {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-  user-select: none;
-  overflow: hidden;
-}
-
-.section-watermark__art {
-  /* Ekranın bir bölümünü kaplar; çok büyük olursa sayfayı boğar. */
-  width: min(62vh, 520px);
-  height: min(62vh, 520px);
-  opacity: .22;
-  stroke: var(--duo-1);
-  stroke-width: 1;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  animation: watermark-float 26s ease-in-out infinite;
-}
-
-/* Yavaş dönen kılıf halkaları — sembolün "canlı" olduğunu hissettirir. */
-.section-watermark__ring {
-  stroke: var(--duo-2);
-  stroke-width: .5;
-  stroke-dasharray: 3 9;
-  opacity: .8;
-  transform-origin: 12px 12px;
-  animation: watermark-spin 60s linear infinite;
-}
-.section-watermark__ring--2 {
-  stroke: var(--duo-1);
-  stroke-dasharray: 1 6;
-  animation-duration: 40s;
-  animation-direction: reverse;
-}
-
-.section-watermark__glyph {
-  transform-origin: 12px 12px;
-  animation: watermark-pulse 9s ease-in-out infinite;
-}
-
-/* Hareket yönü yavaş ve düşük genlikli: dikkat dağıtmaz, yüzey "solur" gibi. */
-@keyframes watermark-float {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(-3deg); }
-  50% { transform: translate3d(0, -18px, 0) rotate(3deg); }
-}
-/* Sayfa değişiminde filigran hafifçe belirir: `key={view}` sayfa başına
-   yeniden kurar, bu yüzden her geçişte bir kez oynar. */
-@keyframes watermark-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-.section-watermark { animation: watermark-in .5s ease-out both; }
-@keyframes watermark-spin {
-  to { transform: rotate(360deg); }
-}
-@keyframes watermark-pulse {
-  0%, 100% { opacity: .75; }
-  50% { opacity: 1; }
-}
-
-/* Karanlık temada filigran biraz daha görünür olsun (zemin zaten koyu). */
-:root[data-theme='dark'] .section-watermark__art { opacity: .3; }
-
-/* Hareket azaltma tercihi: filigran yerinde durur, animasyon kapanır. */
-@media (prefers-reduced-motion: reduce) {
-  .section-watermark__art,
-  .section-watermark__ring,
-  .section-watermark__glyph,
-  .section-watermark { animation: none; }
-}
-
-/* Dar ekranda küçük motif: yazı alanını kapatmasın. */
-@media (max-width: 900px) {
-  .section-watermark__art { width: min(58vh, 380px); height: min(58vh, 380px); opacity: .14; }
+/* Bölüme göre animasyonlu filigran — arka planda yüzen sembol.
+
+   `position: fixed` + `pointer-events: none`: içeriği kaydırmaz, tıklamayı
+
+   engellemez, ekran okuyuculara da görünmez (aria-hidden bileşenin kökünde). */
+
+.section-watermark {
+
+  position: fixed;
+
+  inset: 0;
+
+  /* z-index 0 idi: .content (z-index 1) ustune cikip filigran tum sayfalarda
+     kartlarin ALTINDA kaliyordu; oye sayfasinda hic gorunmuyordu.
+     2 -> icerik USTUNDE ama pointer-events:none sayesinde tiklanabilir degil. */
+  z-index: 2;
+
+  display: grid;
+
+  place-items: center;
+
+  pointer-events: none;
+
+  user-select: none;
+
+  overflow: hidden;
+
+}
+
+
+
+.section-watermark__art {
+
+  /* Ekranın bir bölümünü kaplar; çok büyük olursa sayfayı boğar. */
+
+  width: min(62vh, 520px);
+
+  height: min(62vh, 520px);
+
+  /* Once .11, sonra .22 idi; uye sayfasinda kartlar filigrani tamamen
+     ortuyordu. Icerigin USTUNDE, yine de okunabilir kalsin diye artirildi. */
+  opacity: .38;
+
+  stroke: var(--duo-1);
+
+  stroke-width: 1;
+
+  stroke-linecap: round;
+
+  stroke-linejoin: round;
+
+  animation: watermark-float 26s ease-in-out infinite;
+
+}
+
+
+
+/* Yavaş dönen kılıf halkaları — sembolün "canlı" olduğunu hissettirir. */
+
+.section-watermark__ring {
+
+  stroke: var(--duo-2);
+
+  stroke-width: .5;
+
+  stroke-dasharray: 3 9;
+
+  opacity: .8;
+
+  transform-origin: 12px 12px;
+
+  animation: watermark-spin 60s linear infinite;
+
+}
+
+.section-watermark__ring--2 {
+
+  stroke: var(--duo-1);
+
+  stroke-dasharray: 1 6;
+
+  animation-duration: 40s;
+
+  animation-direction: reverse;
+
+}
+
+
+
+.section-watermark__glyph {
+
+  transform-origin: 12px 12px;
+
+  animation: watermark-pulse 9s ease-in-out infinite;
+
+}
+
+
+
+/* Hareket yönü yavaş ve düşük genlikli: dikkat dağıtmaz, yüzey "solur" gibi. */
+
+@keyframes watermark-float {
+
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-3deg); }
+
+  50% { transform: translate3d(0, -18px, 0) rotate(3deg); }
+
+}
+
+/* Sayfa değişiminde filigran hafifçe belirir: `key={view}` sayfa başına
+
+   yeniden kurar, bu yüzden her geçişte bir kez oynar. */
+
+@keyframes watermark-in {
+
+  from { opacity: 0; }
+
+  to { opacity: 1; }
+
+}
+
+.section-watermark { animation: watermark-in .5s ease-out both; }
+
+@keyframes watermark-spin {
+
+  to { transform: rotate(360deg); }
+
+}
+
+@keyframes watermark-pulse {
+
+  0%, 100% { opacity: .75; }
+
+  50% { opacity: 1; }
+
+}
+
+
+
+/* Karanlık temada filigran biraz daha görünür olsun (zemin zaten koyu). */
+
+:root[data-theme='dark'] .section-watermark__art { opacity: .5; }
+
+
+
+/* Hareket azaltma tercihi: filigran yerinde durur, animasyon kapanır. */
+
+@media (prefers-reduced-motion: reduce) {
+
+  .section-watermark__art,
+
+  .section-watermark__ring,
+
+  .section-watermark__glyph,
+
+  .section-watermark { animation: none; }
+
+}
+
+
+
+/* Dar ekranda küçük motif: yazı alanını kapatmasın. */
+
+@media (max-width: 900px) {
+
+  .section-watermark__art { width: min(58vh, 380px); height: min(58vh, 380px); opacity: .3; }
+
 }

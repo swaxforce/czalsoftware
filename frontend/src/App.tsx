@@ -2614,8 +2614,13 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
       request(`/api/v1/teams/${id}/tasks`),
       request(`/api/v1/teams/${id}/messages`),
     ])
-    setTasks(tk)
-    setMessages(ms)
+    // %100'lü (done) görevler panoda GÖSTERİLMEZ: kullanıcı isteği
+    // "görev yüzde yüz olunca silinsin". Sunucu kaydı silmez — yalnız
+    // pano listesinden düşer, böylece geçmiş/istatistik korunur.
+    // (Yerelde sürükle-bırakla %100 yapılan görev de `patchTask` içinde
+    //  hemen düşer; bu filtre sayfa yenilendiğinde aynı sonucu verir.)
+    setTasks((Array.isArray(tk) ? tk : []).filter((t: TeamTask) => Number(t.progress) < 100))
+    setMessages(Array.isArray(ms) ? ms : [])
   }
   const daysLeft = (due?: string | null): number | null => {
     if (!due) return null
@@ -2685,6 +2690,15 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
       setMessages(Array.isArray(ms) ? ms : [])
       if (payload.progress != null) {
         setNotice(`İlerleme %${payload.progress} olarak paylaşıldı — ekip akışına düştü.`)
+      }
+      // İLERLEME %100 → GÖREV PANODAN DÜŞER.
+      // Kullanıcı isteği: "görev yüzde yüz olunca silinsin". %100 olan bir
+      // görev zaten yapılmıştır; panoda durması yalnızca gürültü yaratır.
+      // `done` durumu sunucuda KALIR (geçmiş/istatistik için), yalnız EKRAN
+      // listesinden düşer — böylece ilerleme kaydı kaybolmaz.
+      if (Number(payload.progress) >= 100) {
+        setTasks((prev) => prev.filter((t) => t.id !== task.id))
+        setNotice(`🎉 “${task.title}” tamamlandı ve panodan kaldırıldı.`)
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Görev güncellenemedi.')

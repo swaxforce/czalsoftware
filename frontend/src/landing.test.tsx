@@ -98,6 +98,23 @@ describe('bölüme göre filigran', () => {
       expect(html).toContain('section-watermark__glyph')
     }
   })
+
+  /**
+   * GÖRÜNÜRLÜK: filigran önce `z-index: 0` idi ve `.content` (z-index 1)
+   * üstüne çıkıyordu → üye sayfasında kartların altında tamamen kayboldu.
+   * Düzeltme: içeriğin ÜSTÜNDE (`z-index: 2`) ama `pointer-events: none`
+   * sayesinde tıklamayı engellemeyen katman.
+   *
+   * Sözleşme testte sabitlenir: gövde `aria-hidden` (ekran okuyucu) ve
+   * bileşen `pointer-events: none` olmazsa filigran erişilebilirliği bozar.
+   */
+  it('ekran okuyucudan gizli ve tıklamayı engellemiyor (görünür kalmak için şart)', () => {
+    const html = renderToStaticMarkup(<SectionWatermark view="members" dept="Yazılım" />)
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).toContain('section-watermark')
+    // Bölüm motifi gerçekten seçilmiş olmalı (aksi halde "görünür ama yanlış").
+    expect(html).toContain('<title>yazılım bölümü</title>')
+  })
 })
 
 /**

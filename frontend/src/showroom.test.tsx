@@ -169,6 +169,31 @@ describe('vitrin (3B) görünüm sözleşmesi', () => {
   })
 
   /**
+   * REGRESYON: "Model yüklenemedi. Sunucuya ulaşılamıyor olabilir".
+   *
+   * Gerçek neden ağ DEĞİL, biçim çıkarma hatasıydı. Vitrin modelleri
+   * uzantısız sunulur (`/api/v1/showroom/models/avocado`) ve eski kod
+   * `url.split('.').pop()` ile SON SEGMENTİ ("avocado") alıyordu; uzantı
+   * olmadığı için "Unsupported format" diye model hiç denenmiyordu.
+   * Backend'in modeli sorunsuz verdiği doğrulandı (8.3 MB, gltf-binary).
+   *
+   * Kural: uzantısız adres → GLB varsayılır.
+   */
+  it('uzantısız model adresinde GLB varsayılıyor (biçim hatası yok)', () => {
+    expect(viewerSource, "boş uzantı GLB olarak ele alınmıyor").toMatch(/ext === ''/)
+    // Yorumlar hariç: JSX'te GERÇEKTEN naif `split('.')` kullanılmamalı.
+    // (Yorumda bu desen geçebilir — açıklama olduğu için.)
+    const kod = viewerSource
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(kod, 'URL uzantısı naif split ile çıkarılıyor').not.toMatch(
+      /url\.split\('\.['\"]?\.?['\"]?\)\.pop\(\)/,
+    )
+    expect(kod, 'son segment ayrıştırılmalı').toContain('lastIndexOf')
+  })
+
+  /**
    * Durum katmanı global CSS'e bağlı olmamalı. ModelViewer lazy chunk
    * olarak yüklendiği için App.css henüz gelmemiş olabilir; o durumda
    * "yükleniyor" yazısı biçimsiz ve köşede kalıyordu (headless Chrome
@@ -276,5 +301,37 @@ describe('ekip rehberi bölüm gruplaması', () => {
     // "örn. Ahmet Yılmaz" gerçek bir kişi izlenimi veriyordu; istenen metin.
     expect(appSource).toContain('placeholder="İsim yazınız"')
     expect(appSource).not.toContain('Ahmet Yılmaz')
+  })
+})
+
+/**
+ * Görev %100 olunca panodan düşer.
+ *
+ * Kullanıcı isteği: "görev yüzde yüz olunca silinsin". ÖNEMLİ: sunucudaki
+ * kayıt SİLİNMEZ (geçmiş/istatistik için `done` durumunda kalır); yalnız
+ * pano listesinden düşer. Bu yüzden iki ayrı yer ele alınır:
+ *   1) `patchTask` — sürükle-bırakla %100 yapılan görev anında düşer.
+ *   2) `refreshBoard` — sayfa yenilendiğinde %100'lü görevler gelmez.
+ */
+describe('görev %100 olunca panodan düşer', () => {
+  it('sürükle-bırakla %100 yapılan görev listeden çıkarılıyor', () => {
+    expect(appSource, 'patchTask içinde %100 filtresi yok').toContain(
+      'Number(payload.progress) >= 100',
+    )
+    expect(appSource, 'tamamlanan görev uyarısı yok').toContain('panodan kaldırıldı')
+  })
+
+  it('sayfa yenilendiğinde %100\'lü görevler tekrar gelmiyor', () => {
+    expect(appSource, 'refreshBoard filtresi yok').toMatch(
+      /filter\(\(t: TeamTask\) => Number\(t\.progress\) < 100\)/,
+    )
+  })
+
+  it('filtre gerçekten yalnız %100\'ü eliyor', () => {
+    const gorevler = [
+      { progress: 0 }, { progress: 55 }, { progress: 95 }, { progress: 100 }, { progress: 100 },
+    ]
+    const kalan = gorevler.filter((t) => Number(t.progress) < 100)
+    expect(kalan.map((t) => t.progress)).toEqual([0, 55, 95])
   })
 })

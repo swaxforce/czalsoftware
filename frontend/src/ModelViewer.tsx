@@ -184,7 +184,22 @@ const ModelInner: FC<ModelInnerProps> = ({
   // içinde `if` ile seçilemez (rules-of-hooks ihlali + render sırasında
   // farklı hook sayısı). Doğru yol: uygun loader sınıfı seçilip
   // `loadAsync` ile `useState` üzerinden model alınır.
-  const ext = useMemo(() => url.split('.').pop()!.toLowerCase(), [url]);
+  //
+  // UZANTI ÇIKARMA DİKKATİ: vitrin modelleri uzantısız sunulur
+  // (`/api/v1/showroom/models/avocado` — dosya adı sunucuda biliniyor).
+  // `url.split('.').pop()` böyle bir adreste SON SEGMENTİN KENDİSİNİ
+  // ("avocado") döndürür; uzantı olmadığı için `ext` boş kalır ve model
+  // "Unsupported format" ile HATA verir. Bu yüzden yalnız UZANTISI
+  // GERÇEKTEN OLAN adreslerde biçim seçilir, aksi halde GLB varsayılır
+  // (sunucu yalnız .glb servis ediyor).
+  const ext = useMemo(() => {
+    const ham = url.split(/[?#]/)[0].toLowerCase();
+    const son = ham.slice(ham.lastIndexOf('/') + 1);
+    // Nokta YOKSA veya nokta segmentin başında ise (gizli dosya gibi)
+    // uzantı yoktur → boş döner.
+    const nokta = son.lastIndexOf('.');
+    return nokta > 0 ? son.slice(nokta + 1) : '';
+  }, [url]);
   const [content, setContent] = useState<THREE.Object3D | null>(null);
   useEffect(() => {
     let alive = true;
@@ -193,7 +208,8 @@ const ModelInner: FC<ModelInnerProps> = ({
     // ust katmana bildir, kullanici bos ekrana bakmasin.
     onState?.('yukleniyor');
     let pending: Promise<THREE.Object3D | null>;
-    if (ext === 'glb' || ext === 'gltf') {
+    if (ext === 'glb' || ext === 'gltf' || ext === '' || ext === '') {
+      // `ext === ''`: uzantısız adres → backend yalnız GLB servis ediyor.
       pending = new GLTFLoader().loadAsync(url).then((gltf) => gltf.scene);
     } else if (ext === 'fbx') {
       pending = new FBXLoader().loadAsync(url);
