@@ -114,6 +114,65 @@ admin hesabı oluşmamışsa giriş yapılamaz.
 | `senior` | Envanter, zimmet, içerik ekleme-düzenleme (eski adı `yetkili`) |
 | `junior` | Görüntüleme, arama, filtreleme (eski adı `çömez`) |
 
+### Ekip sohbeti, üyelik ve mesaj sabitleme
+
+**Üyelik artık açıkça tutulur.** Daha önce üyelik "kim görev aldı / kim
+mesaj yazdı" diye *dolaylı* hesaplanıyordu; bu yüzden "yalnızca o ekipteki
+kişiler görsün" kuralı hiçbir zaman garanti edilemiyordu (sohbete bir kez
+yazan herkes kendini üye yapabiliyordu). Artık `team_members` tablosu var.
+
+| İşlem | junior | senior | admin |
+| --- | --- | --- | --- |
+| Ekip sohbetini **görmek/yazmak** | yalnız üye olduğu ekipte | tüm ekipler | tüm ekipler |
+| Ekip **üyesi ekleme/çıkarma** | ✗ | ✓ | ✓ |
+| Ekip **adını/açıklamasını** değiştirme | ✗ | ✓ | ✓ |
+| Mesaj **sabitleme** (kendi mesajı) | ✓ | ✓ | ✓ |
+| Mesaj **sabitleme** (başkasının) | ✗ | ✓ | ✓ |
+| Mesaj **düzenleme/silme** (kendi) | ✓ | ✓ | ✓ |
+| Mesaj **düzenleme/silme** (başkasının) | ✗ | ✓ | ✓ |
+| Sohbeti **toplu temizleme** | ✗ | ✗ | ✓ |
+
+Yönetim (admin/senior): **Ekip panosu → ekip seç → "Ekip üyesi ekle"**.
+
+**Mesaj sabitleme.** Sohbet her pazartesi 00:00'da temizlenir, ama
+sabitlenen mesaj **belirlenen tarihe kadar korunur**:
+
+- Hazır seçenekler: 2 hafta / 1 ay / 2 ay / 3 ay (ya da kaldır).
+- API elle de tarih kabul eder (`pinned_until`, ISO 8601).
+- Tarih geçince mesaj bir sonraki temizlikte kendiliğinden silinir.
+- Admin'in toplu temizliği sabitleri **silmez**.
+
+Sabit mesajlar sohbetin en üstünde 📌 rozetiyle ve altın çerçeveyle
+gösterilir; hangi tarihe kadar sabit olduğu üzerine gelince yazar.
+
+**Yanlış mesaj düzeltme.** Kendi mesajını ✏️ ile düzenleyebilir veya 🗑️
+ile silebilirsin (düzenlenen mesajda "· düzenlendi" rozeti görünür).
+Staff her mesajı düzenleyip silebilir.
+
+### Hoca kullanım akışı
+
+1. **Ekip panosu → + Ekip kur** (ad + kısa açıklama).
+2. Ekip seçiliyken **+ Ekip üyesi ekle** → öğrencileri ekle.
+3. **+ Görev ver** → sorumlu, son teslim tarihi.
+4. Öğrenci **Kaydır ve bırak** ile ilerleme paylaşır (ayrı "Paylaş"
+   düğmesi yok; otomatik kaydedilir ve ekip akışına düşer).
+5. Ekip sohbetinden ekibe özel duyuru yaz. Önemliyse 📌 ile sabitle
+   (sabit duyuru haftalık temizlikte gitmez).
+
+### Ekip üyeliği / yetki matrisi denetimi
+
+`backend/scripts/audit_permissions.py` tüm uç noktaları tarar ve
+admin/senior/junior tablosunu basar — yetkiyi tek tek aramaya gerek yok:
+
+```bash
+py backend/scripts/audit_permissions.py
+```
+
+Bir uç nokta yanlış yetkiye bağlanırsa hem bu betik hem de
+`tests/test_permission_audit.py` kırmızıya döner. Bu denetim
+`PATCH /teams/{team_id}` (ekip adı düzenleme) eksikliğini buldu ve
+eklendi.
+
 ### E-posta (Gmail / SMTP) — mesaj gelmiyorsa
 
 Parola sıfırlama e-postası **yalnızca** SMTP yapılandırılmışsa gider.

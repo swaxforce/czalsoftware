@@ -25,8 +25,35 @@ class ChatMessageRead(BaseModel):
     created_at: datetime
     # Mesajın kalan ömrü (saniye) — geri sayım göstergesi için.
     expires_in: int = 0
+    # ── Sabitleme / düzenleme ──
+    pinned: bool = False
+    pinned_until: Optional[datetime] = None
+    edited: bool = False
+    # Yazan kişinin kendi mesajı mı? (düzenleme/silme düğmesi)
+    can_modify: bool = False
+    # Bu mesajı sabitleyebilir mi? (staff veya yazan kişi)
+    can_pin: bool = False
 
     model_config = {"from_attributes": True}
+
+
+class ChatMessageUpdate(BaseModel):
+    """Mesaj düzenleme. Yazan kişi veya staff düzenleyebilir."""
+
+    content: str = Field(..., min_length=1, max_length=500)
+
+
+class ChatMessagePin(BaseModel):
+    """Sabitleme güncellemesi.
+
+    `days` verilirse o kadar gün sabit kalır; `pinned_until` verilirse o
+    tarihe kadar sabit kalır; ikisi de `null` ise sabitleme kalkar.
+    Arayüz iki hafta / bir ay / iki ay hazır seçenekleri sunar, tarih
+    elle de girilebilir.
+    """
+
+    days: Optional[int] = Field(None, ge=1, le=365)
+    pinned_until: Optional[str] = None
 
 
 class ChatRoomRead(BaseModel):
@@ -36,7 +63,12 @@ class ChatRoomRead(BaseModel):
     name: str
     member_count: int = 0
     message_count: int = 0
+    pinned_count: int = 0
     last_message_at: Optional[datetime] = None
+    # Kullanıcı bu odaya girebilir mi? (üyelik kontrolü)
+    can_access: bool = True
+    # Kullanıcı bu ekibin üyesi mi? ("ekibe katıl" düğmesi)
+    is_member: bool = False
 
 
 class LoanRequestCreate(BaseModel):

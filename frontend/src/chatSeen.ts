@@ -1,7 +1,7 @@
 /**
  * Sohbet "okundu" işareti ve okunmamış mesaj sayımı.
  *
- * Sayaç neden çalışmıyordu? İki kök neden vardı:
+ * Sayaç neden çalışmıyordu? Üç kök neden vardı:
  *
  * 1) `seenAt` varsayılanı 0'dı (`localStorage.getItem(...) || 0`). Tarayıcıda
  *    anahtar yokken GEÇMİŞTEKİ tüm mesajlar "okunmamış" sayılıyordu; rozet
@@ -13,6 +13,12 @@
  *    geriye kayar ve yeni mesaj "eski" görünüp hiç sayılmazdı. `parseStamp`
  *    zaman dilimi yoksa UTC kabul eder → iki uçlu hata biter.
  *
+ * 3) ANAHTAR KULLANICIYA BAĞLI DEĞİLDİ. İşaret `chat_seen_at` adıyla TEK
+ *    bir yerde tutuluyordu; kullanıcı çıkıp yeniden girince (veya başka biri
+ *    aynı cihazda girse) o kullanıcının eski mesajları "yeni" sayılıyor,
+ *    yani "tekrar giriş yapınca eski mesajı yeni sanma" şikâyeti bu geliyordu.
+ *    Artık anahtar kullanıcı kimliğini içerir: `chat_seen_at:7`.
+ *
  * Ayrıca okunmamış liste mesaj KİMLİĞİYLE tutulur; böylece her yoklamada aynı
  * mesaj yeniden sayılıp sayaç şişmez.
  */
@@ -20,6 +26,17 @@
 export const CHAT_SEEN_KEY = 'chat_seen_at'
 /** Okundu işareti değişince aynı sekmedeki diğer bileşenlere haber verir. */
 export const CHAT_SEEN_EVENT = 'chat-seen'
+
+/**
+ * Kullanıcıya özel depolama anahtarı.
+ *
+ * Anahtar kullanıcı içerir; böylece A kullanıcısının okundu işareti B
+ * kullanıcısını etkilemez ve çıkıp girince eski mesajlar yeniden "yeni"
+ * sayılmaz.
+ */
+export function chatSeenKey(userId?: number | null): string {
+  return userId ? `${CHAT_SEEN_KEY}:${userId}` : CHAT_SEEN_KEY
+}
 
 /** Zaman damgasını milisaniyeye çevirir; zaman dilimi yoksa UTC kabul eder. */
 export function parseStamp(value?: string | number | null): number {
@@ -33,15 +50,16 @@ export function parseStamp(value?: string | number | null): number {
   return Number.isNaN(fallback) ? 0 : fallback
 }
 
-/** Kayıtlı okundu işareti. Kayıt yoksa "şimdi" sayılır ve yazılır (geçmiş sayılmaz). */
-export function readChatSeenAt(now = Date.now()): number {
+/** Kayıtlı okundu işareti. Kayıt yoksa "şimdi" sayılır ve yazılır (geçmiş sayılmaz).
+ *  `userId` verilirse işaret o kullanıcıya özeldir. */
+export function readChatSeenAt(now = Date.now(), userId?: number | null): number {
   try {
-    const stored = localStorage.getItem(CHAT_SEEN_KEY)
+    const stored = localStorage.getItem(chatSeenKey(userId))
     if (stored) {
       const value = Number(stored)
       if (Number.isFinite(value) && value > 0) return value
     }
-    localStorage.setItem(CHAT_SEEN_KEY, String(now))
+    localStorage.setItem(chatSeenKey(userId), String(now))
     return now
   } catch {
     // localStorage kapalıysa (gizli sekme) sayfa ömrü boyunca "şimdi" yeterli.
@@ -50,9 +68,9 @@ export function readChatSeenAt(now = Date.now()): number {
 }
 
 /** Okundu işaretini ileri alır ve aynı sekmedeki bileşenleri haberdar eder. */
-export function markChatSeen(at = Date.now()): number {
+export function markChatSeen(at = Date.now(), userId?: number | null): number {
   try {
-    localStorage.setItem(CHAT_SEEN_KEY, String(at))
+    localStorage.setItem(chatSeenKey(userId), String(at))
   } catch { /* yazamazsa da etkinlik gider */ }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(CHAT_SEEN_EVENT))

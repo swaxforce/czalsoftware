@@ -2214,6 +2214,87 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 .chat-error { margin: 0; padding: 0 12px 10px; color: var(--red, #d4543f); font-size: .78rem; }
 .chat-empty { padding: 18px 8px; }
 .avatar.tiny { width: 26px; height: 26px; font-size: .65rem; }
+
+/* ── Ekip üyeliği yönetimi (pano) ──────────────────────────────────── */
+.team-members-panel { grid-column: 1 / -1; }
+.team-members { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
+.team-members li {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 6px 8px; font-size: .85rem;
+  background: rgba(120, 130, 160, .10); border-radius: 8px;
+}
+.team-members li.muted { background: none; }
+.team-members b { margin-right: 6px; }
+
+.add-member > summary {
+  cursor: pointer; padding: 6px 10px; font-size: .84rem;
+  border: 1px dashed var(--line-strong, rgba(120, 130, 160, .4));
+  border-radius: 8px; list-style: none;
+}
+.add-member > summary::-webkit-details-marker { display: none; }
+.add-member-list {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;
+}
+.add-member-list button {
+  padding: 4px 10px; font-size: .82rem; cursor: pointer;
+  background: rgba(120, 130, 160, .14); color: inherit;
+  border: 1px solid var(--line, rgba(120, 130, 160, .3)); border-radius: 999px;
+}
+.add-member-list button:hover { background: rgba(120, 130, 160, .26); }
+
+/* Oda erişilemiyorsa (kullanıcı üye değil) soluk + tıklanamaz. */
+.chat-rooms button:disabled { opacity: .45; cursor: not-allowed; }
+.chat-rooms button .pin-chip { margin-left: 4px; font-size: 10px; font-style: normal; }
+
+/* Sabitli mesaj: altın çerçeve + hafif zemin (haftalık silinmeden korunur). */
+.chat-msg.is-pinned {
+  background: rgba(255, 196, 84, .10);
+  border-left: 3px solid #ffc454;
+  border-radius: 8px;
+  padding-left: 6px;
+}
+.chat-msg .msg-pin {
+  display: inline-block; margin: 2px 0; padding: 1px 7px;
+  font-size: 10.5px; font-weight: 700; color: #2a1e00;
+  background: #ffc454; border-radius: 999px;
+}
+.chat-msg .msg-edited { margin-left: 4px; font-size: 10px; font-style: italic; opacity: .65; }
+.chat-msg .chat-msg-body { min-width: 0; flex: 1; }
+
+/* Mesaj eylemleri: masaüstünde üzerine gelince, dokunmatikte hep görünür. */
+.chat-msg .msg-actions { display: flex; gap: 2px; margin-top: 3px; opacity: 0; transition: opacity .15s ease; }
+.chat-msg:hover .msg-actions, .chat-msg:focus-within .msg-actions { opacity: 1; }
+@media (hover: none) { .chat-msg .msg-actions { opacity: 1; } }
+.chat-msg .msg-actions > button,
+.chat-msg .pin-menu > summary {
+  padding: 2px 6px; font-size: 12px; line-height: 1; cursor: pointer;
+  background: transparent; border: 1px solid var(--line, rgba(120, 130, 160, .3));
+  border-radius: 6px; list-style: none;
+}
+.chat-msg .pin-menu > summary::-webkit-details-marker { display: none; }
+
+/* Sabitleme menüsü: hazır süre seçenekleri (2 hafta / 1 ay / 2 ay ...). */
+.chat-msg .pin-menu { position: relative; }
+.chat-msg .pin-options {
+  position: absolute; z-index: 30; display: grid; gap: 2px;
+  min-width: 140px; padding: 4px; margin-top: 3px;
+  background: var(--card, #171a24); border: 1px solid var(--line-strong, rgba(120, 130, 160, .4));
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+.chat-msg .pin-options button {
+  padding: 5px 8px; font-size: 12px; text-align: left; cursor: pointer;
+  background: transparent; border: 0; border-radius: 5px; color: inherit;
+}
+.chat-msg .pin-options button:hover { background: rgba(120, 130, 160, .18); }
+
+/* Düzenleme kutusu */
+.chat-msg .msg-edit textarea {
+  width: 100%; padding: 6px 8px; font: inherit; color: inherit;
+  background: rgba(120, 130, 160, .12);
+  border: 1px solid var(--line-strong, rgba(120, 130, 160, .4));
+  border-radius: 7px; resize: vertical;
+}
+.chat-msg .msg-edit-actions { display: flex; gap: 6px; margin-top: 5px; }
 /* ══ Ödünç talepleri / bakım kartları ═════════════════════════════ */
 .loan-card { display: flex; align-items: center; gap: 12px; }
 .loan-info { flex: 1; min-width: 0; }

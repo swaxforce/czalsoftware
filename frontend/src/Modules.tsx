@@ -55,11 +55,31 @@ export type ChatMessage = {
   id: number; user_id: number; user_name: string; user_role: string
   content: string; scope: string; team_id: number | null
   created_at: string; expires_in: number
+  // ── Sabitleme / düzenleme ──
+  pinned: boolean; pinned_until: string | null; edited: boolean
+  can_modify: boolean; can_pin: boolean
 }
 type ChatRoom = {
   team_id: number | null; name: string
   member_count: number; message_count: number; last_message_at: string | null
+  pinned_count: number
+  /** Kullanıcı bu odaya girebilir mi (üyelik kontrolü). */
+  can_access: boolean
+  /** Kullanıcı bu ekibin üyesi mi. */
+  is_member: boolean
 }
+
+/**
+ * Sabitleme süreleri. Kullanıcı "2 hafta / 1 ay / 2 ay" gibi hazır
+ * seçenekler görür; `null` = sabitlemeyi kaldır.
+ */
+export const PIN_PRESETS: { label: string; days: number | null }[] = [
+  { label: 'Sabitlemeyi kaldır', days: null },
+  { label: '2 hafta', days: 14 },
+  { label: '1 ay', days: 30 },
+  { label: '2 ay', days: 60 },
+  { label: '3 ay', days: 90 },
+]
 
 export function ChatWidget({ request, me, staff, askConfirm }: {
   request: Request; me: any; staff: boolean; askConfirm: AskConfirmFn
@@ -78,7 +98,7 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
   const unread = unreadIds.length
   // İlk açılışta geçmiş mesajlar okunmuş sayılır (eskiden 0'dan başlıyordu ve
   // rozet hiç sıfırlanmıyordu).
-  const seenAt = useRef(readChatSeenAt())
+  const seenAt = useRef(readChatSeenAt(Date.now(), me?.id))
   // Geri sayım hedefi SUNUCUDAN gelir (`expires_in`): backend mesajları her
   // pazartesi 00:00'da (UTC) siliyor. ÖNEMLİ: hedef her render'da yeniden
   // hesaplanırsa sayaç hiç azalmaz — çünkü `Date.now() + 7gün` her render'da
@@ -112,7 +132,7 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
         // Panel açıkken okunanlar "görüldü" sayılır. Ortak işaret (chatSeen)
         // sayesinde üst bardaki bildirim zili de aynı anda sıfırlanır.
         setUnreadIds([])
-        seenAt.current = markChatSeen()
+        seenAt.current = markChatSeen(Date.now(), me?.id)
       } else {
         // Kapalıyken gelen mesajlar kimliğe göre eklenir: aynı mesaj her
         // yoklamada yeniden sayılmaz, sayaç gerçek sayıyı gösterir.
@@ -152,9 +172,13 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
   // Bildirim zilinden (veya başka sekmeden) "okundu" bilgisi gelirse rozet de
   // anında temizlenir; iki sayaç aynı işaretten beslenir.
   useEffect(() => {
-    const sync = () => { seenAt.current = readChatSeenAt(); setUnreadIds([]) }
+    const sync = () => {
+      seenAt.current = readChatSeenAt(Date.now(), me?.id)
+      setUnreadIds([])
+    }
     window.addEventListener(CHAT_SEEN_EVENT, sync)
     return () => window.removeEventListener(CHAT_SEEN_EVENT, sync)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- sync her render'da yeniden oluşur; dinleyici bir kez bağlanmalı
   }, [])
 
   async function send(event: React.FormEvent) {
@@ -179,6 +203,61 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
     }
   }
 
+  // ── Düzenleme (yanlış mesaj düzeltme) ───────────────────────────────────
+  const [duzenlenenId, setDuzenlenenId] = useState<number | null>(null)
+  const [duzenlemeMetni, setDuzenlemeMetni] = useState('')
+
+  async function duzenleKaydet(id: number) {
+    const metin = duzenlemeMetni.trim()
+    if (!metin) return
+    setBusy(true)
+    setError('')
+    try {
+      await request(`/api/v1/chat/messages/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ content: metin }),
+      })
+      setDuzenlenenId(null)
+      setDuzenlemeMetni('')
+      await loadMessages(roomId)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Mesaj düzenlenemedi.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // ── Silme ──────────────────────────────────────────────────────────────
+  async function sil(id: number) {
+    const ok = await askConfirm({
+      title: 'Mesaj silinsin mi?',
+      body: 'Bu mesaj kalıcı olarak silinecek. Emin misin?',
+      tone: 'danger',
+      confirmText: 'Sil',
+    })
+    if (!ok) return
+    try {
+      await request(`/api/v1/chat/messages/${id}`, { method: 'DELETE' })
+      await loadMessages(roomId)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Mesaj silinemedi.')
+    }
+  }
+
+  // ── Sabitleme ──────────────────────────────────────────────────────────
+  // `null` = sabitlemeyi kaldır, sayı = o kadar gün sabit kal.
+  async function sabitle(id: number, days: number | null) {
+    try {
+      await request(`/api/v1/chat/messages/${id}/pin`, {
+        method: 'POST',
+        body: JSON.stringify(days === null ? {} : { days }),
+      })
+      await Promise.all([loadMessages(roomId), loadRooms()])
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Sabitleme yapılamadı.')
+    }
+  }
+
   return (
     <>
       {/* Sağ altta yüzen buton */}
@@ -186,7 +265,7 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
         className={`chat-fab ${open ? 'is-open' : ''}`}
         onClick={() => {
           // Açarken okundu sayılır: rozet ve bildirim zili birlikte sıfırlanır.
-          if (!open) { setUnreadIds([]); seenAt.current = markChatSeen() }
+          if (!open) { setUnreadIds([]); seenAt.current = markChatSeen(Date.now(), me?.id) }
           setOpen((v) => !v)
         }}
         aria-label="Sohbet"
@@ -248,9 +327,17 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
               <button
                 key={r.team_id ?? 'club'}
                 className={roomId === r.team_id ? 'selected' : ''}
+                // Üye olmayan odaya TIKLANAMAZ: sunucu 403 dönecek, burada
+                // erken duruyoruz ki kullanıcı boş ekranla karşılaşmasın.
+                disabled={!r.can_access}
+                title={r.can_access
+                  ? (r.is_member ? 'Ekip sohbeti' : 'Ekip sohbeti (hoca gözetiminde)')
+                  : 'Bu ekibe üye olmalısın'}
                 onClick={() => setRoomId(r.team_id)}
               >
-                {r.name} <em>{r.message_count}</em>
+                {r.name}
+                {r.pinned_count > 0 && <span className="pin-chip" title="Sabitli mesaj">📌{r.pinned_count}</span>}
+                <em>{r.can_access ? r.message_count : '🔒'}</em>
               </button>
             ))}
             {rooms.length === 0 && <p className="hint">Sohbet odası yüklenemedi.</p>}
@@ -263,17 +350,85 @@ export function ChatWidget({ request, me, staff, askConfirm }: {
                 Henüz mesaj yok. İlk mesajı sen yaz!
               </p>
             ) : messages.map((m) => (
-              <div key={m.id} className={`chat-msg ${m.user_id === me?.id ? 'mine' : ''}`}>
+              <div
+                key={m.id}
+                className={`chat-msg ${m.user_id === me?.id ? 'mine' : ''} ${m.pinned ? 'is-pinned' : ''}`}
+              >
                 <span className="avatar tiny">{initialsOf(m.user_name)}</span>
-                <div>
+                <div className="chat-msg-body">
                   <small>
                     <b>{m.user_name}</b>{' '}
                     <em className={`role-badge ${m.user_role}`}>{roleName(m.user_role)}</em>{' '}
                     {new Date(m.created_at).toLocaleTimeString('tr-TR', {
                       hour: '2-digit', minute: '2-digit',
                     })}
+                    {m.edited && <span className="msg-edited" title="Düzenlendi">· düzenlendi</span>}
                   </small>
-                  <p>{m.content}</p>
+
+                  {m.pinned && (
+                    <span className="msg-pin" title={
+                      m.pinned_until
+                        ? `${new Date(m.pinned_until).toLocaleDateString('tr-TR')} tarihine kadar sabit`
+                        : 'Sabitlendi'
+                    }>📌 Sabit</span>
+                  )}
+
+                  {duzenlenenId === m.id ? (
+                    <div className="msg-edit">
+                      <textarea
+                        value={duzenlemeMetni}
+                        onChange={(e) => setDuzenlemeMetni(e.target.value)}
+                        maxLength={500}
+                        rows={2}
+                        autoFocus
+                      />
+                      <div className="msg-edit-actions">
+                        <button
+                          className="primary-button small"
+                          disabled={busy || !duzenlemeMetni.trim()}
+                          onClick={() => duzenleKaydet(m.id)}
+                        >Kaydet</button>
+                        <button
+                          className="ghost-button small"
+                          onClick={() => { setDuzenlenenId(null); setDuzenlemeMetni('') }}
+                        >Vazgeç</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p>{m.content}</p>
+                  )}
+
+                  {/* Düzenle / sil / sabitle — yalnızca sunucu yetki verdiyse. */}
+                  {m.can_modify && duzenlenenId !== m.id && (
+                    <div className="msg-actions">
+                      <button
+                        title="Düzelt"
+                        aria-label="Mesajı düzenle"
+                        onClick={() => {
+                          setDuzenlenenId(m.id)
+                          setDuzenlemeMetni(m.content)
+                        }}
+                      >✏️</button>
+                      <button
+                        title="Sil"
+                        aria-label="Mesajı sil"
+                        onClick={() => sil(m.id)}
+                      >🗑️</button>
+                      {m.can_pin && (
+                        <details className="pin-menu">
+                          <summary title="Sabitle">{m.pinned ? '📌' : '📎'}</summary>
+                          <div className="pin-options">
+                            {PIN_PRESETS.map((p) => (
+                              <button
+                                key={p.label}
+                                onClick={() => sabitle(m.id, p.days)}
+                              >{p.label}</button>
+                            ))}
+                          </div>
+                        </details>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

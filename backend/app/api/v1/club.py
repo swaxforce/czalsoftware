@@ -1,19 +1,35 @@
 """Planlar (etkinlik/yol haritası) ve ekip panosu (görevler + konuşmalar) API."""
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
+from app.api.v1.chat import _is_staff, _require_team_access
 from app.db.session import get_db
+from app.models.chat import TeamMember
 from app.models.club import ClubPlan, MessageKind, Team, TeamMessage, TeamTask
 from app.models.user import User
 from app.schemas.club import (
     PlanCreate, PlanRead, PlanUpdate,
-    TeamCreate, TeamMessageCreate, TeamMessageRead, TeamRead,
+    TeamCreate, TeamMemberCreate, TeamMemberRead,
+    TeamMessageCreate, TeamMessageRead, TeamRead, TeamUpdate,
     TeamTaskCreate, TeamTaskRead, TeamTaskUpdate,
 )
 
 _STAFF_ROLES = ("admin", "senior")
+
+
+def _member_read(m: TeamMember) -> TeamMemberRead:
+    """TeamMember -> API çıktısı (üye adı düzleştirilerek)."""
+    return TeamMemberRead(
+        id=m.id,
+        team_id=m.team_id,
+        user_id=m.user_id,
+        user_name=(m.user.full_name or m.user.username) if m.user else "Üye",
+        user_role=m.user.role.value if m.user else "junior",
+        member_role=m.member_role,
+        added_at=m.created_at,
+    )
 
 
 # ── Planlar ───────────────────────────────────────────────────────────────
@@ -93,10 +109,37 @@ async def _get_team_or_404(db: AsyncSession, team_id: int) -> Team:
 @teams_router.get("", response_model=list[TeamRead])
 async def list_teams(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_active_user),
 ):
-    result = await db.execute(select(Team).order_by(Team.name))
-    return result.scalars().all()
+    """Tüm ekipler; her biri için kullanıcının üyelik/erişim durumuyla.
+
+    Üye olmayan ekip de LİSTELENİR (yoksa "hangi ekipler var" bilgisi
+    kaybolur) ama `can_access=false` döner; mesaj/görev istekleri 403 alır.
+    """
+    from app.models.chat import TeamMember as _TM
+
+    benim = set(
+        (await db.execute(
+            select(_TM.team_id).where(_TM.user_id == current_user.id)
+        )).scalars().all()
+    )
+    staff = _is_staff(current_user)
+
+    sonuc = []
+    for team in (await db.execute(select(Team).order_by(Team.name))).scalars().all():
+        uye_sayisi = (
+            await db.execute(
+                select(func.count(_TM.id)).where(_TM.team_id == team.id)
+            )
+        ).scalar_one()
+        sonuc.append(TeamRead(
+            id=team.id, name=team.name, description=team.description,
+            created_at=team.created_at,
+            is_member=team.id in benim,
+            member_count=uye_sayisi,
+            can_access=staff or team.id in benim,
+        ))
+    return sonuc
 
 
 @teams_router.post("", response_model=TeamRead, status_code=status.HTTP_201_CREATED)
@@ -122,6 +165,32 @@ async def get_team(
     _: User = Depends(get_current_active_user),
 ):
     return await _get_team_or_404(db, team_id)
+
+
+@teams_router.patch("/{team_id}", response_model=TeamRead)
+async def update_team(
+    team_id: int,
+    payload: TeamUpdate,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin_or_yetkili),
+):
+    """Ekip adını/açıklamasını günceller (admin/senior).
+
+    Eksikti: ekip kurulabiliyor ve silinebiliyordu ama ADI DEĞİŞTİRİLEMİYORDU
+    (yetki denetiminde "PUT /teams/{team_id}: BULUNAMADI" olarak yakalandı).
+    """
+    team = await _get_team_or_404(db, team_id)
+    veri = payload.model_dump(exclude_unset=True)
+    if not veri.get("name") and "name" in veri:
+        raise HTTPException(status_code=400, detail="Ekip adı boş olamaz")
+    for anahtar, deger in veri.items():
+        setattr(team, anahtar, deger)
+    await db.commit()
+    await db.refresh(team)
+    return TeamRead(
+        id=team.id, name=team.name, description=team.description,
+        created_at=team.created_at,
+    )
 
 
 @teams_router.delete("/{team_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -220,6 +289,88 @@ async def delete_task(
     if task is None or task.team_id != team_id:
         raise HTTPException(status_code=404, detail="Görev bulunamadı")
     await db.delete(task)
+    await db.commit()
+
+
+# ── Ekip üyeliği ───────────────────────────────────────────────────────────
+@teams_router.get("/{team_id}/members", response_model=list[TeamMemberRead])
+async def list_team_members(
+    team_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Ekip üyelerini listeler. Üye olmayanlar 403 alır (bilgi sızdırmaz)."""
+    await _require_team_access(db, team_id, current_user)
+    rows = (
+        await db.execute(
+            select(TeamMember)
+            .where(TeamMember.team_id == team_id)
+            .order_by(TeamMember.created_at)
+        )
+    ).scalars().all()
+    return [_member_read(m) for m in rows]
+
+
+@teams_router.post(
+    "/{team_id}/members",
+    response_model=TeamMemberRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_team_member(
+    team_id: int,
+    payload: TeamMemberCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin_or_yetkili),
+):
+    """Ekip üyesi ekler. Yalnızca admin/senior."""
+    await _get_team_or_404(db, team_id)
+    target = await db.get(User, payload.user_id)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    var = (
+        await db.execute(
+            select(TeamMember).where(
+                TeamMember.team_id == team_id,
+                TeamMember.user_id == payload.user_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if var is not None:
+        raise HTTPException(status_code=400, detail="Bu kişi zaten ekipte")
+
+    member = TeamMember(
+        team_id=team_id,
+        user_id=payload.user_id,
+        member_role=payload.member_role,
+        added_by_id=current_user.id,
+    )
+    db.add(member)
+    await db.commit()
+    await db.refresh(member)
+    return _member_read(member)
+
+
+@teams_router.delete(
+    "/{team_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+async def remove_team_member(
+    team_id: int,
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin_or_yetkili),
+):
+    """Ekipten çıkarır. Yalnızca admin/senior."""
+    await _get_team_or_404(db, team_id)
+    member = (
+        await db.execute(
+            select(TeamMember).where(
+                TeamMember.team_id == team_id, TeamMember.user_id == user_id
+            )
+        )
+    ).scalar_one_or_none()
+    if member is None:
+        raise HTTPException(status_code=404, detail="Bu kişi ekipte değil")
+    await db.delete(member)
     await db.commit()
 
 

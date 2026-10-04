@@ -32,7 +32,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
   const [chat, setChat] = useState<any[]>([])
   // readChatSeenAt: kayıt yoksa "şimdi" der. Eskiden `|| 0` idi ve geçmişteki
   // tüm mesajlar okunmamış sayıldığı için rozet "1"de takılı kalıyordu.
-  const [seenAt, setSeenAt] = useState(() => readChatSeenAt())
+  const [seenAt, setSeenAt] = useState(() => readChatSeenAt(Date.now(), meId))
   const { supported, permission, ask, notify } = useBrowserNotifications()
   // Mobilde çekmece: sağa çekerek kapatma.
   const drawer = useSwipeDismiss(() => setOpen(false), { direction: 1 })
@@ -49,7 +49,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
       .catch(() => { /* sohbet kapalıysa sessiz geç */ })
     // ChatWidget sohbet balonundan okuyunca bu anahtarı günceller;
     // oradaki okuma da zil rozetine yansısın diye seenAt'i tazele.
-    setSeenAt(readChatSeenAt())
+    setSeenAt(readChatSeenAt(Date.now(), meId))
   }
 
   // Sohbet: açılışta bir kez, sonra 30 saniyede bir (panel kapalıyken de).
@@ -59,7 +59,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
 
   // ChatWidget sohbeti okuyunca aynı sekmede anında haber ver (rozet düşsün).
   // Ağ isteği yok: sadece seenAt anahtarını tazele.
-  const refreshSeen = () => setSeenAt(readChatSeenAt())
+  const refreshSeen = () => setSeenAt(readChatSeenAt(Date.now(), meId))
   useEffect(() => {
     window.addEventListener(CHAT_SEEN_EVENT, refreshSeen)
     return () => window.removeEventListener(CHAT_SEEN_EVENT, refreshSeen)
@@ -70,7 +70,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
   function toggle() {
     const next = !open
     setOpen(next)
-    if (next) setSeenAt(markChatSeen())
+    if (next) setSeenAt(markChatSeen(Date.now(), meId))
   }
 
   // Esc ile bildirim panelini kapat (modal davranışı ile tutarlı).

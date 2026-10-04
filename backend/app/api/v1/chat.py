@@ -9,14 +9,17 @@ from app.api.deps import get_current_active_user, require_admin, require_admin_o
 from app.db.session import get_db
 from app.models.audit_log import AuditLog
 from app.models.category import Category
-from app.models.chat import ChatMessage, LoanRequest, LoanStatus, MaintenanceLog
+from app.models.chat import (
+    ChatMessage, LoanRequest, LoanStatus, MaintenanceLog, TeamMember,
+)
 from app.models.equipment_assignment import EquipmentAssignment
 from app.models.item import Item, ItemStatus
 from app.models.stock_movement import StockMovement
 from app.models.user import User
 from app.schemas.chat import (
-    ChatMessageCreate, ChatMessageRead, ChatRoomRead, LoanDecision,
-    LoanRequestCreate, LoanRequestRead, MaintenanceCreate, MaintenanceRead,
+    ChatMessageCreate, ChatMessagePin, ChatMessageRead, ChatMessageUpdate,
+    ChatRoomRead, LoanDecision, LoanRequestCreate, LoanRequestRead,
+    MaintenanceCreate, MaintenanceRead,
 )
 
 # Sohbet haftalık döngüde: mesajlar her PAZARTESİ 00:00'da (UTC) silinir.
@@ -48,24 +51,110 @@ def next_week_start(now: datetime | None = None) -> datetime:
 
 
 async def _purge_expired(db: AsyncSession, now: datetime | None = None) -> None:
-    """Bu haftanın başından eski mesajları siler (her istekte temizlik)."""
+    """Bu haftanın başından eski mesajları siler (her istekte temizlik).
+
+    ÖNEMLİ: Sabitlenmiş mesajlar (pinned_until) silinmez. Sabitleme
+    tarihi geçmişse artık normal mesaj gibi davranır ve bir sonraki
+    temizlikte uçar. Böylece "duyuru" 2 hafta/1 ay/2 ay tutulabilir,
+    süresi dolunca kendiliğinden temizlenir.
+    """
+    now = now or datetime.now(timezone.utc)
+    simdi = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
     await db.execute(
-        delete(ChatMessage).where(ChatMessage.created_at < week_start(now))
+        delete(ChatMessage).where(
+            ChatMessage.created_at < week_start(simdi),
+            # Sabitli mesajlar korunur.
+            (ChatMessage.pinned_until.is_(None)) | (ChatMessage.pinned_until <= simdi),
+        )
     )
 
 
 async def _team_member_ids(db: AsyncSession, team_id: int) -> set[int]:
-    """Ekip gorevlisi + gorev alanlar + mesaj yazanlar = ekip uyesi sayilir."""
-    from app.models.club import TeamMessage, TeamTask
+    """Ekip ÜYELERİNİN id listesi (artık dolaylı hesaplanmıyor).
 
-    assignees = await db.execute(select(TeamTask.assignee_id).where(TeamTask.team_id == team_id))
-    speakers = await db.execute(select(TeamMessage.user_id).where(TeamMessage.team_id == team_id))
-    ids = {t for t in assignees.scalars().all() if t is not None}
-    ids |= {u for u in speakers.scalars().all() if u is not None}
-    return ids
+    ÖNCEKİ DAVRANIŞ GÜVENLİK AÇIĞIYDI: üyelik "kim görev aldı / kim
+    mesaj yazdı" diye çözülüyordu. Böylece (a) ekipte olmayan biri
+    sohbete bir kez yazarak kendini üye yapabiliyor, (b) ekip üyeleri
+    kim oldukları belli olmadığı için 'üyelik' her seferinde değişiyor,
+    (c) "yalnızca o ekipteki kişiler görsün" kuralı hiçbir zaman
+    garanti edilemiyordu. Artık üyelik `team_members` tablosunda AÇIKÇA
+    tutulur.
+    """
+    from app.models.chat import TeamMember
+
+    rows = await db.execute(
+        select(TeamMember.user_id).where(TeamMember.team_id == team_id)
+    )
+    return {r for r in rows.scalars().all() if r is not None}
+
+
+def _is_staff(user: User) -> bool:
+    return user.role.value in ("admin", "senior")
+
+
+async def _require_team_access(
+    db: AsyncSession, team_id: int, user: User
+) -> set[int]:
+    """Ekip sohbetine/panosuna erişimi doğrular; erişim yoksa 403 fırlatır.
+
+    Kural: ekibin ÜYESİ veya staff (admin/senior) olmak gerekir.
+    """
+    from app.models.club import Team
+
+    if await db.get(Team, team_id) is None:
+        raise HTTPException(status_code=404, detail="Ekip bulunamadı")
+    members = await _team_member_ids(db, team_id)
+    if _is_staff(user) or user.id in members:
+        return members
+    raise HTTPException(
+        status_code=403, detail="Bu ekibin sohbetine erişimin yok"
+    )
+
+
+def _message_read(
+    m: ChatMessage,
+    now: datetime,
+    reset_at: datetime,
+    viewer: User,
+    viewer_is_staff: bool,
+) -> ChatMessageRead:
+    """ChatMessage -> API ciktisi.
+
+    `can_modify` / `can_pin` SUNUCUDA hesaplanir: arayuz dugmeleri
+    yetkisiz durumda hic gosterilmez (yalnizca gizlemek yerine sunucu
+    karar verir).
+    """
+    # NOT: SQLite `pinned_until`'i tz-siz doner. Dogrudan `now` ile
+    # karsilastirinak "can't compare offset-naive and offset-aware" hatasi
+    # aliriz; `_as_utc` ile her ikisini de UTC'ye ceviriyoruz.
+    raw_pin = _as_utc(m.pinned_until) if m.pinned_until else None
+    pinned = raw_pin is not None and raw_pin > now
+    return ChatMessageRead(
+        id=m.id,
+        user_id=m.user_id,
+        user_name=(m.user.full_name or m.user.username) if m.user else "Üye",
+        user_role=m.user.role.value if m.user else "junior",
+        content=m.content,
+        scope=m.scope,
+        team_id=m.team_id,
+        created_at=_as_utc(m.created_at),
+        expires_in=max(0, int((reset_at - now).total_seconds())),
+        pinned=pinned,
+        pinned_until=raw_pin,
+        edited=m.edited_at is not None,
+        can_modify=viewer_is_staff or m.user_id == viewer.id,
+        can_pin=viewer_is_staff or m.user_id == viewer.id,
+    )
 
 
 def _as_utc(value: datetime) -> datetime:
+    """Naive datetime'ı UTC kabul eder.
+
+    SQLite ve PostgreSQL arasında fark var: SQLite `created_at`'i
+    tz'siz döner. Karşılaştırma/arithmetic yapmadan önce hepsini
+    tz-aware yapıyoruz, aksi halde "can't compare offset-naive and
+    offset-aware" hatası alıyoruz.
+    """
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
@@ -86,11 +175,20 @@ async def list_chat_rooms(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    """Görülebilir sohbet odaları: kulüp geneli + ekipler."""
+    """Görülebilir sohbet odaları: kulüp geneli + ekipler.
+
+    Ekip odası, kullanıcı o ekibin ÜYESİ değilse `can_access=false` olarak
+    listelenir (arayüz "ekibe katıl" düğmesi gösterir) ve mesaj sayısı
+    sıfır görünür. Böylece "yalnızca o ekipteki kişiler görsün" kuralı
+    hem arayüzde hem de veri düzeyinde uygulanır.
+    """
+    from app.models.chat import TeamMember
     from app.models.club import Team
 
     await _purge_expired(db)
     await db.commit()
+    simdi = datetime.now(timezone.utc)
+
     club_count = (
         await db.execute(select(func.count(ChatMessage.id)).where(ChatMessage.team_id.is_(None)))
     ).scalar_one()
@@ -99,29 +197,61 @@ async def list_chat_rooms(
             select(func.max(ChatMessage.created_at)).where(ChatMessage.team_id.is_(None))
         )
     ).scalar_one()
-    members = (
+    club_pinned = (
+        await db.execute(
+            select(func.count(ChatMessage.id)).where(
+                ChatMessage.team_id.is_(None),
+                ChatMessage.pinned_until.isnot(None),
+                ChatMessage.pinned_until > simdi,
+            )
+        )
+    ).scalar_one()
+    uye_sayisi = (
         await db.execute(select(func.count(User.id)).where(User.active == True))  # noqa: E712
     ).scalar_one()
+
     rooms = [ChatRoomRead(
-        team_id=None, name="🌐 Kulüp Geneli", member_count=members,
-        message_count=club_count, last_message_at=club_last,
+        team_id=None, name="🌐 Kulüp Geneli", member_count=uye_sayisi,
+        message_count=club_count, pinned_count=club_pinned, last_message_at=club_last,
+        can_access=True, is_member=False,
     )]
-    teams = (await db.execute(select(Team).order_by(Team.name))).scalars().all()
-    for team in teams:
-        count = (
-            await db.execute(
-                select(func.count(ChatMessage.id)).where(ChatMessage.team_id == team.id)
-            )
-        ).scalar_one()
-        last = (
-            await db.execute(
-                select(func.max(ChatMessage.created_at)).where(ChatMessage.team_id == team.id)
-            )
-        ).scalar_one()
-        member_ids = await _team_member_ids(db, team.id)
+
+    benim = set(
+        (await db.execute(
+            select(TeamMember.team_id).where(TeamMember.user_id == current_user.id)
+        )).scalars().all()
+    )
+    staff = _is_staff(current_user)
+
+    for team in (await db.execute(select(Team).order_by(Team.name))).scalars().all():
+        uye_ids = await _team_member_ids(db, team.id)
+        erisim = staff or current_user.id in uye_ids
+        count = last = pinned = 0
+        if erisim:
+            count = (
+                await db.execute(
+                    select(func.count(ChatMessage.id)).where(ChatMessage.team_id == team.id)
+                )
+            ).scalar_one()
+            last = (
+                await db.execute(
+                    select(func.max(ChatMessage.created_at)).where(ChatMessage.team_id == team.id)
+                )
+            ).scalar_one()
+            pinned = (
+                await db.execute(
+                    select(func.count(ChatMessage.id)).where(
+                        ChatMessage.team_id == team.id,
+                        ChatMessage.pinned_until.isnot(None),
+                        ChatMessage.pinned_until > simdi,
+                    )
+                )
+            ).scalar_one()
         rooms.append(ChatRoomRead(
-            team_id=team.id, name=f"👥 {team.name}", member_count=len(member_ids) + 1,
-            message_count=count, last_message_at=last,
+            team_id=team.id, name=f"👥 {team.name}",
+            member_count=len(uye_ids),
+            message_count=count, pinned_count=pinned, last_message_at=last,
+            can_access=erisim, is_member=current_user.id in uye_ids,
         ))
     return rooms
 
@@ -132,31 +262,42 @@ async def list_chat_messages(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    """Son mesajlar (eskiden yeniye). Haftalık pencere uygulanır (Pazartesi silinir)."""
+    """Son mesajlar (eskiden yeniye).
+
+    Ekip sohbeti yalnızca üye/staff'a açıktır; üye olmayan istek 403 alır.
+    Sabit mesajlar en üstte, kronolojik sırayla listelenir.
+    """
     await _purge_expired(db)
     await db.commit()
-    query = select(ChatMessage).order_by(ChatMessage.created_at.desc()).limit(CHAT_MAX_MESSAGES)
-    query = query.where(
-        ChatMessage.team_id.is_(None) if team_id is None else ChatMessage.team_id == team_id
-    )
-    rows = list((await db.execute(query)).scalars().all())
-    rows.reverse()
+
+    if team_id is not None:
+        await _require_team_access(db, team_id, current_user)
+
     now = datetime.now(timezone.utc)
     # Geri sayım hedefi sıradaki Pazartesi — tüm mesajlar aynı anda ölür,
-    # bu yüzden tek bir hedef hesaplanıp her mesaja atanır.
+    # bu yüzden tek hedef hesaplanıp her mesaja atanır.
     reset_at = next_week_start(now)
-    return [
-        ChatMessageRead(
-            id=m.id, user_id=m.user_id,
-            user_name=(m.user.full_name or m.user.username) if m.user else "Üye",
-            user_role=m.user.role.value if m.user else "junior",
-            content=m.content, scope=m.scope, team_id=m.team_id,
-            created_at=_as_utc(m.created_at),
-            expires_in=max(0, int((reset_at - now).total_seconds())),
-        )
-        for m in rows
-    ]
 
+    query = select(ChatMessage).where(
+        ChatMessage.team_id.is_(None) if team_id is None
+        else ChatMessage.team_id == team_id
+    )
+    rows = list((await db.execute(query)).scalars().all())
+    staff = _is_staff(current_user)
+
+    def sabit_mi(m: ChatMessage) -> bool:
+        # SQLite `pinned_until`'i tz-siz döner; karşılaştırmadan önce UTC.
+        return (_as_utc(m.pinned_until) if m.pinned_until else None) is not None \
+            and _as_utc(m.pinned_until) > now
+
+    sabitler = sorted(
+        (m for m in rows if sabit_mi(m)), key=lambda m: m.pinned_until or now
+    )
+    normaller = sorted(
+        (m for m in rows if not sabit_mi(m)), key=lambda m: m.created_at
+    )
+    sirali = (sabitler + normaller)[-CHAT_MAX_MESSAGES:]
+    return [_message_read(m, now, reset_at, current_user, staff) for m in sirali]
 
 
 @router.post("/chat/messages", response_model=ChatMessageRead, status_code=status.HTTP_201_CREATED)
@@ -167,23 +308,120 @@ async def send_chat_message(
 ):
     """Mesaj gönderir; ekip sohbeti yalnız o ekibin üyelerine açıktır."""
     if payload.team_id is not None:
-        allowed = await _team_member_ids(db, payload.team_id)
-        if current_user.role.value not in ("admin", "senior") and current_user.id not in allowed:
-            raise HTTPException(status_code=403, detail="Bu ekibin sohbetine erişimin yok")
+        await _require_team_access(db, payload.team_id, current_user)
+
     message = ChatMessage(
-        team_id=payload.team_id, user_id=current_user.id, content=payload.content.strip(),
+        team_id=payload.team_id,
+        user_id=current_user.id,
+        content=payload.content.strip(),
     )
     db.add(message)
     await db.commit()
     await db.refresh(message)
-    return ChatMessageRead(
-        id=message.id, user_id=current_user.id,
-        user_name=current_user.full_name or current_user.username,
-        user_role=current_user.role.value, content=message.content,
-        scope=message.scope, team_id=message.team_id,
-        created_at=_as_utc(message.created_at),
-        expires_in=max(0, int((next_week_start() - datetime.now(timezone.utc)).total_seconds())),
+    now = datetime.now(timezone.utc)
+    return _message_read(
+        message, now, next_week_start(now), current_user, _is_staff(current_user)
     )
+
+
+@router.patch("/chat/messages/{message_id}", response_model=ChatMessageRead)
+async def edit_chat_message(
+    message_id: int,
+    payload: ChatMessageUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Mesajı düzenler. Yazan kişi veya staff düzenleyebilir.
+
+    "Yanlış mesaj attım" düzeltmesi için gerekli: içerik değişir, "düzenlendi"
+    rozeti gösterilir.
+    """
+    message = await db.get(ChatMessage, message_id)
+    if message is None:
+        raise HTTPException(status_code=404, detail="Mesaj bulunamadı")
+    if not (_is_staff(current_user) or message.user_id == current_user.id):
+        raise HTTPException(status_code=403, detail="Bu mesajı düzenleme yetkin yok")
+
+    yeni = payload.content.strip()
+    if not yeni:
+        raise HTTPException(status_code=400, detail="Mesaj boş olamaz")
+    message.content = yeni
+    message.edited_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(message)
+    now = datetime.now(timezone.utc)
+    return _message_read(
+        message, now, next_week_start(now), current_user, _is_staff(current_user)
+    )
+
+
+@router.post("/chat/messages/{message_id}/pin", response_model=ChatMessageRead)
+async def pin_chat_message(
+    message_id: int,
+    payload: ChatMessagePin,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Mesajı belirtilen tarihe kadar sabitler (veya sabitlemeyi kaldırır).
+
+    Yetki: yazan kişi veya staff. Sabitlenen mesaj haftalık temizlikten
+    korunur. `days` (2 hafta / 1 ay / 2 ay) veya elle `pinned_until`.
+    """
+    message = await db.get(ChatMessage, message_id)
+    if message is None:
+        raise HTTPException(status_code=404, detail="Mesaj bulunamadı")
+    if not (_is_staff(current_user) or message.user_id == current_user.id):
+        raise HTTPException(status_code=403, detail="Bu mesajı sabitleme yetkin yok")
+
+    if payload.days is None and payload.pinned_until is None:
+        message.pinned_until = None
+        message.pinned_by_id = None
+    elif payload.pinned_until:
+        try:
+            hedef = datetime.fromisoformat(payload.pinned_until.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400, detail="Geçersiz tarih (ISO 8601 bekleniyor)"
+            ) from exc
+        if hedef.tzinfo is None:
+            hedef = hedef.replace(tzinfo=timezone.utc)
+        if hedef <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=400, detail="Sabitleme tarihi gelecekte olmalı"
+            )
+        message.pinned_until = hedef
+        message.pinned_by_id = current_user.id
+    else:
+        message.pinned_until = (
+            datetime.now(timezone.utc) + timedelta(days=payload.days)
+        )
+        message.pinned_by_id = current_user.id
+
+    await db.commit()
+    await db.refresh(message)
+    now = datetime.now(timezone.utc)
+    return _message_read(
+        message, now, next_week_start(now), current_user, _is_staff(current_user)
+    )
+
+
+@router.delete("/chat/messages/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_chat_message(
+    message_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Tek mesajı siler (yanlış mesaj düzeltmesi).
+
+    Yetki: yazan kişi kendi mesajını, staff her mesajı silebilir.
+    """
+    message = await db.get(ChatMessage, message_id)
+    if message is None:
+        raise HTTPException(status_code=404, detail="Mesaj bulunamadı")
+    if not (_is_staff(current_user) or message.user_id == current_user.id):
+        raise HTTPException(status_code=403, detail="Bu mesajı silme yetkin yok")
+    await db.delete(message)
+    await db.commit()
 
 
 @router.delete("/chat/messages", status_code=status.HTTP_204_NO_CONTENT)
@@ -192,11 +430,23 @@ async def clear_chat(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    """Sohbeti temizler (admin). Haftalık pencere zaten Pazartesi otomatik siliyor."""
+    """Sohbeti topluca temizler (admin).
+
+    SABİTLİ MESAJLAR SİLİNMEZ — sabitlemenin anlamı budur. Bir duyuruyu
+    toplu temizlikten korumak isterseniz önce sabitini kaldırmanız yeter.
+    """
+    simdi = datetime.now(timezone.utc)
+    korunur = (
+        ChatMessage.pinned_until.isnot(None) & (ChatMessage.pinned_until > simdi)
+    )
     if team_id is None:
-        await db.execute(delete(ChatMessage).where(ChatMessage.team_id.is_(None)))
+        await db.execute(
+            delete(ChatMessage).where(ChatMessage.team_id.is_(None), ~korunur)
+        )
     else:
-        await db.execute(delete(ChatMessage).where(ChatMessage.team_id == team_id))
+        await db.execute(
+            delete(ChatMessage).where(ChatMessage.team_id == team_id, ~korunur)
+        )
     await db.commit()
 
 

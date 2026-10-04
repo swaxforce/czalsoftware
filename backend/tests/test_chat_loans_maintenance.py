@@ -63,7 +63,10 @@ async def test_chat_messages_and_weekly_reset():
         assert rooms.status_code == 200
         assert any(r["team_id"] is None and r["message_count"] >= 1 for r in rooms.json())
 
-        # Ekip sohbeti: yalnız görev atanmış üye + staff.
+        # Ekip sohbeti: yalnız ekip ÜYESİ + staff.
+        # ÖNCEKİ DAVRANIŞ: üyelik "görev atanmış olmak"tan türetiliyordu.
+        # Artık üyelik `team_members` tablosunda açıkça tutulur; görev
+        # atamak tek başına sohbet erişimi vermez.
         team = await client.post(
             "/api/v1/teams", json={"name": "Sohbet Ekibi"}, headers=admin
         )
@@ -75,12 +78,28 @@ async def test_chat_messages_and_weekly_reset():
         )
         assert task.status_code == 201, task.text
 
+        # Görev atanmış olmak TEK BAŞINA üyelik saymaz: sohbet yazamaz.
+        denied_task_only = await client.post(
+            "/api/v1/chat/messages",
+            json={"content": "görevim var ama üye değilim", "team_id": team_id},
+            headers=junior,
+        )
+        assert denied_task_only.status_code == 403, denied_task_only.text
+
+        # Ekipte olmayan da yazamaz.
         denied = await client.post(
             "/api/v1/chat/messages",
             json={"content": "ben dışarıdan", "team_id": team_id},
             headers=outsider,
         )
         assert denied.status_code == 403
+
+        # Admin junior'ı EKİP ÜYESİ yapar; bundan sonra yazabilir.
+        add = await client.post(
+            f"/api/v1/teams/{team_id}/members",
+            json={"user_id": junior_id}, headers=admin,
+        )
+        assert add.status_code == 201, add.text
 
         allowed = await client.post(
             "/api/v1/chat/messages",

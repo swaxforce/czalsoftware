@@ -13,9 +13,16 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    assert len(revisions) == 19
-    # En son revision: sifre sifirlama jetonlari ("sifremi unuttum").
-    assert revisions[0].revision == "j6a7b8c9d0e1"
+    # 20: ekip uyeligi (team_members) + sohbet sabitleme alanlari eklendi.
+    assert len(revisions) == 20
+
+    # En son revision: ekip uyeligi + sohbet sabitleme.
+    assert revisions[0].revision == "k7l8m9n0o1p2"
+    takim_revision = next(r for r in revisions if r.revision == "k7l8m9n0o1p2")
+    assert "team_members" in takim_revision.doc
+    assert "pinned_until" in takim_revision.doc
+
+    # Onceki head: sifre sifirlama jetonlari ("sifremi unuttum").
     reset_revision = next(r for r in revisions if r.revision == "j6a7b8c9d0e1")
     assert "sifre sifirlama" in reset_revision.doc.lower()
     # Onceki head: kod arsivine gorsel (image_url) alani.

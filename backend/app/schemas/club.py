@@ -46,13 +46,41 @@ class TeamCreate(BaseModel):
     description: Optional[str] = Field(None, max_length=5000)
 
 
+class TeamUpdate(BaseModel):
+    """Ekip güncelleme (ad + açıklama). Boş bırakılan alan değişmez."""
+
+    name: Optional[str] = Field(None, min_length=2, max_length=120)
+    description: Optional[str] = Field(None, max_length=5000)
+
+
 class TeamRead(BaseModel):
     id: int
     name: str
     description: Optional[str] = None
     created_at: datetime
+    # Kullanıcının bu ekiple ilişkisi (arayüzde "katıl" düğmesi için).
+    is_member: bool = False
+    member_count: int = 0
+    can_access: bool = False
 
     model_config = ConfigDict(from_attributes=True)
+
+
+# ── Ekip üyeliği ───────────────────────────────────────────────────────────
+class TeamMemberCreate(BaseModel):
+    user_id: int = Field(..., ge=1)
+    # "uye" (varsayılan) veya "baskan" (görev dağıtabilir gibi rozet).
+    member_role: str = Field("uye", max_length=40)
+
+
+class TeamMemberRead(BaseModel):
+    id: int
+    team_id: int
+    user_id: int
+    user_name: str
+    user_role: str
+    member_role: str
+    added_at: datetime
 
 
 # ── Görevler ──────────────────────────────────────────────────────────────

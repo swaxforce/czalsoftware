@@ -11,7 +11,8 @@ from app.models.club import (
     ClubPlan, PlanStatus, Team, TeamTask, TaskStatus, TeamMessage, MessageKind,
 )
 from app.models.chat import (
-    ChatMessage, ChatScope, LoanRequest, LoanStatus, MaintenanceLog, MaintenanceKind,
+    ChatMessage, ChatScope, LoanRequest, LoanStatus, MaintenanceLog,
+    MaintenanceKind, TeamMember,
 )
 from app.models.note import Note, NoteKind
 from app.models.password_reset import (
@@ -28,7 +29,7 @@ __all__ = [
 	"ClubPlan", "PlanStatus", "Team", "TeamTask", "TaskStatus",
 	"TeamMessage", "MessageKind",
 	"ChatMessage", "ChatScope", "LoanRequest", "LoanStatus",
-	"MaintenanceLog", "MaintenanceKind",
+	"MaintenanceLog", "MaintenanceKind", "TeamMember",
 	"Note", "NoteKind",
 	"PasswordResetToken", "RESET_TOKEN_TTL_MINUTES",
 	"generate_reset_token", "hash_reset_token",

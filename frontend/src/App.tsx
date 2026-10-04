@@ -1136,7 +1136,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <form onSubmit={authMode === 'login' ? login : register}>
             {authMode === 'register' && (
               <>
-                <label>Ad Soyad<input value={regFullName} onChange={(e) => setRegFullName(e.target.value)} required placeholder="örn. Kerem Berk" /></label>
+                <label>Ad Soyad<input value={regFullName} onChange={(e) => setRegFullName(e.target.value)} required placeholder="örn. Ahmet Yılmaz" /></label>
                 <label>E-posta<input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required placeholder="ad@ornek.com" /></label>
                 <label>Telefon<input type="tel" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} required placeholder="05__ ___ __ __" /></label>
                 <label>Üyelik tipi
@@ -2712,7 +2712,61 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
     const u = users.find((x) => x.id === id)
     return u?.full_name || u?.username || `Üye #${id}`
   }
-  return (
+
+  // ── Ekip üyeliği yönetimi ─────────────────────────────────────────────
+  // "Ekip sohbeti yalnızca o ekipteki kişileri görsün" kuralının arayüz
+  // tarafı: hoca (admin/senior) kimleri ekibe alacağını buradan belirler.
+  const [members, setMembers] = useState<any[]>([])
+  const [memberMsg, setMemberMsg] = useState('')
+
+  async function loadMembers(team: number) {
+    try {
+      const data = await request(`/api/v1/teams/${team}/members`)
+      setMembers(Array.isArray(data) ? data : [])
+    } catch {
+      // Üye değilsek 403 döner; sessiz geç (erişim yoksa liste boş kalır).
+      setMembers([])
+    }
+  }
+  // Ekip değişince üye listesini tazele.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- loadMembers her render'da yeniden oluşur; bağımlılık yalnız teamId olmalı
+  useEffect(() => { if (teamId != null) void loadMembers(teamId) }, [teamId, request])
+
+  async function addMember(userId: number) {
+    if (teamId == null) return
+    try {
+      await request(`/api/v1/teams/${teamId}/members`, {
+        method: 'POST',
+        body: JSON.stringify({ user_id: userId }),
+      })
+      setMemberMsg('Üye eklendi.')
+      await Promise.all([loadMembers(teamId), refreshBoard(teamId)])
+    } catch (e) {
+      setMemberMsg(e instanceof Error ? e.message : 'Üye eklenemedi.')
+    }
+  }
+
+  async function removeMember(userId: number) {
+    if (teamId == null) return
+    const ok = await askConfirm({
+      title: 'Ekipten çıkarılsın mı?',
+      body: 'Bu kişi ekip sohbetini ve görev listesini göremeyecek.',
+      tone: 'danger',
+      confirmText: 'Çıkar',
+    })
+    if (!ok) return
+    try {
+      await request(`/api/v1/teams/${teamId}/members/${userId}`, { method: 'DELETE' })
+      setMemberMsg('Üye çıkarıldı.')
+      await Promise.all([loadMembers(teamId), refreshBoard(teamId)])
+    } catch (e) {
+      setMemberMsg(e instanceof Error ? e.message : 'Üye çıkarılamadı.')
+    }
+  }
+
+  // ──
+
+return (
     <div className="board-page">
       <section className="club-hero">
         <div>
@@ -2762,6 +2816,59 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
       )}
       {selected && (
         <div className="board-grid">
+          {/* ── Ekip üyeleri (staff yönetir) ─────────────────────────── */}
+          {staff && (
+            <section className="panel team-members-panel">
+              <div className="panel-head">
+                <div>
+                  <h2>👥 {selected.name} ekibi</h2>
+                  <p className="muted">
+                    Ekip sohbetini ve görevleri yalnız bu kişiler görür.
+                  </p>
+                </div>
+              </div>
+
+              <ul className="team-members">
+                {members.map((m) => (
+                  <li key={m.id}>
+                    <span>
+                      <b>{m.user_name}</b>
+                      <em className={`role-badge ${m.user_role}`}>{m.user_role}</em>
+                    </span>
+                    <button
+                      className="link-button"
+                      onClick={() => void removeMember(m.user_id)}
+                    >Çıkar</button>
+                  </li>
+                ))}
+                {members.length === 0 && (
+                  <li className="muted">Bu ekipte henüz üye yok.</li>
+                )}
+              </ul>
+
+              {/* Ekibe eklenebilecek kişiler: staff olmayanlar. */}
+              <details className="add-member">
+                <summary>+ Ekip üyesi ekle</summary>
+                <div className="add-member-list">
+                  {users
+                    .filter((u) => !members.some((m) => m.user_id === u.id))
+                    .map((u) => (
+                      <button
+                        key={u.id}
+                        onClick={() => void addMember(u.id)}
+                      >
+                        {u.full_name || u.username}
+                      </button>
+                    ))}
+                  {users.every((u) => members.some((m) => m.user_id === u.id)) && (
+                    <p className="muted">Tüm üyeler bu ekipte.</p>
+                  )}
+                </div>
+              </details>
+              {memberMsg && <p className="muted">{memberMsg}</p>}
+            </section>
+          )}
+
           <section className="panel tasks-panel">
             <div className="panel-head">
               <div>
@@ -2821,36 +2928,47 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
                       </div>
                       <strong>%{t.progress}</strong>
                     </div>
-                    <div className="progress-actions">
-                      <input
-                        type="range" min={0} max={100} step={5}
-                        value={t.progress}
-                        aria-label={`İlerleme: %${t.progress}`}
-                        onChange={(e) => {
-                          const value = Number(e.target.value)
-                          setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, progress: value } : x)))
-                        }}
-                        onBlur={(e) => {
-                          const value = Number(e.currentTarget.value)
-                          if (value !== t.progress) {
-                            void patchTask(t, {
-                              progress: value,
-                              status: value >= 100 ? 'done' : value > 0 ? 'in_progress' : 'open',
-                            })
-                          }
-                        }}
-                      />
-                      <button
-                        title="İlerlemeyi kaydet ve ekip akışında paylaş"
-                        onClick={() => void patchTask(t, {
+                    {/* Sürekli kullanılacak araç: sürükle-bırak bırakıldığında
+                        KENDİSİ kaydeder. Eskiden ayrı "Paylaş" düğmesi
+                        gerekiyordu; bu, her gün kullanılan bir ekranda
+                        gereksiz iki adım demekti. Sürükleme BİTMEDEN kaydetmiyoruz
+                        (aksi halde saniyede 20 istek gider); bırakınca (change)
+                        tek istek atılır. */}
+                    <input
+                      className="progress-range"
+                      type="range" min={0} max={100} step={5}
+                      value={t.progress}
+                      aria-label={`İlerleme: %${t.progress}`}
+                      onChange={(e) => {
+                        const value = Number(e.target.value)
+                        setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, progress: value } : x)))
+                      }}
+                      // `onMouseUp`/`onTouchEnd`: sürükleme bitti → kaydet.
+                      onMouseUp={() => {
+                        const el = document.activeElement
+                        void patchTask(t, {
                           progress: t.progress,
                           status: t.progress >= 100 ? 'done' : t.progress > 0 ? 'in_progress' : 'open',
-                        })}
-                      >
-                        Paylaş
-                      </button>
-                    </div>
-                    <p className="progress-hint">İlerlemeni kaydettiğinde ekip akışına otomatik mesaj düşer.</p>
+                        })
+                        void el
+                      }}
+                      onTouchEnd={() => {
+                        void patchTask(t, {
+                          progress: t.progress,
+                          status: t.progress >= 100 ? 'done' : t.progress > 0 ? 'in_progress' : 'open',
+                        })
+                      }}
+                      onKeyUp={(e) => {
+                        // Klavye ile de (ok tuşları) otomatik kaydeder.
+                        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+                          void patchTask(t, {
+                            progress: t.progress,
+                            status: t.progress >= 100 ? 'done' : t.progress > 0 ? 'in_progress' : 'open',
+                          })
+                        }
+                      }}
+                    />
+                    <p className="progress-hint">Kaydır ve bırak — ilerlemen otomatik kaydedilir ve ekibe düşer.</p>
                   </>
                 )
                 return (
@@ -3256,7 +3374,7 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
         <p className="eyebrow">İLETİŞİM</p>
         <h2>Ordexa Studios <em>ile iletişime geç</em></h2>
         <p>Kulüp üyeliği, ekipman talepleri ve iş birliği için bizimle iletişime geçin.</p>
-        <a className="primary-button contact-button" href="mailto:SWAXFORCE">SWAXFORCE</a>
+        <a className="primary-button contact-button" href="mailto:ordexastudios@gmail.com?subject=Kulüp%20Envanter%20—%20İletişim">ORDEXA</a>
         <p className="muted" style={{ marginTop: 18 }}>CZAL Software için Ordexa Studios tarafından geliştirildi · © 2026</p>
       </footer>
       </ClickSpark>
