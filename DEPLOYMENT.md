@@ -58,7 +58,7 @@ CORS_ORIGINS=https://klup-frontend.keremberkboy2.workers.dev,http://localhost:51
 
 | Modül | Davranış |
 | --- | --- |
-| 💬 Sohbet | Kulüp geneli + her ekip için ayrı oda. Mesajlar **7 gün sonra otomatik silinir**. Ekip odasına yalnız o ekibe atanmış üyeler ve staff yazabilir. Admin her odayı temizleyebilir. |
+| 💬 Sohbet | Kulüp geneli + her ekip için ayrı oda. Mesajlar **her pazartesi 00:00'da (UTC) otomatik silinir**; arayüzdeki geri sayım sıradaki pazartesiye işaret eder. Ekip odasına yalnız o ekibe atanmış üyeler ve staff yazabilir. Admin her odayı temizleyebilir. |
 | 🎒 Ödünç talepleri | Üye stoktaki ürünü ister → senior/admin onaylar (onayda stok düşer, zimmet açılır) veya gerekçeyle reddeder. Üye kendi talebini iptal edebilir. |
 | 🔧 Bakım günlüğü | Arıza kaydı açılınca ürün "bakımda" durumuna geçer (zimmetlenemez). Bakım bitince ürün otomatik kullanılabilir olur. |
 | 🗺️ Oda haritası | Konumlar SVG haritaya yerleştirilir; dolap tıklanınca raflar ve içindeki ürünler görünür. |

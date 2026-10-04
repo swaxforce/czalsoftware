@@ -1,4 +1,6 @@
 """Yetki sertlestirme: rol yukseltme engeli, disa aktarma yetkisi, urun miktar butunlugu."""
+import time
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
@@ -267,3 +269,62 @@ async def test_item_quantity_only_changes_via_movements():
         assert out.status_code in (200, 201), out.text
         listed = await client.get(f"/api/v1/items/{item_id}", headers=senior)
         assert listed.json()["quantity"] == 3
+
+
+@pytest.mark.asyncio
+async def test_role_permission_matrix():
+    """Üç rolün yetki tablosu tek yerde doğrulanır.
+
+    "Admin ve senior ekip kuramıyor" şikâyeti üzerine eklendi: asıl mesele
+    yetki değil, erişilebilirlikti. Buradaki tablo, senior'ın staff
+    işlemlerinin HEPSİNE açık olduğunu ve junior'ın hiçbirine açık
+    olmadığını sabitler. Yazma yetkisi = 201/403, okuma = 200/403.
+    """
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        admin = await register(client, "mat_admin", "admin")
+        senior = await register(client, "mat_senior", "senior")
+        junior = await register(client, "mat_junior", "junior")
+        # register() bu dosyada (headers, user_id) tuple'ı döndürür.
+        h = {"junior": junior[0], "senior": senior[0], "admin": admin[0]}
+
+        # Bu test kendi kayıtlarını üretir; DB testler arası sıfırlanmadığı için
+        # önceki koşuların bıraktığı satırları temizle. Aksi halde "zaten var"
+        # 400'ü çakışma yaratıyordu.
+        async with engine.begin() as conn:
+            await conn.execute(text("DELETE FROM teams WHERE name LIKE 'Matris %'"))
+            await conn.execute(text("DELETE FROM categories WHERE name LIKE 'Matris %'"))
+
+        # Üç rol AYNI kaydı denediği için gövde rol başına değişmeli.
+        def uniq(ad: str, rol: str) -> str:
+            return f"Matris {ad} ({rol})"
+
+        # Yazma işlemlerinin gövdesi role göre üretilir: üç rol aynı kaydı
+        # denediği için tek bir sabit gövde "zaten var" 400'ü üretirdi.
+        yazma = {
+            "ekip kur": lambda r: {"name": uniq("Ekip", r)},
+            "kategori ekle": lambda r: {"name": uniq("Kat", r)},
+            "ürün ekle": lambda r: {"name": uniq("Ürün", r)},
+        }
+
+        # (ad, metot, yol, junior, senior, admin)
+        matris = [
+            ("ekip kur", "POST", "/api/v1/teams", 403, 201, 201),
+            ("kategori ekle", "POST", "/api/v1/categories", 403, 201, 201),
+            ("ürün ekle", "POST", "/api/v1/items", 403, 201, 201),
+            ("sohbet yaz", "POST", "/api/v1/chat/messages", 201, 201, 201),
+            ("audit görüntüle", "GET", "/api/v1/audit-logs", 403, 200, 200),
+            ("kullanıcıları gör", "GET", "/api/v1/auth/users", 403, 200, 200),
+            ("bekleyen başvurular", "GET", "/api/v1/auth/users/pending", 403, 200, 200),
+        ]
+
+        for ad, metot, yol, jun, sen, adm in matris:
+            beklenen = {"junior": jun, "senior": sen, "admin": adm}
+            for rol, kod in beklenen.items():
+                govde = yazma[ad](rol) if ad in yazma else (
+                    {"content": "merhaba"} if metot == "POST" else None
+                )
+                r = await client.request(metot, yol, json=govde, headers=h[rol])
+                assert r.status_code == kod, (
+                    f"{ad} [{rol}]: beklenen {kod}, gelen {r.status_code} — {r.text[:120]}"
+                )

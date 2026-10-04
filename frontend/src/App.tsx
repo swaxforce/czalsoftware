@@ -1914,7 +1914,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           </div>
         </div>
       )}
-      {/* Yüzen sohbet: 7 günlük, kulüp geneli + ekip odaları */}
+      {/* Yüzen sohbet: haftalık (pazartesi temizlenir), kulüp + ekipler */}
       <ChatWidget request={request} me={me} staff={staff} askConfirm={askConfirm} />
       <PwaInstallHint />
     </main>

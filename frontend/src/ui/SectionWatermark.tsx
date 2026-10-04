@@ -76,6 +76,11 @@ const GLYPHS: Record<string, { label: string; paths: string[] }> = {
     label: 'kod arşivi',
     paths: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z', 'M9 13l2.5 2.5L16 11'],
   },
+  // Vitrin (3B): küp — three.js sahnesi / model kabı
+  showroom: {
+    label: 'vitrin',
+    paths: ['M12 2 3 7v10l9 5 9-5V7l-9-5z', 'M3 7l9 5 9-5', 'M12 12v10'],
+  },
   // Üyeler: rozet
   members: {
     label: 'üyeler',
