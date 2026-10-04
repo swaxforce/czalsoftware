@@ -32,17 +32,51 @@ def is_configured(explicit=None) -> bool:
 def frontend_url() -> str:
     """Şifre sıfırlama bağlantısının taban adresi (sonuçta '/' atılır)."""
     return (get_settings().FRONTEND_URL or "").rstrip("/")
+class SmtpUnreachable(Exception):
+    """SMTP sunucusuna ağ düzeyinde ulaşılamadı.
+
+    Ayrı sınıf çünkü bu bir "parola yanlış" (535) değil, tamamen farklı
+    ve düzeltmesi başka olan bir durum: platform ağ çıkışını engelliyor.
+    Yönetici testi bunu kullanıcıya olduğu gibi gösterir.
+    """
+
+
 def _deliver_via_smtp(message: EmailMessage) -> None:
     """SMTP'yi senkron calistirir (asagida thread icinden cagrilir).
     Gmail 587 + STARTTLS kullanır. 465 (SSL) Gmail'de desteklenmez; bu
     yüzden sabit STARTTLS ile gidiyoruz.
+
+    AĞ HATASI AYRIŞTIRILIR: Render gibi ücretsiz/paas ortamlarda
+    SMTP cikisi engellenmis olabilir ve `OSError: [Errno 101] Network is
+    unreachable` gelir. Bu bir kod hatasi DEGILDIR ama kullaniciya anlasilir
+    bir mesaj donmek gerekir, yoksa "535" sanilip parola aranir.
     """
     context = ssl.create_default_context()
     settings = get_settings()
-    with smtplib.SMTP(_smtp_host(), settings.SMTP_PORT, timeout=20) as server:
-        server.starttls(context=context)
-        server.login(_smtp_user(), _smtp_password())
-        server.send_message(message)
+    host, port = _smtp_host(), settings.SMTP_PORT
+    try:
+        with smtplib.SMTP(host, port, timeout=20) as server:
+            server.starttls(context=context)
+            server.login(_smtp_user(), _smtp_password())
+            server.send_message(message)
+    except (OSError, smtplib.SMTPException) as exc:
+        metin = str(exc)
+        # Errno 101 = ağ erişilemez (genelde platformun SMTP çıkışını
+        # engellemesi). 113 = host'a ulaşılamadı, -4 = arayüze ulaşılamadı.
+        if "101" in metin or "Network is unreachable" in metin:
+            raise SmtpUnreachable(
+                f"SMTP sunucusuna ulaşılamıyor ({host}:{port}). "
+                "Bu genelde platformun e-posta çıkışını engellemesidir "
+                "(Render ücretsiz plan Gmail'e 25/465 portlarından bağlanmayı "
+                "kısıtlar). E-posta gönderimi için ayrı bir SMTP sağlayıcısı "
+                "(ör. Resend, Brevo, Mailgun) ya da ücretli Render planı gerekir."
+            ) from exc
+        if "113" in metin or "Temporary failure" in metin or "timed out" in metin:
+            raise SmtpUnreachable(
+                f"SMTP sunucusuna ulaşılamıyor ({host}:{port}). "
+                "Ağ engeli veya sunucu erişilebilir değil."
+            ) from exc
+        raise
 async def send_mail(to: str, subject: str, body: str) -> bool:
     """Tek bir e-posta gönderir (async).
     SMTP BAĞLANTISI SENKRONDUR ve ağ üzerinde saniyeler sürebilir. FastAPI

@@ -517,7 +517,7 @@ const ModelViewer: FC<ViewerProps> = ({
   // ekrana bakmasin diye Canvas disinda bir katman gosterilir.
   const [durum, setDurum] = useState<'yukleniyor' | 'hata' | null>('yukleniyor');
   const durumMesaji = durum === 'hata'
-    ? 'Model yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.'
+    ? 'Model yüklenemedi. Sunucuya ulaşılamıyor olabilir — biraz sonra tekrar dene veya bağlantını kontrol et.'
     : '3B model yükleniyor…';
 
   const initYaw = deg2rad(defaultRotationX);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { NAV_GROUPS } from './Sidebar'
 import { SHOWROOM_MODELS, SHOWROOM_VIEWER_PROPS, viewTitles } from './App'
 import { defaultChatResetAt } from './Modules'
+import { DEPARTMENT_ORDER, normalizeDepartment } from './departments'
 
 /**
  * Kaynak dosyaları düz metin olarak okunur (Bileşen render edilmez).
@@ -218,5 +219,62 @@ describe('vitrin (3B) görünüm sözleşmesi', () => {
     // bileşenin JSX'i doğrudan doğrulanır.
     expect(appSource).toContain('aria-pressed={m.id === model.id}')
     expect(appSource).toContain('showroom-model-grid')
+  })
+})
+
+/**
+ * Ekip rehberi: kullanıcı "ayrı ayrı ekipler ve üyeleri görünsün" dedi.
+ * Düz liste yerine bölüm blokları olmalı; her üye tam olarak bir bölümde
+ * görünmeli (kayıp üye = yanlış bilgi).
+ *
+ * TeamDirectory `App.tsx` içinde tanımlı ve export edilmiyor; bu yüzden
+ * gruplama MANTIĞI kaynak metinden, görünüm ise normalizeDepartment ile
+ * bağımsız olarak doğrulanır.
+ */
+describe('ekip rehberi bölüm gruplaması', () => {
+  it('bölüm blokları için markup ve erişilebilir başlık kullanıyor', () => {
+    expect(appSource).toContain('team-group')
+    expect(appSource).toContain('team-group__title')
+    expect(appSource).toContain('aria-label={`${g.label} ekibi`}')
+  })
+
+  it('gruplama bölüm koduna göre yapılıyor (serbest metin değil)', () => {
+    // "Yazılım ekibi" gibi serbest metinler de doğru bölüme düşmeli.
+    expect(appSource).toContain('normalizeDepartment(m.team_role)')
+    expect(appSource).toContain('DEPARTMENT_ORDER.filter')
+  })
+
+  it('her üye tam bir bölüme düşüyor, hiçbiri kaybolmuyor', () => {
+    const uyeler = [
+      { team_role: 'Yazılım', name: 'A' },
+      { team_role: 'Mekanik', name: 'B' },
+      { team_role: 'Yazılım Ekibi', name: 'C' },
+      { team_role: 'Karışık', name: 'D' },
+      { team_role: 'Başkan', name: 'E' },       // tanınmayan → "Diğer"
+      { team_role: null, name: 'F' },          // bölüm yok → "Diğer"
+      { team_role: 'Diğer', name: 'G' },
+    ]
+    const gruplar = new Map<string, string[]>()
+    for (const u of uyeler) {
+      const code = normalizeDepartment(u.team_role) ?? 'diger'
+      gruplar.set(code, [...(gruplar.get(code) ?? []), u.name])
+    }
+    // Sıra sabit: yazılım → mekanik → karışık → diğer.
+    expect(DEPARTMENT_ORDER.filter((c) => gruplar.has(c)))
+      .toEqual(['yazilim', 'mekanik', 'karisik', 'diger'])
+    expect(gruplar.get('yazilim')).toEqual(['A', 'C'])
+    expect(gruplar.get('mekanik')).toEqual(['B'])
+    expect(gruplar.get('karisik')).toEqual(['D'])
+    // Tanınmayan görev ve bölümsüzler "Diğer"de birleşir, kaybolmaz.
+    expect(gruplar.get('diger')).toEqual(['E', 'F', 'G'])
+    // Her üye tam bir kez sayılmalı.
+    const toplam = [...gruplar.values()].reduce((n, l) => n + l.length, 0)
+    expect(toplam).toBe(uyeler.length)
+  })
+
+  it('kayıt formunda örnek isim yerine nötr ipucu var', () => {
+    // "örn. Ahmet Yılmaz" gerçek bir kişi izlenimi veriyordu; istenen metin.
+    expect(appSource).toContain('placeholder="İsim yazınız"')
+    expect(appSource).not.toContain('Ahmet Yılmaz')
   })
 })

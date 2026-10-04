@@ -16,9 +16,9 @@
   /* Ekranın bir bölümünü kaplar; çok büyük olursa sayfayı boğar. */
   width: min(62vh, 520px);
   height: min(62vh, 520px);
-  opacity: .11;
+  opacity: .22;
   stroke: var(--duo-1);
-  stroke-width: .9;
+  stroke-width: 1;
   stroke-linecap: round;
   stroke-linejoin: round;
   animation: watermark-float 26s ease-in-out infinite;
@@ -66,7 +66,7 @@
 }
 
 /* Karanlık temada filigran biraz daha görünür olsun (zemin zaten koyu). */
-:root[data-theme='dark'] .section-watermark__art { opacity: .16; }
+:root[data-theme='dark'] .section-watermark__art { opacity: .3; }
 
 /* Hareket azaltma tercihi: filigran yerinde durur, animasyon kapanır. */
 @media (prefers-reduced-motion: reduce) {
@@ -78,5 +78,5 @@
 
 /* Dar ekranda küçük motif: yazı alanını kapatmasın. */
 @media (max-width: 900px) {
-  .section-watermark__art { width: min(58vh, 380px); height: min(58vh, 380px); opacity: .06; }
+  .section-watermark__art { width: min(58vh, 380px); height: min(58vh, 380px); opacity: .14; }
 }

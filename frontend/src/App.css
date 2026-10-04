@@ -1450,15 +1450,19 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
    uygulanıyordu: aynı kartlar, aynı kenarlıklar, aynı hiyerarşi.
    Burada telefona ÖZGÜ bir düzen kuruluyor:
      • Yukarı yapışkan, cam (blur) üst bar — büyük başlık
-     • Sayfaları yatay kaydıran sekme şeridi (MobileTabs)
-     • Alttaki cam navigasyon, yükseltilmiş ikonlarla
+     • Sayfaları yatay kaydıran sekme şeridi (MobileTabs) — tek gezinme yolu
      • 44px+ dokunma alanları, kartlar tek/iki kolona
    Tema değişkenleri aynı kaldığı için iki temada da tutarlı çalışır. */
-/* Güvenli alan: iPhone çentiği + home bar. Alt navigasyon yüksekliği. */
+/* ── Alt navigasyon (Dock) KALDIRILDI ────────────────────────────────────
+   Mobilde tek gezinme yolu `MobileTabs` şeridi; altta ikinci bir bar
+   (Dock) kaldırıldı. Buna bağlı `--mnav-h` boşluk payları da temizlendi:
+   yüzen sohbet butonu, sohbet paneli, toast yığını ve PWA ipucu artık
+   yalnız güvenli alana (`--safe-b`) göre konumlanır. */
+
+/* Güvenli alan: iPhone çentiği + home bar. */
 :root {
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
-  --mnav-h: 68px;
 }
 @media (max-width: 900px) {
   /* Zemin: düz krem yerine çok hafif sıcak bir degrade. */
@@ -1594,9 +1598,9 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
     background: var(--lime);
     color: var(--lime-ink);
   }
-  /* ── İçerik: geniş kenar boşluğu, alt navigasyon için pay ───────── */
+  /* ── İçerik: geniş kenar boşluğu + güvenli alan payı ─────────────── */
   .content {
-    padding: 4px 16px calc(var(--mnav-h) + 28px + var(--safe-b));
+    padding: 4px 16px calc(28px + var(--safe-b));
   }
   /* ── Menü çekmecesi: yuvarlak köşeli "panel" hissi ───────────────── */
   .sidebar {
@@ -1868,6 +1872,20 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
 }
 /* ── Ekip rehberi ──────────────────────────────────────────── */
 .team-search { max-width: 340px; }
+/* Bölüm blokları: başlık + o bölümün üye kartları bir arada durur. */
+.team-group { display: grid; gap: 12px; }
+.team-group__title {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0;
+  font-size: 1.05rem; letter-spacing: .2px;
+}
+.team-group__title small {
+  display: grid; place-items: center;
+  min-width: 24px; height: 24px; padding: 0 7px;
+  border-radius: 999px;
+  background: var(--bg-soft); border: 1px solid var(--line);
+  font-size: .72rem; font-weight: 600; color: var(--muted);
+}
 .team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
 .team-card {
   display: grid; justify-items: center; gap: 5px;
@@ -2342,20 +2360,14 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 @media (max-width: 720px) {
   .chat-panel { right: 12px; left: 12px; width: auto; bottom: 80px; }
   .bar-row { grid-template-columns: 90px 1fr; }
-  /* ── Alt bar (Dock) çakışması ──────────────────────────────────────
-     Şikâyet: sohbet butonu "Envanter / Duyurular / Üyeler" ikonlarının
-     ÜSTÜNE denk geliyor, o ikonlara basılamıyordu.
-     Sebep: Dock `--mnav-h` (68px) + güvenli alan yüksekliğinde ve
-     `z-index: 70` ile dururken, `.chat-fab` sabit 14px'de kalıyordu.
-     Çözüm: alt barı bir "zemin" gibi düşün — yüzen her şey onun ÜSTÜNDE
-     ve `bottom` değeri alt barın yüksekliğini + payı içerecek şekilde
-     hesaplanır: `--mnav-h + --safe-b + pay`. */
+  /* ── Yüzen sohbet butonu ──────────────────────────────────────────
+     Altta sabit bir bar olmadığı için buton yalnız güvenli alanın
+     üstüne oturur; önceden bir alt barın yüksekliği kadar pay bırakılıyordu. */
   .chat-fab {
     right: 16px;
-    bottom: calc(var(--mnav-h) + var(--safe-b) + 16px);
+    bottom: calc(var(--safe-b) + 16px);
     width: 52px; height: 52px;
-    /* Dokunma alanı 52px; ikonların üstüne binmesin diye yatay pay. */
-    z-index: 72;   /* Dock'un (70) üstünde: her zaman basılabilir */
+    z-index: 72;   /* .chat-panel (61) üstünde: her zaman basılabilir */
     box-shadow: 0 8px 22px rgb(var(--duo-glow) / .5);
   }
   /* Sohbet açıkken FAB gizleniyordu: çekmede kapattıracak düğme
@@ -2366,9 +2378,10 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   .chat-fab.is-open {
     opacity: 1; pointer-events: auto;
     background: linear-gradient(135deg, var(--red), #ff8a5b);
-    z-index: 73;   /* .chat-panel (61) ve Dock (70) üstünde */
+    z-index: 73;   /* .chat-panel (61) üstünde */
   }
-  .chat-panel { bottom: calc(var(--mnav-h) + var(--safe-b) + 76px); }
+  /* Çekmece butonun hemen üstünde: birbirinin üstüne binmesin. */
+  .chat-panel { bottom: calc(var(--safe-b) + 76px); }
   .bar-row { grid-template-columns: 90px 1fr; }
   .room-svg svg { min-height: 220px; }
 }
@@ -2520,10 +2533,10 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 .pwa-hint__close:hover { background: var(--bg-soft); color: var(--ink); }
 .pwa-hint__close:focus-visible { outline: none; box-shadow: var(--ring); }
 @media (max-width: 768px) {
-  /* Alt barın üstüne çık: sohbet butonunun yanına sığmayınca tam yukarıda. */
+  /* Sohbet butonunun yanına sığmayınca tam yukarıda. */
   .pwa-hint {
     left: 12px; right: 12px;
-    bottom: calc(var(--mnav-h) + var(--safe-b) + 76px);
+    bottom: calc(var(--safe-b) + 76px);
     max-width: none;
   }
 }
@@ -2953,63 +2966,10 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
    ═════════════════════════════════════════════════════════════════ */
 /* ── ClickSpark kaplayıcısı: akışı bozmadan sadece konumlandırır ── */
 .click-spark { position: relative; width: 100%; }
-/* ── Mobil alt navigasyon (Dock): masaüstünde gizli ── */
-.app-dock { display: none; }
 @media (max-width: 768px) {
-  .app-dock {
-    display: block;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 70;
-    height: calc(var(--mnav-h) + var(--safe-b));
-    padding-bottom: var(--safe-b);
-    pointer-events: none;
-  }
-  .app-dock .dock-outer { pointer-events: auto; height: 100%; }
-  /* Cam yüzey: arkasındaki içerik bulanıklaşır, bar "yüzer" gibi durur. */
-  .app-dock .dock-panel {
-    height: var(--mnav-h) !important;
-    border-radius: 22px;
-    /* Sağ kenar payı büyütülür: yüzen sohbet butonu (sağ altta) son
-       ikonun ("Üyeler") üstüne binmesin. 5 ikon + pay dar ekrana sığmazsa
-       gap küçülür, ama çakışma hiçbir genişlikte olmamalı. */
-    margin: 0 76px 10px 12px;
-    background: color-mix(in srgb, var(--card) 78%, transparent);
-    -webkit-backdrop-filter: saturate(180%) blur(24px);
-    backdrop-filter: saturate(180%) blur(24px);
-    border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, .3);
-  }
-  /* Panel sola yaslanır: ortalı kalırsa sağdaki ikon butonun altında kalır. */
-  .app-dock .dock-outer { justify-content: flex-start; }
-  .app-dock .dock-panel { gap: .45rem; }
-  /* Etkin sekme yükselir ve koyulaşır: nerede olduğun belli olsun. */
-  .app-dock .dock-item {
-    width: 54px;
-    height: 50px;
-    border-radius: 16px;
-    font-size: 20px;
-  }
-  .app-dock .dock-item.active {
-    /* Etkin ikon ikili degrade + halo: masaüstü menüsüyle aynı kimlik. */
-    background: var(--duo-grad);
-    border-color: transparent;
-    transform: translateY(-3px);
-    box-shadow: 0 10px 24px -10px rgb(var(--duo-glow) / .9);
-  }
-  .app-dock .dock-item.active .dock-label { color: var(--ink); }
-  /* Alt barda etiket yerine ikon: dar ekranda metin sığmaz. */
-  .app-dock .dock-label { display: none; }
-  /* İçerik alt barın altında kalmasın (boşluğu .content veriyor).
-     Toast'lar da alt barın ÜSTÜNDE bitmeli; ayrıca sohbet butonuyla
-     yatay çakışmasınlar diye sağdan biraz içeri alınır. */
-  .toast-stack {
-    bottom: calc(var(--mnav-h) + var(--safe-b) + 76px);
-    right: 16px; left: 16px;
-    width: auto;
-  }
+  /* Toast'lar alttaki yüzen sohbet butonunun ÜSTÜNDE bitsin: alt bar
+     kalktı ama buton+panel yüzünden alt kenar hâlâ yoğun. */
+  .toast-stack { bottom: calc(var(--safe-b) + 76px); }
 }
 /* --- Dar telefonlar: ince ayarlar ------------------------------------ */
 @media (max-width: 390px) {
@@ -3026,15 +2986,11 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   .mtabs { padding-left: 14px; padding-right: 14px; }
   .topbar-title h2 { font-size: 18px; }
   .stats-grid, .bento-grid { grid-template-columns: 1fr; }
-  .app-dock .dock-panel { margin: 0 76px 8px 8px; }
 }
-/* Alt bar + yüzen buton birlikte dar ekranda: ikon küçülür, pay korunur.
-   Böylece sohbet butonu hiçbir genişlikte ikonun üstüne binmez. */
+/* Çok dar ekranda yüzen sohbet butonu biraz küçülür: kapatma/yazma alanı
+   daralmasın. */
 @media (max-width: 400px) {
-  .app-dock .dock-item { width: 46px; height: 44px; font-size: 18px; }
-  .app-dock .dock-panel { gap: .3rem; margin-right: 70px; }
   .chat-fab { width: 48px; height: 48px; right: 12px; }
-  .app-dock .dock-icon { font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar, .topbar, .mtab { transition: none; }
@@ -3106,9 +3062,9 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 .chat-panel-toggle h2 { margin: 0; }
 .chat-panel-toggle p { margin: 6px 0 0; }
 @media (max-width: 768px) {
-  /* Dar ekranda panel görev listesinin altında, alt navigasyonun ÜSTÜNDE
+  /* Dar ekranda panel görev listesinin altında, güvenli alanın üstünde
      kalmalı: boşluk bırakılır ve gövde kendi içinde kayar. */
-  section.chat-panel:not(.is-open) { margin-bottom: calc(var(--mnav-h) + 12px); }
+  section.chat-panel:not(.is-open) { margin-bottom: calc(12px + var(--safe-b)); }
   section.chat-panel:not(.is-open) .panel-collapse-body { max-height: 52vh; }
   .chat-panel-toggle p { font-size: 12px; }
 }

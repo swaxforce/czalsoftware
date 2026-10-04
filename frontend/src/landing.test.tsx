@@ -77,6 +77,27 @@ describe('bölüme göre filigran', () => {
     expect(html).toContain('aria-hidden="true"')
     expect(html).toContain('<title>üyeler</title>')
   })
+
+  it('bölüm yazılım/otomatik yazılım yazdığında o bölümün sembolünü seçer', () => {
+    // Kullanıcı isteği: üye listesinde "yazılım" yazan biri için filigran
+    // yazılım bölümü sembolü olmalı — SAYFA sembolü değil.
+    const kodlu = renderToStaticMarkup(<SectionWatermark view="overview" dept="Yazılım" />)
+    expect(kodlu).toContain('<title>yazılım bölümü</title>')
+    // Serbest metin de ("Yazılım ekibi") aynı bölüme düşmeli.
+    const serbest = renderToStaticMarkup(<SectionWatermark view="overview" dept="Yazılım Ekibi" />)
+    expect(serbest).toContain('<title>yazılım bölümü</title>')
+    // Bölümü olmayan kullanıcı sayfa sembolünü alır (yanlış bölüm göstermemek için).
+    const yok = renderToStaticMarkup(<SectionWatermark view="overview" dept="" />)
+    expect(yok).toContain('<title>panel özeti</title>')
+  })
+
+  it('her bölümün kendi animasyonlu motifi var', () => {
+    for (const code of ['yazilim', 'mekanik', 'karisik', 'diger'] as const) {
+      const html = renderToStaticMarkup(<SectionWatermark view="overview" dept={code} />)
+      expect(html, `${code} bölümü için filigran üretilmedi`).toContain('section-watermark__ring')
+      expect(html).toContain('section-watermark__glyph')
+    }
+  })
 })
 
 /**

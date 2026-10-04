@@ -14,13 +14,12 @@ import MobileTabs, { type MobileTabItem } from './MobileTabs'
 import ProfileCard from './ui/ProfileCard'
 import SectionWatermark from './ui/SectionWatermark'
 import AwayScreen from './ui/AwayScreen'
-import Dock from './ui/Dock'
 import ClickSpark from './ui/ClickSpark'
 import SpecularButton from './ui/SpecularButton'
 import { BentoCard } from './ui/MagicBento'
 import SwipeRow from './ui/SwipeRow'
 import { driveThumbnailUrl } from './imageUrl'
-import { departmentLabel, departmentSelectOptions } from './departments'
+import { DEPARTMENT_ORDER, departmentLabel, departmentSelectOptions, normalizeDepartment } from './departments'
 import { awayUntilFromMinutes, readAwayUntil, writeAwayUntil } from './away'
 // three.js + drei ~600KB'dır; KULLANICI SAYFASI AÇILANA KADAR İNDİRİLMEZ.
 // Bu yüzden vitrin görünümü `React.lazy` ile ayrı parçaya (chunk) konur.
@@ -1136,7 +1135,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <form onSubmit={authMode === 'login' ? login : register}>
             {authMode === 'register' && (
               <>
-                <label>Ad Soyad<input value={regFullName} onChange={(e) => setRegFullName(e.target.value)} required placeholder="örn. Ahmet Yılmaz" /></label>
+                <label>Ad Soyad<input value={regFullName} onChange={(e) => setRegFullName(e.target.value)} required placeholder="İsim yazınız" /></label>
                 <label>E-posta<input type="email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} required placeholder="ad@ornek.com" /></label>
                 <label>Telefon<input type="tel" value={regPhone} onChange={(e) => setRegPhone(e.target.value)} required placeholder="05__ ___ __ __" /></label>
                 <label>Üyelik tipi
@@ -1366,32 +1365,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           onDismissNotice={() => setNotice('')}
           onDismissError={() => setError('')}
         />
-        {/* Mobil alt navigasyon (React Bits Dock): en sık 5 sayfa. Masaüstünde
-            App.css ile gizlenir. Etiketler CSS'te kapatılır (yalnız ikon),
-            böylece dar ekranda 5 ikon rahat sığar. */}
-        <div className="app-dock">
-          <Dock
-            panelHeight={58}
-            baseItemSize={44}
-            magnification={62}
-            items={
-              (
-                [
-                  { view: 'overview', icon: '◈', label: 'Panel' },
-                  { view: 'inventory', icon: '📦', label: 'Stok' },
-                  { view: 'loans', icon: '🎒', label: 'Zimmet' },
-                  { view: 'club', icon: '📣', label: 'Duyurular' },
-                  { view: 'members', icon: '🪪', label: 'Üyeler' },
-                ] as const
-              ).map((x) => ({
-                icon: <span aria-hidden="true">{x.icon}</span>,
-                label: x.label,
-                onClick: () => go(x.view),
-                className: view === x.view ? 'active' : '',
-              }))
-            }
-          />
-        </div>
+        {/* Alt Dock kaldırıldı: mobilde tek gezinme yolu MobileTabs şeridi. */}
         {/* İlk veri gelene kadar iskelet: boş ekran yerine "yükleniyor" hissi. */}
         {!booted ? (
           <ContentSkeleton slowHint={slowBoot} />
@@ -2221,56 +2195,107 @@ function ShowroomPage() {
     </div>
   )
 }
-/** Ekip rehberi: kulup uyelileri herkese acik kisa liste. */
+/**
+ * Ekip rehberi: kulüp üyeleri ve EKLİPLERİ.
+ *
+ * Kullanıcı isteği: "ekiplerin ve üyelerinin olduğu rehber olsun". Düz bir
+ * üye listesi 'hangi ekipte kim var' sorusunu yanıtlamıyordu; bu yüzden
+ * üyeler `team_role` alanından bölüme göre gruplanır (aynı normalizasyon
+ * filigranın kullandığı `normalizeDepartment` ile — "Yazılım ekibi" gibi
+ * serbest metinler de doğru bölüme düşer).
+ *
+ * Tanınmayan bölüm metni olan üyeler (ör. "Başkan") "Diğer" başlığı altında
+ * toplanır; hiçbir üye kaybolmaz.
+ */
 function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
   const [query, setQuery] = useState('')
-  const filtered = members.filter((m) =>
-    `${m.name ?? ''} ${m.team_role ?? ''} ${m.role ?? ''}`.toLocaleLowerCase('tr-TR').includes(query.toLocaleLowerCase('tr-TR')))
+  const filtered = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase('tr-TR')
+    if (!q) return members
+    return members.filter((m) =>
+      `${m.name ?? ''} ${m.full_name ?? ''} ${m.team_role ?? ''} ${m.role ?? ''}`
+        .toLocaleLowerCase('tr-TR')
+        .includes(q))
+  }, [members, query])
+
+  /** Bölüm → o bölümdeki üyeler. Sıra `DEPARTMENT_ORDER`'a göre sabit. */
+  const groups = useMemo(() => {
+    const byCode = new Map<string, any[]>()
+    for (const m of filtered) {
+      const code = normalizeDepartment(m.team_role) ?? 'diger'
+      const list = byCode.get(code) ?? []
+      list.push(m)
+      byCode.set(code, list)
+    }
+    return DEPARTMENT_ORDER.filter((c) => byCode.has(c))
+      .map((code) => ({ code, label: departmentLabel(code), members: byCode.get(code)! }))
+  }, [filtered])
+
+  const total = filtered.length
   return (
     <div className="team-page">
       <section className="club-hero">
         <div>
           <p className="eyebrow">CZAL SOFTWARE EKİBİ</p>
           <h1>Ekip rehberi</h1>
-          <p className="muted">Kulüpteki arkadaşlarını ve rollerini buradan görebilirsin.</p>
+          <p className="muted">
+            Ekipler ve ekiplerdeki üyeler. Aramak için yazmaya başla; bölüm
+            başlıkları aramayla birlikte uyarlanır.
+          </p>
         </div>
-        <div className="club-counts"><span><b>{members.length}</b> üye</span></div>
+        <div className="club-counts">
+          <span><b>{groups.length}</b> ekip</span>
+          <span><b>{total}</b> üye</span>
+        </div>
       </section>
       <div className="toolbar team-search">
-        <input placeholder="İsim veya görev ara…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input
+          placeholder="İsim veya görev ara…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Ekip rehberinde ara"
+        />
       </div>
-      <div className="team-grid">
-        {filtered.map((m) => (
-          <article className="team-card" key={m.id}>
-            {/* Varsa gerçek fotoğraf; yoksa isimden üretilen avatar. */}
-            {m.avatar_url ? (
-              <img
-                className="avatar large"
-                src={driveThumbnailUrl(m.avatar_url)}
-                alt={m.name || m.full_name || 'Üye'}
-                loading="lazy"
-                onError={(e) => {
-                  const el = e.currentTarget as HTMLImageElement
-                  el.style.display = 'none'
-                  el.nextElementSibling?.removeAttribute('hidden')
-                }}
-              />
-            ) : null}
-            <span className="avatar large" hidden={!!m.avatar_url}>
-              {initials(m.name || m.full_name)}
-            </span>
-            <strong>{m.name || m.full_name || 'İsimsiz'}</strong>
-            <small>{m.team_role || m.role || 'Üye'}</small>
-            <span className="team-meta">{m.grade ? `${m.grade}` : m.category === 'student' ? 'Öğrenci' : (m.category ?? '')}</span>
-          </article>
-        ))}
-        {filtered.length === 0 && (
-          <p className="empty">
-            <span className="empty-illustration" aria-hidden="true">👥</span>
-            {query ? `"${query}" için eşleşen üye yok.` : (me ? 'Üye kayıtları henüz oluşturulmadı — admin üyeleri eklediğinde burada görünecek.' : 'Üye listesi mevcut değil.')}
-          </p>
-        )}
-      </div>
+      {/* Bölüm başlıkları: her ekip kendi üyeleriyle bir blok hâlinde. */}
+      {groups.map((g) => (
+        <section className="team-group" key={g.code} aria-label={`${g.label} ekibi`}>
+          <h2 className="team-group__title">
+            {g.label} <small>{g.members.length}</small>
+          </h2>
+          <div className="team-grid">
+            {g.members.map((m) => (
+              <article className="team-card" key={m.id}>
+                {/* Varsa gerçek fotoğraf; yoksa isimden üretilen avatar. */}
+                {m.avatar_url ? (
+                  <img
+                    className="avatar large"
+                    src={driveThumbnailUrl(m.avatar_url)}
+                    alt={m.name || m.full_name || 'Üye'}
+                    loading="lazy"
+                    onError={(e) => {
+                      const el = e.currentTarget as HTMLImageElement
+                      el.style.display = 'none'
+                      el.nextElementSibling?.removeAttribute('hidden')
+                    }}
+                  />
+                ) : null}
+                <span className="avatar large" hidden={!!m.avatar_url}>
+                  {initials(m.name || m.full_name)}
+                </span>
+                <strong>{m.name || m.full_name || 'İsimsiz'}</strong>
+                <small>{m.team_role || m.role || 'Üye'}</small>
+                <span className="team-meta">{m.grade ? `${m.grade}` : m.category === 'student' ? 'Öğrenci' : (m.category ?? '')}</span>
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
+      {filtered.length === 0 && (
+        <p className="empty">
+          <span className="empty-illustration" aria-hidden="true">👥</span>
+          {query ? `"${query}" için eşleşen üye yok.` : (me ? 'Üye kayıtları henüz oluşturulmadı — admin üyeleri eklediğinde burada görünecek.' : 'Üye listesi mevcut değil.')}
+        </p>
+      )}
     </div>
   )
 }
@@ -2299,8 +2324,8 @@ function PwaInstallHint() {
         setDeferred(null)
       }}>Yükle</button>
       {/* Kapatma düğmesi: "×" karakterine ve sınıfa güveniyordu — mobilde
-          alt barın (Dock) altında kaldığı için basılamıyordu. Artık
-          44x44 dokunma alanı var ve `z-index` alt barın üstünde. */}
+          alt kenar payının altında kalıp basılamıyordu. Artık 44x44 dokunma
+          alanı var ve güvenli alanın üstünde konumlanıyor. */}
       <button className="pwa-hint__close" aria-label="İpucu kapat" onClick={close}>×</button>
     </div>
   )

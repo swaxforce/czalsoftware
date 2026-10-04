@@ -13,6 +13,12 @@ email-validator==2.2.0
 python-multipart==0.0.32
 slowapi==0.1.10
 greenlet==3.2.2
+# Vitrin model proxy'si (app/api/v1/showroom.py) modeli uzak kaynaktan
+# indirmek icin httpx kullanir. Bu modul requirements.txt'te YOKSA
+# backend import sirasinda cokuyordu:
+#   ModuleNotFoundError: No module named 'httpx'
+# ve Render'a deploy "Exited with status 1" ile basarisiz oluyordu.
+httpx==0.28.1
 # starlette alt siniri: pip-audit'in isaretledigi eski surumlere dusmeyi engeller.
 # (fastapi 0.128 ust siniri zaten <0.51 tutar; burada bilinen guvenli tabani sabitliyoruz)
 starlette>=0.49.1,<0.51

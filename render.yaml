@@ -5,6 +5,18 @@ services:
     rootDir: backend
     plan: free
     healthCheckPath: /health
+    # ONEMLI: Alembic migration KESINLIKLE calismali. `team_members`,
+    # `chat_messages.pinned_until` gibi sutunlar bu adimla olusur; migration
+    # calismazsa backend "no such column" hatasiyla acilir ve ekip uyeligi /
+    # sabit mesaj ozellikleri sessizce bozulur.
+    #
+    # Docker tabanli oldugu icin `dockerCommand` yerine Docker image'inin
+    # CMD'si kullanilir. Dockerfile icindeki CMD zaten
+    #   alembic upgrade head && uvicorn ...
+    # seklindedir; bu yuzden asagidaki deger onu EZER. Ayni komutu acikca
+    # yaziyoruz ki Render dashboard'da gorulen deger ile Dockerfile
+    # arasinda karisiklik olmasin.
+    dockerCommand: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"
     envVars:
       # Veritabani baglantisi: ONCELIK SIRASI
       # 1) Render dashboard > Environment'da elle girilen DATABASE_URL (Neon/Supabase)

@@ -5,11 +5,17 @@ Kritik davranislar:
 - Jeton veritabaninda HAM HALIYLE saklanmaz, yalnizca SHA-256 ozeti tutulur.
 - Jeton TEK KULLANIMLIKTIR ve 30 dakika sonra gecersizlesir.
 - SMTP kapaliyken sistem cokmez.
+- SMTP AG HATASI (Errno 101) ile PAROLA hatasi (535) ayri sinif olarak
+  ayirt edilir; Render ucretsiz plani Gmail'e cikis engelliyorsa yonetici
+  "parolayi degistir" yerine dogru cozumu gorur.
 """
+
+import smtplib
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.core import mailer as mailer_mod
 from app.main import app
 
 
@@ -247,3 +253,115 @@ async def test_weak_new_password_is_rejected():
             json={"token": raw, "new_password": "12345678"},
         )
         assert response.status_code == 400, response.text
+
+
+# ── SMTP AĞ HATASI AYRIMI ───────────────────────────────────────────────
+# Render loglarinda görülen `OSError: [Errno 101] Network is unreachable`
+# bir parola hatası DEĞİLDİR: kimlik doğrulamadan önce, ağ katmanında
+# bağlantı kurulamıyor. Bu ayrım yanlışsa yönetici saatlerce "parolayı
+# değiştir" diye boşa uğraşır; doğru mesaj sağlayıcı/plan değişikliğini
+# işaret etmelidir.
+class _FakeSMTP:
+    """Bağlantı kurulur kurulmaz hata fırlatan sahte SMTP sunucusu."""
+
+    def __init__(self, *args, **kwargs):
+        raise OSError(101, "Network is unreachable")
+
+
+class _FakeSMTPTimeout:
+    """Baglanti kesisinde ortaya çikan hata (Errno 113 / timeout)."""
+
+    def __init__(self, *args, **kwargs):
+        raise OSError(113, "No route to host")
+
+
+class _FakeSMTPAuth:
+    """Baglanti acildi ama kimlik dogrulama basarisiz (535)."""
+
+    def __init__(self, *args, **kwargs):
+        raise smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted")
+
+
+@pytest.mark.parametrize(
+    "fake, beklenen_tur",
+    [
+        # Errno 101: ağ erişilemez → "platformun e-posta çıkışını engelliyor"
+        (_FakeSMTP, mailer_mod.SmtpUnreachable),
+        # Errno 113: yönlendirme yok → yine erişilemez
+        (_FakeSMTPTimeout, mailer_mod.SmtpUnreachable),
+        # 535: bağlantı açıldı, parola reddedildi → PAROLA hatası olarak kalmalı
+        (_FakeSMTPAuth, smtplib.SMTPAuthenticationError),
+    ],
+)
+def test_smtp_hata_turu_dogru_ayirtir(monkeypatch, fake, beklenen_tur):
+    """Ağ hatasi ile parola hatasi AYRI sinif olmali.
+
+    Kaynak: Render logundaki `OSError: [Errno 101] Network is unreachable`.
+    Bu bir parola hatası değil; ikisi birbirine karıştırılırsa yönetici
+    doğru çözümü (sağlayıcı/plan değişikliği) bulamaz.
+    """
+    monkeypatch.setattr(mailer_mod.smtplib, "SMTP", fake)
+    mesaj = mailer_mod.EmailMessage()
+    mesaj["From"] = "a@b.com"
+    mesaj["To"] = "c@d.com"
+    mesaj["Subject"] = "x"
+    mesaj.set_content("y")
+
+    with pytest.raises(beklenen_tur):
+        mailer_mod._deliver_via_smtp(mesaj)
+
+
+def test_ulasilamayan_smtp_hatasi_parola_dilimi_cesitlendirmiyor():
+    """101 hatası 535 gibi görünmemeli: "SmtpUnreachable" ayrı bir sınıf."""
+    assert not issubclass(mailer_mod.SmtpUnreachable, smtplib.SMTPException)
+
+
+@pytest.mark.asyncio
+async def test_ulasilamayan_smtp_yonetici_testine_gercek_nedeni_yazar(monkeypatch):
+    """Admin e-posta testi GERÇEK nedeni görmeli (bilgi sizmaz: yalnız admin ucu)."""
+    monkeypatch.setattr(mailer_mod, "is_configured", lambda *a, **k: True)
+    monkeypatch.setattr(mailer_mod.smtplib, "SMTP", _FakeSMTP)
+
+    ok, hata = await mailer_mod.send_mail_detailed("kime@example.com", "konu", "govde")
+    assert ok is False
+    assert "SmtpUnreachable" in hata
+    assert "platformun" in hata
+
+
+@pytest.mark.asyncio
+async def test_parola_hatasi_ayni_akista_kullaniciya_500_gitmez(monkeypatch):
+    """535 de akışı bozmamalı: kullanıcı yine 200 almalı."""
+    from sqlalchemy import select
+
+    from app.core.security import get_password_hash
+    from app.db.session import AsyncSessionLocal
+    from app.models.user import User
+
+    async def fake_send_mail(to, subject, body):
+        return True
+
+    monkeypatch.setattr("app.api.v1.auth.send_mail", fake_send_mail)
+    monkeypatch.setattr("app.api.v1.auth.mail_configured", lambda: True)
+    monkeypatch.setattr(mailer_mod.smtplib, "SMTP", _FakeSMTPAuth)
+
+    async with _client() as client:
+        async with AsyncSessionLocal() as db:
+            exists = (await db.execute(
+                select(User).where(User.email == "parolatesti@example.com")
+            )).scalar_one_or_none()
+            if not exists:
+                db.add(User(
+                    username="parolatesti",
+                    email="parolatesti@example.com",
+                    password_hash=get_password_hash("StrongPass123"),
+                    role="junior",
+                    active=True,
+                ))
+                await db.commit()
+
+        response = await client.post(
+            "/api/v1/auth/password-reset/request",
+            json={"identifier": "parolatesti@example.com"},
+        )
+        assert response.status_code == 200, response.text
+        assert "Eğer bu hesap kayıtlıysa" in response.json()["message"]

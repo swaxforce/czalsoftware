@@ -54,16 +54,16 @@ describe('bildirim zili', () => {
   })
 })
 /**
- * Alt bar (Dock) çakışması regresyon testi.
+ * Yüzen öğeler (sohbet butonu, PWA ipucu) alt çakışma regresyon testi.
  *
  * Şikâyet: mobilde yüzen sohbet butonu, alt bardaki "Envanter / Duyurular /
  * Üyeler" ikonlarının üstüne denk geliyor, o ikonlara basılamıyordu. Aynı
  * şekilde "çevrimdışı da kullanın" ipucu alt barın altında kaldığı için
  * kapatma düğmesine basılamıyordu.
  *
- * Düzeltmenin özü: yüzen öğeler artık sabit px yerine alt barın yüksekliğini
- * hesaba katıyor (`--mnav-h + --safe-b + pay`) ve alt barın ÜSTÜNDE
- * (`z-index: 72`) duruyor.
+ * NOT: Alt bar (Dock) sonradan kaldırıldı; bu testler onun üstüne binen
+ * yüzen öğelerin hâlâ basılabilir ve tek kopya olduğunu koruyor. Konum
+ * artık yalnız güvenli alana (`--safe-b`) göre hesaplanır.
  *
  * Neden DOM üzerinden test? Konumu belirleyen kurallar CSS'te; ancak CSS
  * metnini okumak bu ortamda mümkün değil (vitest `css: false` ile CSS'i

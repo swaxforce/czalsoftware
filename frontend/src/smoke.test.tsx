@@ -6,7 +6,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 
 
-import MobileTabs from './MobileTabs'
+import MobileTabs from './MobileTabs'
+/** Kaynak metni (`node:fs` tsconfig.app.json'da yasak → `?raw` sorgusu). */
+import appSource from './App.tsx?raw'
 
 
 
@@ -26,11 +28,12 @@ import { SPOTLIGHT_TARGET_CLASSES } from './ui/Spotlight'
 
 
 
- * Mobilde sol menü (sidebar) gizlidir; tek gezinme yolu iki şerittir:
+ * Mobilde sol menü (sidebar) gizlidir; tek gezinme yolu üstteki
+ * `MobileTabs` şerididir (alt `Dock` kaldırıldı).
 
 
 
- * üstteki `MobileTabs` (yatay kaydırmalı) ve alttaki `Dock`.
+ * `MobileTabs` şerididir (alt `Dock` kaldırıldı).
 
 
 
@@ -114,6 +117,19 @@ const mobileTabIds = [
 
 
 
+/**
+ * Alt bar (Dock) kaldırıldı: mobilde tek gezinme yolu `MobileTabs` şeridi.
+ * Altta ikinci bir gezinme barı geri gelirse ekranın altı iki kez gezinme
+ * alanı olur ve o şerit gereksizleşir. Kaynak metin `?raw` ile okunur
+ * (`node:fs` tsconfig.app.json'da yasak).
+ */
+describe('alt bar (Dock) kaldırıldı', () => {
+  it('uygulama kabuğunda alt Dock bulunmuyor', () => {
+    expect(appSource).not.toContain('app-dock')
+    expect(appSource).not.toContain("from './ui/Dock'")
+  })
+})
+
 describe('mobilde gezinilebilirlik', () => {
 
 

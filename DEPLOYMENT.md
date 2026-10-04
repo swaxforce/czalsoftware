@@ -14,6 +14,58 @@
 4. Oluşan API adresini not edin.
 5. Render dashboard'da `CORS_ORIGINS` değerini gerçek frontend adresiyle değiştirin.
 
+### Alembic migration (unutulursa site "no such column" ile açılır)
+
+Render Free'da Docker kullanıldığı için `render.yaml` içindeki `dockerCommand`
+migration'ı **her deploy'da otomatik** çalıştırır:
+
+```bash
+alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} ...
+```
+
+Bu yüzden normalde dashboard'dan hiçbir şey yapmanız gerekmez. Elle
+doğrulamak veya migration'ı ayrı çalıştırmak isterseniz **Render → backend
+servisi → Shell**:
+
+```bash
+cd backend
+alembic upgrade head
+alembic current     # beklenen: k7l8m9n0o1p2 (head)
+```
+
+> **Sonuç beklenmeyen bir sürüm çıkarsa** şemayı elle yamalamayın; önce
+> `alembic history` ile başlangıç revizyonunu kontrol edin. Depoda tek head
+> vardır (`k7l8m9n0o1p2`), doğru veritabanı Render/Neon PostgreSQL'idir —
+> yerel SQLite'a `alembic upgrade head` çalıştırmak eski bir migration ile
+> çakışır.
+
+`team_members` tablosu ve `chat_messages.pinned_until` sütunu bu adımla oluşur;
+migration çalışmazsa üye ekleme ve sabit mesaj sessizce bozulur.
+
+### Deploy sonrası doğrulama
+
+```bash
+curl https://<RENDER-ADRESI>/health
+curl https://<RENDER-ADRESI>/api/v1/showroom/models
+```
+
+İkincisi `{"models":["toycar","helmet","avocado","boombox"]}` dönmeli.
+Aralık boşsa veya 503 alıyorsanız backend henüz migration'ı bitirmemiştir
+(ilk istek 30-60 sn sürebilir). Vitrin tarayıcıda "Model yüklenemedi" diyorsa
+**önce `/api/v1/showroom/models` adresini elle açın**: sorun model dosyası
+değil, backend'in ayakta olmamasıdır.
+
+### Deploy logunda `ModuleNotFoundError: No module named 'httpx'`
+
+Vitrin model proxy'si `httpx` kullanır; bu paket `requirements.txt` içinde
+YOKSA backend import sırasında çöker ve Render "Exited with status 1" ile
+deploy'u düşürür. `backend/requirements.txt` içinde `httpx` satırı
+bulunmalıdır. Elle doğrulama:
+
+```powershell
+Select-String -Path backend/requirements.txt -Pattern '^httpx'
+```
+
 Render Free servisleri uzun süre istek gelmezse uykuya geçebilir. İlk istekte soğuk başlangıç gecikmesi normaldir. Dosya sistemi kalıcı değildir; kullanıcı yüklemeleri için ayrıca object storage kullanılmalıdır.
 
 ### CORS ayarı (en sık görülen hata)
