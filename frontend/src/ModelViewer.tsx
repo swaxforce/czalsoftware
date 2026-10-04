@@ -1,6 +1,6 @@
 import { type FC, Suspense, useRef, useLayoutEffect, useEffect, useMemo, useState } from 'react';
 import { Canvas, useFrame, useThree, invalidate } from '@react-three/fiber';
-import { OrbitControls, useProgress, Html, Environment, ContactShadows } from '@react-three/drei';
+import { OrbitControls, useProgress, Html, ContactShadows } from '@react-three/drei';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
@@ -67,6 +67,45 @@ const Loader: FC<{ placeholderSrc?: string }> = ({ placeholderSrc }) => {
   );
 };
 
+/**
+ * Model yüklenirken gösterilen tarayıcı-dışı katman.
+ *
+ * Neden Canvas içinde değil: model ~5.8 MB ve ağdan geliyor; kullanıcı
+ * "yükleniyor / indirilemedi" bilgisini DOM üzerinde görmeli (ekran
+ * okuyucu da duyabilmeli). `role="status"` + `aria-live` bu yüzden var.
+ */
+const StatusOverlay: FC<{ durum: 'yukleniyor' | 'hata' | null; mesaj: string }> = ({ durum, mesaj }) => {
+  if (!durum) return null;
+  /* Bilincli olarak INLINE stil: bu katman ModelViewer'a ait ve
+     App.css'e bagimli olmamalidir. ModelViewer her zaman lazy chunk
+     olarak yuklendigi icin global CSS henuz gelmemis olabilir ya da
+     bu bilesen baska bir yerde (orn. mobil vitrin) kullanilabilir;
+     boyle bir durumda mesaj katlanip okunmaz hale gelirdi. */
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        zIndex: 12,
+        display: 'grid',
+        placeItems: 'center',
+        padding: 20,
+        textAlign: 'center',
+        pointerEvents: 'none',
+        fontSize: 14,
+        fontWeight: durum === 'hata' ? 600 : 500,
+        color: durum === 'hata' ? '#ffd9d2' : '#e8ecf5',
+        background:
+          durum === 'hata' ? 'rgba(70,20,16,.62)' : 'rgba(10,13,20,.55)',
+      }}
+    >
+      {mesaj}
+    </div>
+  );
+};
+
 const DesktopControls: FC<{
   pivot: THREE.Vector3;
   min: number;
@@ -106,6 +145,8 @@ interface ModelInnerProps {
   autoRotate: boolean;
   autoRotateSpeed: number;
   onLoaded?: () => void;
+  /** Yukleniyor / hata durumu ust katmana bildirilir. */
+  onState?: (durum: 'yukleniyor' | 'hata' | null) => void;
 }
 
 const ModelInner: FC<ModelInnerProps> = ({
@@ -125,7 +166,8 @@ const ModelInner: FC<ModelInnerProps> = ({
   fadeIn,
   autoRotate,
   autoRotateSpeed,
-  onLoaded
+  onLoaded,
+  onState
 }) => {
   const outer = useRef<THREE.Group>(null!);
   const inner = useRef<THREE.Group>(null!);
@@ -147,6 +189,9 @@ const ModelInner: FC<ModelInnerProps> = ({
   useEffect(() => {
     let alive = true;
     setContent(null);
+    // Model buyuk (MB'larca) ve agdan geliyor: "yukleniyor" bilgisini
+    // ust katmana bildir, kullanici bos ekrana bakmasin.
+    onState?.('yukleniyor');
     let pending: Promise<THREE.Object3D | null>;
     if (ext === 'glb' || ext === 'gltf') {
       pending = new GLTFLoader().loadAsync(url).then((gltf) => gltf.scene);
@@ -159,10 +204,19 @@ const ModelInner: FC<ModelInnerProps> = ({
       pending = Promise.resolve(null);
     }
     pending
-      .then((obj) => { if (alive) setContent(obj ?? null); })
+      .then((obj) => {
+        if (!alive) return;
+        setContent(obj ?? null);
+        // Model gercekten nesne dondurmediyse (desteklenmeyen format
+        // vb.) sessizce bos sahne birakmak yerine hatayi goster.
+        if (!obj) onState?.('hata');
+        else onState?.(null);
+      })
       .catch((err: unknown) => {
         console.error('Model yuklenemedi:', url, err);
-        if (alive) setContent(null);
+        if (!alive) return;
+        setContent(null);
+        onState?.('hata');
       });
     return () => { alive = false; };
   }, [url, ext]);
@@ -228,6 +282,12 @@ const ModelInner: FC<ModelInnerProps> = ({
       }, 16);
       return () => clearInterval(id);
     } else onLoaded?.();
+
+    /* KRITIK: frameloop=demand kullanildigi icin sahne YALNIZCA
+       invalidate() cagrisiyla yeniden cizilir. Model az once eklendi ve
+       konumlandirildi; bu satir olmadan ilk kare modeli gormeden bos
+       ekran kalir (model degistirince de ayni sorun tekrarlar). */
+    invalidate();
   }, [content]);
 
   useEffect(() => {
@@ -448,10 +508,21 @@ const ModelViewer: FC<ViewerProps> = ({
   const rendererRef = useRef<THREE.WebGLRenderer>(null);
   const sceneRef = useRef<THREE.Scene>(null);
   const cameraRef = useRef<THREE.Camera>(null);
+  // Yukleniyor / hata durumu: model agdan geldigi icin kullanici bos
+  // ekrana bakmasin diye Canvas disinda bir katman gosterilir.
+  const [durum, setDurum] = useState<'yukleniyor' | 'hata' | null>('yukleniyor');
+  const durumMesaji = durum === 'hata'
+    ? 'Model yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.'
+    : '3B model yükleniyor…';
 
   const initYaw = deg2rad(defaultRotationX);
   const initPitch = deg2rad(defaultRotationY);
   const camZ = Math.min(Math.max(defaultZoom, minZoomDistance), maxZoomDistance);
+  /* `environmentPreset` props sozlesmesini korur ama artik CDN'den HDR
+     INDIRMEZ (o CDN 404 donuyordu ve sahne hic cizilmiyordu).
+     Deger yalnizca dolgu isiginin yogunlugunu ayarlar: 'none' en
+     dusuk, geri kalanlar ayni dengeli aydinlatma. */
+  const dolguCarpani = environmentPreset === 'none' ? 0.35 : 1;
 
   const capture = () => {
     const g = rendererRef.current,
@@ -488,6 +559,8 @@ const ModelViewer: FC<ViewerProps> = ({
         touchAction: 'pan-y pinch-zoom'
       }}
     >
+      <StatusOverlay durum={durum} mesaj={durumMesaji} />
+
       {showScreenshotButton && (
         <button
           onClick={capture}
@@ -520,12 +593,19 @@ const ModelViewer: FC<ViewerProps> = ({
         camera={{ fov: 50, position: [0, 0, camZ], near: 0.01, far: 100 }}
         style={{ touchAction: 'pan-y pinch-zoom' }}
       >
-        {environmentPreset !== 'none' && <Environment preset={environmentPreset as any} background={false} />}
+        {/* Ortam haritasi yerine SADECE yerel isiklar kullanilir.
+         *  drei <Environment preset=...> bir CDN'den HDR indirir ve o
+         *  CDN 404 dondugu icin sahne hic cizilmiyordu (bos ekran).
+         *  Dis aga bagimli kalmamak icin harita tamamen kaldirildi. */}
 
-        <ambientLight intensity={ambientIntensity} />
-        <directionalLight position={[5, 5, 5]} intensity={keyLightIntensity} castShadow />
-        <directionalLight position={[-5, 2, 5]} intensity={fillLightIntensity} />
-        <directionalLight position={[0, 4, -5]} intensity={rimLightIntensity} />
+        {/* Ortam haritasi olmadigi icin isiklar biraz daha guclu: eski
+         *  degerler haritanin ekledigi dolgu ışığını varsayıyordu ve
+         *  model simdi koyu görünürdü. */}
+        <ambientLight intensity={ambientIntensity * 2.2 * dolguCarpani} />
+        <hemisphereLight args={[0xffffff, 0x4a5568, 0.7]} />
+        <directionalLight position={[5, 5, 5]} intensity={keyLightIntensity * 2.4} castShadow />
+        <directionalLight position={[-5, 2, 5]} intensity={fillLightIntensity * 2} />
+        <directionalLight position={[0, 4, -5]} intensity={rimLightIntensity * 1.6} />
 
         <ContactShadows ref={contactRef as any} position={[0, -0.5, 0]} opacity={0.35} scale={10} blur={2} />
 
@@ -548,6 +628,7 @@ const ModelViewer: FC<ViewerProps> = ({
             autoRotate={autoRotate}
             autoRotateSpeed={autoRotateSpeed}
             onLoaded={onModelLoaded}
+            onState={setDurum}
           />
         </Suspense>
 

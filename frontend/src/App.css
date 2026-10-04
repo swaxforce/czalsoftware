@@ -2970,6 +2970,8 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   border-color: var(--line-strong);
 }
 .showroom-stage canvas { display: block; touch-action: pan-y pinch-zoom; }
+/* NOT: ModelViewer'in yukleniyor/hata katmani bilincli olarak INLINE
+   stil kullanir; bilesen global CSS'ten bagimsiz olmalidir. */
 .showroom-loading {
   margin: 0;
   padding: 40px 20px;

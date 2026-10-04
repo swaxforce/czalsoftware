@@ -25,6 +25,7 @@ import { awayUntilFromMinutes, readAwayUntil, writeAwayUntil } from './away'
 // three.js + drei ~600KB'dır; KULLANICI SAYFASI AÇILANA KADAR İNDİRİLMEZ.
 // Bu yüzden vitrin görünümü `React.lazy` ile ayrı parçaya (chunk) konur.
 const ModelViewer = lazy(() => import('./ModelViewer'))
+
 import './App.css'
 type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
 type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number; category_id?: number | null; specs?: string | null }
@@ -2108,7 +2109,9 @@ function CodeArchivePage({ request }: { request: (path: string, options?: Reques
  */
 type ShowroomModel = { id: string; label: string; icon: string; url: string; hint: string }
 /** Khronos glTF örnek modelleri (canlı CDN'den, CORS açık). */
-/** Vitrin modelleri (testler sözleşmeyi doğrulamak için dışa açık). */
+/** Vitrin modelleri (testler sözleşmeyi doğrulamak için dışa açık).
+ *  Sıralama bilinçli: en hafif modeller önce; varsayılan her zaman
+ *  ToyCar. Mobil/slow bağlantıda ilk açılış beklemesi kısalır. */
 export const SHOWROOM_MODELS: ShowroomModel[] = [
   {
     id: 'toycar',
@@ -2116,13 +2119,6 @@ export const SHOWROOM_MODELS: ShowroomModel[] = [
     icon: '🏎️',
     url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/ToyCar/glTF-Binary/ToyCar.glb',
     hint: 'Klasik araba — Vitrinin varsayılan modeli',
-  },
-  {
-    id: 'boombox',
-    label: 'Boombox',
-    icon: '📻',
-    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/BoomBox/glTF-Binary/BoomBox.glb',
-    hint: 'Taşınabilir müzik kutusu',
   },
   {
     id: 'helmet',
@@ -2137,6 +2133,13 @@ export const SHOWROOM_MODELS: ShowroomModel[] = [
     icon: '🥑',
     url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/Avocado/glTF-Binary/Avocado.glb',
     hint: 'Organik biçim modeli',
+  },
+  {
+    id: 'boombox',
+    label: 'Boombox',
+    icon: '📻',
+    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/BoomBox/glTF-Binary/BoomBox.glb',
+    hint: 'Taşınabilir müzik kutusu (büyük dosya, biraz beklenir)',
   },
 ]
 /** ModelViewer props sözleşmesi (testler bu alanları assert eder). */

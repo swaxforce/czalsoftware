@@ -129,6 +129,66 @@ describe('vitrin (3B) görünüm sözleşmesi', () => {
     expect(viewerSource).toContain('loadAsync')
   })
 
+  /**
+   * Regresyon: vitrin açılıyordu ama EKRAN BOŞ KALIYORDU. İki ayrı sebep
+   * vardı ve ikisi de geri gelirse test kırılır.
+   */
+  it('ölü CDN’e (drei Environment/HDR) bağlı değil', () => {
+    // drei <Environment preset> hdr'yi bir CDN'den indirir; o CDN 404
+    // döndüğü için sahne hiç çizilmiyordu. Harita tamamen kaldırılmalı.
+    // Yorum satırları hariç: JSX'te gerçekten kullanılmamalı.
+    const jsx = viewerSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+    expect(jsx).not.toMatch(/<Environment\b/)
+    expect(jsx).not.toMatch(/import \{[^}]*\bEnvironment\b[^}]*\} from '@react-three\/drei'/)
+    // Aydınlatma tamamen yerel ışıklarla yapılmalı.
+    expect(viewerSource).toContain('<ambientLight')
+    expect(viewerSource).toContain('<hemisphereLight')
+    expect(viewerSource).toContain('<directionalLight')
+  })
+
+  it('model eklendikten sonra sahne yeniden çiziliyor (invalidate)', () => {
+    // `frameloop="demand"`: model yerleştirildikten sonra invalidate()
+    // çağrılmazsa ilk kare boş kalır ve görüntü hiç gelmez.
+    expect(viewerSource).toContain('frameloop="demand"')
+    // Model yerleştirme effect'inin sonunda invalidate olmalı.
+    const effect = viewerSource.slice(
+      viewerSource.indexOf('const pivotW'),
+      viewerSource.indexOf('const pivotW') + 3000,
+    )
+    expect(effect, 'model yerleştirme effect\'i bulunamadı').toContain('invalidate()')
+  })
+
+  it('yükleniyor/hata durumu kullanıcıya gösteriliyor', () => {
+    // Model MB'larca ve ağdan geliyor; boş ekran yerine bilgi verilmeli.
+    expect(viewerSource).toContain('StatusOverlay')
+    expect(viewerSource).toContain('role="status"')
+    expect(viewerSource).toContain('3B model yükleniyor')
+    expect(viewerSource).toContain('Model yüklenemedi')
+    expect(viewerSource).toContain('onState')
+  })
+
+  /**
+   * Durum katmanı global CSS'e bağlı olmamalı. ModelViewer lazy chunk
+   * olarak yüklendiği için App.css henüz gelmemiş olabilir; o durumda
+   * "yükleniyor" yazısı biçimsiz ve köşede kalıyordu (headless Chrome
+   * ölçümünde bu görüldü ve düzeltildi).
+   */
+  it('durum katmanı global CSS olmadan da görünür (inline stil)', () => {
+    const konum = viewerSource.indexOf('const StatusOverlay')
+    expect(konum, 'StatusOverlay bulunamadi').toBeGreaterThan(-1)
+    const overlay = viewerSource.slice(konum, konum + 2000)
+    expect(overlay).toContain('position')
+    expect(overlay).toContain('zIndex')
+    // Global sınıfa bagli OLMAMALI:
+    expect(viewerSource).not.toContain('className={`model-status')
+  })
+
+  it('üretim kodunda test kancası yok (tree-shaking’e takılır)', () => {
+    // tools/vitrin_test.py kendi giris noktasini ayri derler; App.tsx'e
+    // test amacli export eklenirse Vite uretimde SILER.
+    expect(appSource).not.toContain('__vitrinRuntime')
+  })
+
   it('oyuncu birden fazla model sunar (varsayılan oyuncak araba)', () => {
     expect(SHOWROOM_MODELS.length, 'model listesinde 2+ model olmalı').toBeGreaterThanOrEqual(2)
     expect(SHOWROOM_MODELS[0].id, 'varsayılan model oyuncak araba olmalı').toBe('toycar')
