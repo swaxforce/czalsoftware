@@ -224,6 +224,11 @@ const ModelInner: FC<ModelInnerProps> = ({
   const pivotW = useRef(new THREE.Vector3());
   useLayoutEffect(() => {
     if (!content) return;
+    // `inner.current` henüz bağlanmamışsa (ilk render, ya da model
+    // değişip yeniden bağlanırken) erken çık. Aksi halde aşağıdaki
+    // `.position` erişimi null üzerinde çalışıp sahneyi komple düşürüyordu:
+    //   Uncaught TypeError: Cannot read properties of null (reading 'position')
+    if (!inner.current || !outer.current) return;
     const g = inner.current;
     g.updateWorldMatrix(true, true);
 

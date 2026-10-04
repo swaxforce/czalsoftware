@@ -131,6 +131,10 @@ const fieldHints: Record<string, string> = {
 }
 type Role = 'admin' | 'senior' | 'junior'
 const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+/* Vitrin model dosyalari da ayni API'den gelir: kullanici aginda
+   GitHub'a erisim yok (ERR_CONNECTION_RESET) ve model bos kaliyor.
+   `/api/v1` oneki zaten API sabitinin icinde mi diye bak. */
+const API_BASE = API.endsWith('/api/v1') ? API : `${API}/api/v1`
 const statusLabels: Record<ItemStatus, string> = {
   available: 'Kullanıma hazır',
   in_use: 'Zimmetli',
@@ -2108,37 +2112,46 @@ function CodeArchivePage({ request }: { request: (path: string, options?: Reques
  *    sözleşmeleri (View tipi, sekme listeleri, başlık) assert edilir.
  */
 type ShowroomModel = { id: string; label: string; icon: string; url: string; hint: string }
-/** Khronos glTF örnek modelleri (canlı CDN'den, CORS açık). */
-/** Vitrin modelleri (testler sözleşmeyi doğrulamak için dışa açık).
- *  Sıralama bilinçli: en hafif modeller önce; varsayılan her zaman
- *  ToyCar. Mobil/slow bağlantıda ilk açılış beklemesi kısalır. */
+/**
+ * Vitrin modelleri (testler sözleşmeyi doğrulamak için dışa açık).
+ *
+ * Neden KENDİ API'mizden? Modeller Khronos deposundan
+ * (`raw.githubusercontent.com`) doğrudan çekiliyordu; bazı ağlarda
+ * (mobil operatör, kurum ağı, VPN) bu adrese bağlantı
+ * `net::ERR_CONNECTION_RESET` ile KOPUYOR ve vitrin boş kalıyordu.
+ * Artık modeller backend tarafından indirilip disk önbelleğinden
+ * servis ediliyor (bkz. backend/app/api/v1/showroom.py); böylece
+ * kullanıcının ağı ne olursa olsun aynı dosya gelir.
+ *
+ * Sıralama bilinçli: en hafif modeller önce; varsayılan ToyCar.
+ */
 export const SHOWROOM_MODELS: ShowroomModel[] = [
   {
     id: 'toycar',
     label: 'Oyuncak araba',
     icon: '🏎️',
-    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/ToyCar/glTF-Binary/ToyCar.glb',
+    url: `${API_BASE}/showroom/models/toycar`,
     hint: 'Klasik araba — Vitrinin varsayılan modeli',
   },
   {
     id: 'helmet',
     label: 'Kask',
     icon: '🪖',
-    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/DamagedHelmet/glTF-Binary/DamagedHelmet.glb',
+    url: `${API_BASE}/showroom/models/helmet`,
     hint: 'Dokulu yüzey ve ışık testi modeli',
   },
   {
     id: 'avocado',
     label: 'Avokado',
     icon: '🥑',
-    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/Avocado/glTF-Binary/Avocado.glb',
+    url: `${API_BASE}/showroom/models/avocado`,
     hint: 'Organik biçim modeli',
   },
   {
     id: 'boombox',
     label: 'Boombox',
     icon: '📻',
-    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/BoomBox/glTF-Binary/BoomBox.glb',
+    url: `${API_BASE}/showroom/models/boombox`,
     hint: 'Taşınabilir müzik kutusu (büyük dosya, biraz beklenir)',
   },
 ]

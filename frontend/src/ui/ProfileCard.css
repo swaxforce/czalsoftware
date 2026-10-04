@@ -294,7 +294,11 @@
 
 
 
-  touch-action: none;
+    /* KRITIK: `touch-action: none` sayfadaki DIKEY kaydirmayi da
+     kilitliyordu; uye listesinde asagi inilemiyor, kullanici
+     kart kaydiryor saniyordu. Yatay hareket bize ait, dikey
+     tarayiciya: `pan-y` = dikey serbest, yatay cekis bize ait. */
+  touch-action: pan-y;
 
 
 

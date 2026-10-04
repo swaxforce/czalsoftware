@@ -114,6 +114,57 @@ admin hesabı oluşmamışsa giriş yapılamaz.
 | `senior` | Envanter, zimmet, içerik ekleme-düzenleme (eski adı `yetkili`) |
 | `junior` | Görüntüleme, arama, filtreleme (eski adı `çömez`) |
 
+### E-posta (Gmail / SMTP) — mesaj gelmiyorsa
+
+Parola sıfırlama e-postası **yalnızca** SMTP yapılandırılmışsa gider.
+Render'da **API servisine** (frontend'e DEĞİL) şu **dört** değişkeni ekleyin:
+
+| Değişken | Değer |
+| --- | --- |
+| `SMTP_USER` | Gmail adresiniz, ör. `kulup@gmail.com` |
+| `SMTP_PASSWORD` | **16 haneli uygulama parolası** (hesap şifresi DEĞİL) |
+| `SMTP_HOST` | `smtp.gmail.com` |
+| `SMTP_PORT` | `587` |
+
+`SMTP_HOST` ve `SMTP_PORT` için kodda varsayılan değerler vardır; bu
+yüzden çoğu durumda **bu ikisini ayarlamanız gerekmez**. Ancak Render'da
+`SMTP_HOST` bilerek boş bırakılırsa e-posta bilerek kapanır — bu yüzden
+değeri açıkça yazmak en güvenlisidir.
+
+**En sık yapılan hata:** Gmail hesap **şifresi** giriliyor. Gmail şifre
+sıfırlamayı/üçüncü taraf uygulama erişimini reddeder. Şunları yapın:
+
+1. Google hesabı → **Güvenlik** → **2 Adımlı Doğrulama**'yı AÇIN.
+2. Google Hesabı → **Güvenlik** → **Uygulama parolaları**.
+3. "Mail" için yeni bir parola üretin → **16 karakter**, ör. `abcd efgh ijkl mnop`.
+   Boşlukları silip **4'lü gruplar hâlinde** girin: `abcdefghijklmnop`.
+4. Bu değeri `SMTP_PASSWORD` olarak kaydedin.
+
+**Doğrulama (canlı ortamda tek yer):** Yönetici olarak
+**Ayarlar → Test e-postası gönder** düğmesine basın. Bu düğme
+`send_mail_detailed()`'ı çağırır ve Gmail'in **gerçek hata metnini**
+gösterir — en sık `535 5.7.8 Username and Password not accepted`
+(parola yanlış/yetki yok) ve `550 5.7.1` (gönderen adres doğrulanmamış).
+
+**Değişiklikten sonna:** Render'da **Manual Deploy → Deploy latest commit**
+ile servisi yeniden başlatın. Env değişikliği tek başına çalışan süreci
+güncellemez. Ayrıca Render Free servisleri uykudayken uyanması ~1 dk
+sürer; ilk deneme başarısız olursa bir kez daha deneyin.
+
+### Vitrin (3B) modelleri neden sunucudan geliyor?
+
+Modeller Khronos deposundan (`raw.githubusercontent.com`) doğrudan
+çekiliyordu; mobil operatör / kurum ağı / VPN kullanıcılarında bu adrese
+bağlantı `net::ERR_CONNECTION_RESET` ile **kopuyor** ve vitrin boş
+kalıyordu. Artık modeller backend tarafından indirilip disk önbelleğinden
+sunulur (`GET /api/v1/showroom/models/<id>`), böylece kullanıcının ağı ne
+olursa olsun aynı dosya gelir.
+
+Render Free'da dosya sistemi kalıcı olmadığı için ilk istekte model
+uzaktan indirilir (birkaç saniye), sonraki istekler önbellekten anında
+gelir. Model güncellenirse önbellek temizlenir. Render instance'ı
+yeniden başladığında ilk açılış biraz yavaş olabilir — normal.
+
 ## Cloudflare Pages ile frontend
 
 1. Cloudflare Pages > **Create a project** ile GitHub repository'yi bağlayın.

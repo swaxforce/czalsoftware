@@ -5,6 +5,11 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#0b0e1c" />
+    <!-- PWA kurulabilirliği: `mobile-web-app-capable` STANDART etikettir,
+         `apple-mobile-web-app-capable` ise eski (iOS) karşılığıdır. İkisi de
+         gerekir; yalnız Apple etiketi varken Chrome "deprecated" uyarısı
+         veriyordu. -->
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Kulüp Kulüp" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

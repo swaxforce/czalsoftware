@@ -192,9 +192,13 @@ describe('vitrin (3B) görünüm sözleşmesi', () => {
   it('oyuncu birden fazla model sunar (varsayılan oyuncak araba)', () => {
     expect(SHOWROOM_MODELS.length, 'model listesinde 2+ model olmalı').toBeGreaterThanOrEqual(2)
     expect(SHOWROOM_MODELS[0].id, 'varsayılan model oyuncak araba olmalı').toBe('toycar')
-    // Her model gerçek bir glTF dosyasına işaret etmeli (.glb/.gltf/.fbx/.obj).
     for (const m of SHOWROOM_MODELS) {
-      expect(m.url, `${m.id} model URL'si geçersiz`).toMatch(/^https:\/\/\S+\.(glb|gltf|fbx|obj)$/)
+      // Modeller KENDİ API'mizden gelir: kullanıcı ağında GitHub'a
+      // erişim yok (ERR_CONNECTION_RESET) ve vitrin boş kalıyordu.
+      // Dış CDN adresi geri gelirse bu test kırılır.
+      expect(m.url, `${m.id} model URL'si kendi API'mizi göstermeli`)
+        .toContain(`/api/v1/showroom/models/${m.id}`)
+      expect(m.url, `${m.id} dış CDN kullanmamalı`).not.toMatch(/^https?:\/\/(?!127\.0\.0\.1)/)
       expect(m.label.length, `${m.id} etiketi boş`).toBeGreaterThan(0)
     }
     // Kimlikler benzersiz olmalı (aksi halde seçim karışır).

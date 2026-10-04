@@ -42,8 +42,14 @@ alembic/versions/__pycache__/
 
 # Build
 dist/
+dist_vitrin_test/
 build/
 *.egg-info/
+
+# tools/vitrin_test.py'nin ÜRETİMDE derlediği geçici dosyalar.
+# Bunlar test sırasında oluşturulur ve sonunda silinir; depoya girmemeli.
+__vitrin_giris__.tsx
+vite.vitrin-test.config.ts
 # Local tooling / scratch
 .pytmp/
 .tools/
