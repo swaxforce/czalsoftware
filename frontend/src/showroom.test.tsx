@@ -178,6 +178,41 @@ describe('vitrin (3B) görünüm sözleşmesi', () => {
     expect(viewerSource).toMatch(/\}, \[content, hazir\]\)/)
   })
 
+  /**
+   * REGRESYON: "vitrinde yakınlaştıramıyorum".
+   *
+   * Kök neden: `minZoomDistance`/`maxZoomDistance` SABİT 0.5–10 geliyordu.
+   * `autoFrame` modeli kadraja oturtup kamerayı model yarıçapına göre
+   * 30-60 birim geriye çekiyor; OrbitControls'in `maxDistance=10` değeri
+   * kamerayı 10 birime GERİ ITIYOR ve kullanıcı modele hiç yaklaşamıyordu.
+   * Büyük modellerde (12 MB ejderha) etki daha da belirgin.
+   *
+   * Düzeltme: model yüklendiğinde gerçek yarıçap hesaplanıp sınırlar
+   * [0.15r, 6r] aralığına otomatik ayarlanıyor; tüm kontrol yüzeyleri
+   * (düğme çubuğu, masaüstü ve dokunmatik kontroller) bu değerleri kullanıyor.
+   */
+  it('yakınlaştırma sınırları modele göre dinamik hesaplanıyor', () => {
+    // Sabit sınırlar yerine durumla tutulan dinamik sınırlar olmalı.
+    expect(viewerSource, 'dinamik zoom sınırı state\'i olmalı')
+      .toMatch(/const \[zoomSinir, setZoomSinir\] = useState/)
+    // autoFrame bloğu içinde gerçek yarıçapa göre sınır hesaplanmalı.
+    expect(viewerSource, 'zoom sınırları model yarıçapından türetilmeli')
+      .toMatch(/setZoomSinir\(\{/)
+    expect(viewerSource).toMatch(/min: Math\.max\(r \* 0\.15, 0\.01\)/)
+    expect(viewerSource).toMatch(/max: r \* 6/)
+    // Kontroller SABİT değerleri değil, ETKİN (dinamik) değerleri kullanmalı —
+    // aksi halde düzeltme işe yaramaz.
+    expect(viewerSource, 'dokunmatik zoom çubuğu dinamik sınır kullanmalı')
+      .toMatch(/min=\{etkinMin\}\s*max=\{etkinMax\}/)
+    expect(viewerSource, 'masaüstü kontrolleri dinamik sınır kullanmalı')
+      .toMatch(/<DesktopControls pivot=\{pivot\} min=\{etkinMin\} max=\{etkinMax\}/)
+    expect(viewerSource, 'dokunmatik kontrolleri dinamik sınır kullanmalı')
+      .toMatch(/<TouchControls pivot=\{pivot\} min=\{etkinMin\} max=\{etkinMax\}/)
+    // `autoFrame` açık olmalı: kapalıyken kadraj/zoom hesabı hiç çalışmaz.
+    expect(appSource, 'vitrin ModelViewer\'ına autoFrame verilmeli')
+      .toMatch(/<ModelViewer[\s\S]{0,600}?autoFrame/)
+  })
+
   it('yükleniyor/hata durumu kullanıcıya gösteriliyor', () => {
     // Model MB'larca ve ağdan geliyor; boş ekran yerine bilgi verilmeli.
     expect(viewerSource).toContain('StatusOverlay')
@@ -234,9 +269,15 @@ describe('vitrin (3B) görünüm sözleşmesi', () => {
     expect(appSource).not.toContain('__vitrinRuntime')
   })
 
-  it('oyuncu birden fazla model sunar (varsayılan oyuncak araba)', () => {
+  it('oyuncu birden fazla model sunar (varsayılan HAFİF model)', () => {
+    // Kullanıcı geri bildirimi: "vitrinde geç yükleniyor, hatta yüklenmiyor".
+    // Varsayılan model bu yüzden EN HAFİF olan olmalı (6 KB "box"),
+    // orta büyüklükteki "oyuncak araba" (5,5 MB) değil.
     expect(SHOWROOM_MODELS.length, 'model listesinde 2+ model olmalı').toBeGreaterThanOrEqual(2)
-    expect(SHOWROOM_MODELS[0].id, 'varsayılan model oyuncak araba olmalı').toBe('toycar')
+    expect(SHOWROOM_MODELS[0].id, 'varsayılan model en hafif model olmalı').toBe('box')
+    // Hafif varsayılan gerçekten hafif olmalı (1 MB altı).
+    expect(SHOWROOM_MODELS[0].kb ?? Infinity, 'varsayılan model 1 MB altında olmalı')
+      .toBeLessThan(1024)
     for (const m of SHOWROOM_MODELS) {
       // Modeller KENDİ API'mizden gelir: kullanıcı ağında GitHub'a
       // erişim yok (ERR_CONNECTION_RESET) ve vitrin boş kalıyordu.
@@ -245,6 +286,8 @@ describe('vitrin (3B) görünüm sözleşmesi', () => {
         .toContain(`/api/v1/showroom/models/${m.id}`)
       expect(m.url, `${m.id} dış CDN kullanmamalı`).not.toMatch(/^https?:\/\/(?!127\.0\.0\.1)/)
       expect(m.label.length, `${m.id} etiketi boş`).toBeGreaterThan(0)
+      // Boyut bildirimi eksiksiz olmalı: arayüz "yavaş" uyarısını bundan verir.
+      expect(m.kb, `${m.id} boyutu (kb) tanımlı olmalı`).toBeGreaterThan(0)
     }
     // Kimlikler benzersiz olmalı (aksi halde seçim karışır).
     const ids = SHOWROOM_MODELS.map((m) => m.id)

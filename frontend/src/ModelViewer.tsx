@@ -1,4 +1,4 @@
-import { type FC, Suspense, useRef, useLayoutEffect, useEffect, useMemo, useState } from 'react';
+import { type FC, Suspense, useRef, useLayoutEffect, useEffect, useMemo, useState, useCallback } from 'react';
 import { Canvas, useFrame, useThree, invalidate } from '@react-three/fiber';
 import { OrbitControls, useProgress, Html, ContactShadows } from '@react-three/drei';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -230,6 +230,8 @@ interface ModelInnerProps {
   onLoaded?: () => void;
   /** Yukleniyor / hata durumu ust katmana bildirilir. */
   onState?: (durum: 'yukleniyor' | 'hata' | null) => void;
+  /** autoFrame sonrasi model yaricapina gore zoom sinirlari (ust bilesene bildirilir). */
+  onZoomSinir?: (sinir: { min: number; max: number; uzaklik: number }) => void;
 }
 
 const ModelInner: FC<ModelInnerProps> = ({
@@ -250,7 +252,8 @@ const ModelInner: FC<ModelInnerProps> = ({
   autoRotate,
   autoRotateSpeed,
   onLoaded,
-  onState
+  onState,
+  onZoomSinir
 }) => {
   const outer = useRef<THREE.Group>(null!);
   const inner = useRef<THREE.Group>(null!);
@@ -378,6 +381,19 @@ const ModelInner: FC<ModelInnerProps> = ({
       persp.near = d / 10;
       persp.far = d * 10;
       persp.updateProjectionMatrix();
+
+      // Zoom sinirlarini modelin OLCEKLENMIS yaricapina gore ayarla.
+      // `fitR` modelin ekrandaki gercek yaricapidir; kamera `d` birimde
+      // durur. Sabit 0.5-10 araligi buyuk modellerde kamerayi geri itiyor,
+      // kucuk modellerde ise modelin icine sokup birbirine giriyordu.
+      // Aralik: modele 0.15 karindan (cok yakin) 6 katina kadar (tumune bak).
+      const r = Math.max(fitR, 1e-3);
+      // UST bilesene bildir: zoom cubugu ve OrbitControls burada.
+      onZoomSinir?.({
+        min: Math.max(r * 0.15, 0.01),
+        max: r * 6,
+        uzaklik: d,
+      });
     }
 
     /* optional fade-in */
@@ -634,13 +650,35 @@ const ModelViewer: FC<ViewerProps> = ({
   // Telefondaki yakınlaştırma düğmeleri kameraya bağlıdır: düğmelerin
   // "sınıra dayandım" durumu buradan okunur. `null` = sahne hazır değil.
   const [uzaklik, setUzaklik] = useState<number | null>(null);
+  // ⚠️ YAKINLAŞTIRMA SINIRLARI SABİT DEĞİLDİR (kullanıcı geri bildirimi:
+  //    "vitrinde yakınlaştıramıyorum").
+  //    `min/maxZoomDistance` props olarak 0.5–10 geliyordu. Model kadraja
+  //    oturtulunca `autoFrame` kamerayi modelin yaricapina gore ~30-60 birim
+  //    geriye cekiyor; OrbitControls'in `maxDistance=10` degeri kamerayi
+  //    10 birime GERI ITIYOR ve kullanici modele bir turunde hic
+  //    yaklasamiyor. Buyuk modellerde (12 MB ejderha) etki daha da belirgin.
+  //    Cozum: model yuklenince gercek yaricap hesaplanir ve sinirlar
+  //    [0.15*r, 6*r] araligina OTOMATIK ayarlanir. Kullanicinin gecersek
+  //    deger verirse o deger korunur.
+  const [zoomSinir, setZoomSinir] = useState<{ min: number; max: number } | null>(null);
+  // ModelInner icindeki autoFrame, gercek yaricapi buraya bildirir.
+  const zoomSinirBildir = useCallback(
+    (s: { min: number; max: number; uzaklik: number }) => {
+      setZoomSinir({ min: s.min, max: s.max });
+      setUzaklik(s.uzaklik);
+    },
+    [],
+  );
+  const etkinMin = zoomSinir?.min ?? minZoomDistance;
+  const etkinMax = zoomSinir?.max ?? maxZoomDistance;
   const durumMesaji = durum === 'hata'
     ? 'Model yüklenemedi. Sunucuya ulaşılamıyor olabilir — biraz sonra tekrar dene veya bağlantını kontrol et.'
     : '3B model yükleniyor…';
 
   const initYaw = deg2rad(defaultRotationX);
   const initPitch = deg2rad(defaultRotationY);
-  const camZ = Math.min(Math.max(defaultZoom, minZoomDistance), maxZoomDistance);
+  // Varsayilan kamera uzakligi da sinirlara gore kilitlenir.
+  const camZ = Math.min(Math.max(defaultZoom, etkinMin), etkinMax);
   /* `environmentPreset` props sozlesmesini korur ama artik CDN'den HDR
      INDIRMEZ (o CDN 404 donuyordu ve sahne hic cizilmiyordu).
      Deger yalnizca dolgu isiginin yogunlugunu ayarlar: 'none' en
@@ -693,8 +731,8 @@ const ModelViewer: FC<ViewerProps> = ({
           CSS'ten gelsin). Sahne hazır olmadan gösterilmez. */}
       {isTouch && durum === null && (
         <TouchZoomBar
-          min={minZoomDistance}
-          max={maxZoomDistance}
+          min={etkinMin}
+          max={etkinMax}
           uzaklik={uzaklik}
           onZoom={(delta) => {
             const cam = cameraRef.current as THREE.PerspectiveCamera | null
@@ -786,16 +824,17 @@ const ModelViewer: FC<ViewerProps> = ({
             autoRotateSpeed={autoRotateSpeed}
             onLoaded={onModelLoaded}
             onState={setDurum}
+            onZoomSinir={zoomSinirBildir}
           />
         </Suspense>
 
         {!isTouch && (
-          <DesktopControls pivot={pivot} min={minZoomDistance} max={maxZoomDistance} zoomEnabled={enableManualZoom} />
+          <DesktopControls pivot={pivot} min={etkinMin} max={etkinMax} zoomEnabled={enableManualZoom} />
         )}
         {/* Telefonda model döndürülebilir/yakınlaştırılabilir olmalı;
             yoksa sahne elle tutulan bir resim gibi duruyor. */}
         {isTouch && (
-          <TouchControls pivot={pivot} min={minZoomDistance} max={maxZoomDistance} />
+          <TouchControls pivot={pivot} min={etkinMin} max={etkinMax} />
         )}
       </Canvas>
     </div>

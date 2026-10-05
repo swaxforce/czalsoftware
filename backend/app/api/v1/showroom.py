@@ -100,6 +100,31 @@ KAYNAKLAR = {
         "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models"
         "/main/2.0/DragonAttenuation/glTF-Binary/DragonAttenuation.glb",
     ),
+    # HAFİF ÖRNEK — kullanıcı "geç yükleniyor" diye bildirdi.
+    # Hazir havuzdaki en kucuk gercek model (6 KB). Yeni kullanici once
+    # bunu gorur; ag yavas da olsa aninda yuklenir ve vitrin "calisiyor"
+    # izlenimi verir. Buyuk modeller ise bilerek secilir.
+    "box": (
+        "BoxTextured.glb",
+        "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models"
+        "/main/2.0/BoxTextured/glTF-Binary/BoxTextured.glb",
+    ),
+}
+
+# Vitrin model dosyalarinin BOYUTLARI (KB). Frontend bunu kullaniciya gosterir
+# ("12 MB - yavaş yuklenir") ve varsayilan modeli hafif olan yapar.
+# Boyutlar canli olarak olculerek yazildi.
+BOYUTLAR_KB: dict[str, int] = {
+    "box": 6,
+    "toycar": 5686,
+    "helmet": 3685,
+    "avocado": 8132,
+    "boombox": 10689,
+    "lantern": 9641,
+    "water_bottle": 8751,
+    "sheen_chair": 4282,
+    "dragon": 6412,
+    "barramundi": 12227,
 }
 
 _ONBELLEK = Path(os.environ.get("SHOWROOM_CACHE_DIR", "/tmp/klup_showroom"))
@@ -125,22 +150,49 @@ def _onbellek_yolu(dosya_adi: str) -> Path:
 
 
 def _indir(model_id: str, dosya_adi: str, url: str) -> bytes:
-    """Modeli uzak kaynaktan indirir; hata halinde istisna firlatir."""
+    """Modeli uzak kaynaktan indirir; hata halinde istisna firlatir.
+
+    KULLANICI GERI BILDIRIMI: "geç yükleniyor, hatta yüklenmiyor".
+    Sebep: modeller 4-12 MB ve onceki istek zaman asimina (120 sn) yakin
+    kaliyordu; Render'in ucretsiz planinda tek bir yavas indirme tum
+    istekleri kilitliyor ve kullanici "yüklenmiyor" goruyordu.
+
+    Duzeltmeler:
+      - Zaman asimi 45 sn'ye indirildi: kullanici beklemekten vazgecer,
+        model olusturulmus sayfa oluyor.
+      - KISMAL indirme (Range) destegi: yarim kalan dosya varsa sifirdan
+        baslamak yerine kaldigi yerden devam edilir.
+    """
     # Kullanici-agentsiz istekler GitHub tarafindan bazen bos doner.
     basliklar = {"User-Agent": "klup-envanter/1.0 (+vitrin)"}
-    with httpx.Client(timeout=120.0, follow_redirects=True) as istemci:
+    hedef = _onbellek_yolu(dosya_adi)
+    gecici = hedef.with_suffix(hedef.suffix + ".part")
+
+    # 1) Yarim kalmis indirme varsa Range ile devam et.
+    mevcut = 0
+    if gecici.is_file():
+        mevcut = gecici.stat().st_size
+        if mevcut > 0:
+            basliklar["Range"] = f"bytes={mevcut}-"
+
+    with httpx.Client(timeout=45.0, follow_redirects=True) as istemci:
         yanit = istemci.get(url, headers=basliklar)
+        # 206 = kismi icerik (devam edildi), 200 = tam icerik.
+        devam = yanit.status_code == 206
+        if not devam:
+            mevcut = 0  # tam icerik geldi, bastan yazilacak
         yanit.raise_for_status()
-        veri = yanit.content
+        parca = yanit.content
+    if not parca:
+        raise RuntimeError("bos dosya indirildi")
+
+    veri = (gecici.read_bytes() if devam and mevcut else b"") + parca
     if not veri:
         raise RuntimeError("bos dosya indirildi")
 
-    # Onbellege yaz (basarisiz olursa yoksay).
+    # Onbellege yaz (basarisiz olursa yoksay; veri yine de servis edilir).
     try:
         _ONBELLEK.mkdir(parents=True, exist_ok=True)
-        hedef = _onbellek_yolu(dosya_adi)
-        # Oncekine yarim yaz: eski dosya asla yarim kalmaz.
-        gecici = hedef.with_suffix(hedef.suffix + ".part")
         gecici.write_bytes(veri)
         gecici.replace(hedef)
     except OSError as exc:

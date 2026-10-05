@@ -40,9 +40,10 @@ logger = logging.getLogger("klup.api")
 # dogrular; eksigi varsa hangi tablonun eksik oldugunu net soyler.
 CRITICAL_TABLES = (
     "users", "categories", "items", "locations", "audit_logs",
-    "teams", "team_members", "chat_messages", "notes", "stock_movements",
+    "teams", "team_members", "team_tasks", "team_messages",
+    "chat_messages", "notes", "stock_movements",
     "equipment_assignments", "loan_requests", "announcements",
-    "achievements", "code_archive", "club_plans",
+    "achievements", "code_archive", "club_plans", "showroom_models",
 )
 
 

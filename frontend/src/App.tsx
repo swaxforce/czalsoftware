@@ -2026,7 +2026,16 @@ function CodeArchivePage({ request }: { request: (path: string, options?: Reques
  *    edilirse patlar. Bu yüzden testler bu görünümü render ETMEZ,
  *    sözleşmeleri (View tipi, sekme listeleri, başlık) assert edilir.
  */
-type ShowroomModel = { id: string; label: string; icon: string; url: string; hint: string }
+type ShowroomModel = {
+  id: string
+  label: string
+  icon: string
+  url: string
+  hint: string
+  /** Dosya boyutu (KB). Kullanıcıya "yavaş yüklenir" uyarısı göstermek ve
+   *  hafif modeli varsayılan yapmak için kullanılır. */
+  kb?: number
+}
 /**
  * Vitrin modelleri (testler sözleşmeyi doğrulamak için dışa açık).
  *
@@ -2042,67 +2051,88 @@ type ShowroomModel = { id: string; label: string; icon: string; url: string; hin
  */
 export const SHOWROOM_MODELS: ShowroomModel[] = [
   {
+    // Varsayilan model HAFIF olan: kullanici "gec yukleniyor, hatta
+    // yuklenmiyor" diye bildirdi. Hazir havuzdaki en kucuk model 6 KB
+    // (en buyuk 12 MB). Yeni ziyaretci once bunu gorur, vitrin aninda
+    // acilir; agir modeller bilerek secilir.
+    id: 'box',
+    label: 'Kutu',
+    icon: '📦',
+    url: `${API_BASE}/showroom/models/box`,
+    hint: 'Hızlı yüklenen örnek (6 KB) — vitrini denemek için ideal',
+    kb: 6,
+  },
+  {
     id: 'toycar',
     label: 'Oyuncak araba',
     icon: '🏎️',
     url: `${API_BASE}/showroom/models/toycar`,
-    hint: 'Klasik araba — Vitrinin varsayılan modeli',
+    hint: 'Klasik araba (5,5 MB — biraz beklenir)',
+    kb: 5686,
   },
   {
     id: 'helmet',
     label: 'Kask',
     icon: '🪖',
     url: `${API_BASE}/showroom/models/helmet`,
-    hint: 'Dokulu yüzey ve ışık testi modeli',
+    hint: 'Dokulu yüzey ve ışık testi (3,6 MB)',
+    kb: 3685,
   },
   {
     id: 'avocado',
     label: 'Avokado',
     icon: '🥑',
     url: `${API_BASE}/showroom/models/avocado`,
-    hint: 'Organik biçim modeli',
+    hint: 'Organik biçim modeli (8 MB — yavaş)',
+    kb: 8132,
   },
   {
     id: 'boombox',
     label: 'Boombox',
     icon: '📻',
     url: `${API_BASE}/showroom/models/boombox`,
-    hint: 'Taşınabilir müzik kutusu (büyük dosya, biraz beklenir)',
+    hint: 'Taşınabilir müzik kutusu (10,5 MB — yavaş)',
+    kb: 10689,
   },
   {
     id: 'lantern',
     label: 'Fener',
     icon: '🏮',
     url: `${API_BASE}/showroom/models/lantern`,
-    hint: 'Metal gövde ve aydınlatma testi',
+    hint: 'Metal gövde ve aydınlatma testi (9,4 MB — yavaş)',
+    kb: 9641,
   },
   {
     id: 'water_bottle',
     label: 'Şişe',
     icon: '🧴',
     url: `${API_BASE}/showroom/models/water_bottle`,
-    hint: 'Şeffaf malzeme (cam/plastik) testi',
+    hint: 'Şeffaf malzeme testi (8,5 MB — yavaş)',
+    kb: 8751,
   },
   {
     id: 'sheen_chair',
     label: 'Sandalye',
     icon: '🪑',
     url: `${API_BASE}/showroom/models/sheen_chair`,
-    hint: 'Kumaş/parlak yüzey (sheen) testi',
+    hint: 'Kumaş/parlak yüzey testi (4,2 MB)',
+    kb: 4282,
   },
   {
     id: 'dragon',
     label: 'Ejderha',
     icon: '🐉',
     url: `${API_BASE}/showroom/models/dragon`,
-    hint: 'Ağır model — yavaş yüklenir, iyi bağlantı ister',
+    hint: 'Ağır model (6,3 MB) — yavaş yüklenir',
+    kb: 6412,
   },
   {
     id: 'barramundi',
     label: 'Balık',
     icon: '🐟',
     url: `${API_BASE}/showroom/models/barramundi`,
-    hint: 'Organik yüzey ve pullu doku testi (büyük dosya)',
+    hint: 'Pullu doku testi (12 MB — en ağır, yavaş bağlantıda bekleme)',
+    kb: 12227,
   },
 ]
 /** ModelViewer props sözleşmesi (testler bu alanları assert eder). */
@@ -2123,7 +2153,9 @@ function ShowroomPage({
   // Yönetim diyalogları için (model silme onayı). Sayfanın geri kalanı
   // `request`'i App'ten prop olarak alır — tıpkı diğer sayfalar gibi.
   const { askConfirm } = useAsk()
-  const [modelId, setModelId] = useState('toycar')
+  // Varsayilan model HAFIF olan 'box' (6 KB): kullanici "gec yukleniyor"
+  // diye bildirdi. Ag yavas olsa bile saniyeler icinde acilir.
+  const [modelId, setModelId] = useState('box')
   // Kulüp modelleri: sunucudan gelen liste + yükleme formu durumu.
   const [yuklenenler, setYuklenenler] = useState<{
     id: number; name: string; description?: string | null; boyut: number
@@ -2183,6 +2215,7 @@ function ShowroomPage({
             url={model.url}
             width="100%"
             height="min(62vh, 520px)"
+            autoFrame
             {...SHOWROOM_VIEWER_PROPS}
           />
         </Suspense>
@@ -2206,9 +2239,21 @@ function ShowroomPage({
             >
               <span aria-hidden="true">{m.icon}</span>
               {m.label}
+              {/* Boyut rozeti: kullanici "gec yukleniyor" dedi; 8 MB ustu
+                  modelin secildigini ANLASIN diye isaretlenir. */}
+              {m.kb != null && m.kb >= 8000 && (
+                <em className="showroom-model-heavy">{(m.kb / 1024).toFixed(0)} MB</em>
+              )}
             </button>
           ))}
         </div>
+        {/* Secili model agirsa: bekleme olacagini onceden soyle. */}
+        {model.kb != null && model.kb >= 4000 && (
+          <p className="showroom-heavy-note">
+            ℹ️ Bu model {(model.kb / 1024).toFixed(1)} MB — yavaş internette
+            biraz bekleyebilir. Hızlı başlangıç için “Kutu” (6 KB) modelini seç.
+          </p>
+        )}
       </section>
 
       {/* ── Kulüp modelleri: yönetici kendi 3B modelini yükleyebilir ──

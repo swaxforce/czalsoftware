@@ -31,8 +31,23 @@ def test_model_listesi_basarili():
     assert r.status_code == 200, r.text
     assert set(r.json()["models"]) == {
         "toycar", "helmet", "avocado", "boombox",
-        "lantern", "water_bottle", "sheen_chair", "dragon", "barramundi",
+        "lantern", "water_bottle", "sheen_chair", "dragon",
+        "barramundi", "box",
     }
+
+
+def test_hafif_model_listede_ve_boyut_tablosunda():
+    """Kullanıcı "geç yükleniyor" dedi: hafif bir model (box) eklendi ve
+    tüm modellerin boyutu kayıtlı, böylece arayüz "yavaş" uyarısı verebiliyor."""
+    import app.api.v1.showroom as showroom
+
+    assert "box" in showroom.KAYNAKLAR
+    # Boyut tablosu her modeli kapsamalı (eksikse arayüz uyarı veremez).
+    for model_id in showroom.KAYNAKLAR:
+        assert model_id in showroom.BOYUTLAR_KB, f"{model_id} boyut tablosunda yok"
+    # Hafif model gerçekten en küçüğü olmalı.
+    en_kucuk = min(showroom.BOYUTLAR_KB, key=lambda k: showroom.BOYUTLAR_KB[k])
+    assert en_kucuk == "box", f"en hafif model box olmalı, {en_kucuk} çıktı"
 
 
 def test_bilinmeyen_model_404():

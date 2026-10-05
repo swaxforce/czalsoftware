@@ -2237,6 +2237,23 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   animation: chatIn .28s cubic-bezier(.2, .8, .3, 1);
 }
 @keyframes chatIn { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
+/* ── Vitrin: model boyut rozeti ve yavas-yukleme uyarisi ────────────────
+   Kullanici geri bildirimi: "gec yukleniyor, hatta yuklenmiyor". Modeller
+   6 KB - 12 MB araliginda; agir olan secildiginde bekleme olacagini
+   ONCEDEN soylemek, kullaniciya bos ekranda beklemekten iyi. */
+.showroom-model-heavy {
+  font-style: normal; font-size: .66rem; font-weight: 700;
+  margin-left: 6px; padding: 1px 6px; border-radius: 999px;
+  background: rgba(212, 84, 63, .16); color: var(--red, #d4543f);
+  border: 1px solid rgba(212, 84, 63, .35);
+}
+.showroom-heavy-note {
+  margin: 10px 0 0; padding: 9px 12px; border-radius: 10px;
+  background: rgba(107, 138, 253, .10);
+  border: 1px solid rgba(107, 138, 253, .28);
+  font-size: .82rem; color: var(--ink-soft);
+}
+
 /* ── Vitrin model YÜKLEME (admin) ─────────────────────────────────────────
    Kullanıcı talebi: kulübün 3B robot modellerini yükleyip inceleyebilsin.
    Form tek sütunda, telefonda da rahat tıklanır (44px dokunma hedefi). */

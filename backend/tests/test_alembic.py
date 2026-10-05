@@ -13,11 +13,17 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    # 21: vitrinden yuklenebilir 3B modeller (showroom_models) eklendi.
-    assert len(revisions) == 21
+    # 22: team_messages'a eksik kalan pinned_until/edited_at kolonlari eklendi.
+    #      (Bu olmadan ekip mesajlari 500 verir, ekip silme de patlar.)
+    assert len(revisions) == 22
 
-    # En son revision: kulup 3B model yukleme (showroom_models).
-    assert revisions[0].revision == "m1n2o3p4q5r6"
+    # En son revision: ekip mesaji sabitleme kolonlari.
+    assert revisions[0].revision == "n2o3p4q5r6s7"
+    pin_revision = next(r for r in revisions if r.revision == "n2o3p4q5r6s7")
+    assert "team_messages" in pin_revision.doc
+    assert "pinned_until" in pin_revision.doc
+
+    # Vitrin model yukleme (showroom_models).
     vitrin_revision = next(r for r in revisions if r.revision == "m1n2o3p4q5r6")
     assert "showroom_models" in vitrin_revision.doc
 
