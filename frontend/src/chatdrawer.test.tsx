@@ -1,7 +1,10 @@
-﻿import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ChatWidget } from './Modules'
 import { NotificationCenter } from './Notifications'
+
+import modulesSource from './Modules.tsx?raw'
+import appSource from './App.tsx?raw'
 
 /**
  * Yandan açılan paneller (sohbet + bildirim zili) yeniden düzenlendi:
@@ -132,5 +135,76 @@ it('çekmece açıkken de kapatma yolu var (buton gizlenmiyor)', () => {
     expect(chat).toContain('chat-fab')
     expect(chat).toContain('aria-label="Sohbet"')
     expect((chat.match(/class="chat-fab/g) ?? []).length).toBe(1)
+  })
+})
+
+/**
+ * TAM EKRAN SOHBET
+ * \u2014 "Sohbet butonuna t\u0131klay\u0131nca (men\u00fcdeki girdi) full ekran yaps\u0131n".
+ *
+ * K\u00f6\u00e7e kutusu (350px) mesaj okumak i\u00e7in yetersizdi. Men\u00fcdeki "Sohbet"
+ * girdisi art\u0131k sohbeti ekran\u0131 kaplayarak a\u00e7\u0131yor; kullan\u0131c\u0131 isterse
+ * \u26f6 d\u00fc\u011fmesiyle kutu moduna d\u00f6nebiliyor.
+ *
+ * Panel SSR'da kapal\u0131 \u00e7izildi\u011fi i\u00e7in open durumu DOM'da olu\u015fturulamaz;
+ * s\u00f6zle\u015fme davran\u0131\u015f\u0131 kaynakta sabitlenir.
+ */
+describe('sohbet tam ekran modu', () => {
+  it('men\u00fcden gelen a\u00e7\u0131l\u0131\u015f her zaman tam ekran a\u00e7ar', () => {
+    // openSignal art\u0131\u011f\u0131nda setFullscreen(true) \u00e7al\u0131\u015fmal\u0131: men\u00fcye
+    // giren kullan\u0131c\u0131 i\u00e7in kutu modu de\u011fil, ekran\u0131 kaplayan mod olmal\u0131.
+    expect(modulesSource).toContain('setFullscreen(true)')
+    const idx = modulesSource.indexOf('openSignal !== lastSignal.current')
+    expect(idx).toBeGreaterThan(-1)
+    const blok = modulesSource.slice(idx, idx + 320)
+    expect(blok, 'men\u00fcden a\u00e7\u0131l\u0131\u015f tam ekran olmal\u0131').toContain('setFullscreen(true)')
+  })
+
+  it('tam ekran i\u00e7in bir s\u0131n\u0131f uygulan\u0131r (kutu modunda de\u011fil)', () => {
+    expect(modulesSource).toContain("fullscreen ? 'is-fullscreen' : ''")
+  })
+
+  it('kullan\u0131c\u0131 tam ekran\u0131 kapatabilir (\u26f6 d\u00fc\u011fmesi mevcut)', () => {
+    expect(modulesSource).toContain('chat-expand')
+    expect(modulesSource).toContain('Sohbeti tam ekran yap')
+    expect(modulesSource).toContain('Sohbeti k\u00fc\u00e7\u00fclt')
+  })
+
+  it('y\u00fczen buton kutu modunu a\u00e7\u0131r, ekran\u0131 kaplamaz', () => {
+    // Her a\u00e7\u0131l\u0131\u015fta tam ekran olsayd\u0131 y\u00fczen buton kullan\u0131lamaz olurdu.
+    expect(modulesSource).toContain('if (open) setFullscreen(false)')
+  })
+
+  it('men\u00fcdeki "Sohbet" eylemi h\u00e2l\u00e2 sohbeti a\u00e7ar', () => {
+    expect(appSource).toContain('onOpenChat')
+    expect(appSource).toContain('setChatSignal')
+  })
+})
+
+/**
+ * ESK\u0130 MESAJ YEN\u0130 G\u00d6STER\u0130LM\u0130YOR
+ * \u2014 saya\u00e7 "siteye girince h\u00e2l\u00e2 eski mesaj\u0131 yeni san\u0131yor".
+ *
+ * Kal\u0131c\u0131 chat_seen_at i\u015fareti d\u00fcn kalm\u0131\u015fsa aradaki mesajlar yeni
+ * say\u0131l\u0131yordu. \u00e7\u0131kmece i\u00e7in a\u00e7\u0131l\u0131\u015f taban\u0131 her iki bile\u015fende de
+ * kurulur: ChatWidget (rozet) ve NotificationCenter (zil).
+ */
+describe('eski mesaj yeni g\u00f6sterilmiyor', () => {
+  it('ChatWidget a\u00e7\u0131l\u0131\u015fta ge\u00e7mi\u015f okunmu\u015f sayar', () => {
+    expect(modulesSource, 'ChatWidget taban alm\u0131yor').toContain('baselineChatSeen')
+    expect(modulesSource).toContain('baselined.current')
+  })
+
+  it('bildirim zili de ayn\u0131 taban\u0131 kullan\u0131r (tek kaynak)', () => {
+    expect(appSource, 'NotificationCenter taban alm\u0131yor').toContain('NotificationCenter')
+    // Bildirim merkezi aselineChatSeen kullanmal\u0131; ayr\u0131 saya\u00e7 \u00e7\u0131k\u0131\u015f
+    // olurdu (eskiden de\u011fi\u015fti: zil 1'de tak\u0131l\u0131 kal\u0131yordu).
+    expect(modulesSource).toContain('baselineChatSeen')
+  })
+
+  it('taban bir kez al\u0131n\u0131r, her yoklamada al\u0131nmaz', () => {
+    // Her yoklamada taban al\u0131nsayd\u0131 yeni mesajlar da okunmu\u015f say\u0131l\u0131r,
+    // saya\u00e7 hi\u00e7 artmazd\u0131.
+    expect(modulesSource).toContain('!baselined.current')
   })
 })

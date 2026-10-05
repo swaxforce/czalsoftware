@@ -2385,10 +2385,12 @@ function MembersPage({ directory, me }: { directory: DirectoryEntry[]; me: any |
                 title={departmentLabel(m.team_role) || roleName(m.role)}
                 handle={handle}
                 status={m.category ? categoryLabels[m.category] ?? m.category : 'Üye'}
-                /* "Notlara git" butonu kaldirildi: kartin altindaki kullanici
-                   seridini isimlerle birlestiriyor, isim altta gorusunmuyordu.
-                   Kullaniciya ulasmanin yolu kulup sohbeti. */
+                /* Alt isim kutusu (handle + "Çevrimiçi" + İletişim) çizilmez:
+                   kullanıcı "sadece alttaki isim yazan kutucuk olmayacak" dedi.
+                   İsim ve rol, fotoğrafın ÜSTÜNDE duruyor (aşağıdaki CSS). */
                 showUserInfo={false}
+                /* Bölüme göre değişen animasyonlu filigran kartın üstünde. */
+                dept={m.team_role}
               />
             )
           })}

@@ -124,10 +124,10 @@ describe('bölüme göre filigran', () => {
   })
 
   /**
-   * GÖRÜNÜRLÜK: filigran önce `z-index: 0` idi ve `.content` (z-index 1)
-   * üstüne çıkıyordu → üye sayfasında kartların altında tamamen kayboldu.
-   * Düzeltme: içeriğin ÜSTÜNDE (`z-index: 2`) ama `pointer-events: none`
-   * sayesinde tıklamayı engellemeyen katman.
+   * GÖRÜNÜRLÜK: filigran `z-index: 0` ile ARKADA durur; `.content`
+   * (`z-index: 1`) onun üstüne çizilir. Bir ara `z-index: 2` yapılmıştı;
+   * o zaman filigran butonların/tabloların ÜSTÜNE biniyordu — "arka plan
+   * öne geldi" şikâyetinin kaynağı. İçerik her zaman kazanmalıdır.
    *
    * Sözleşme testte sabitlenir: gövde `aria-hidden` (ekran okuyucu) ve
    * bileşen `pointer-events: none` olmazsa filigran erişilebilirliği bozar.

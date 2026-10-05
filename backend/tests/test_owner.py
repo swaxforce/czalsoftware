@@ -308,3 +308,99 @@ async def test_admins_keep_equal_powers_over_regular_members(
         # Rol değişikliği denetim kaydına düşmeli (yetki kaybı yok).
         audit = await client.get("/api/v1/audit-logs", headers=other_headers)
         assert audit.status_code == 200, audit.text
+
+@pytest.mark.asyncio
+async def test_owner_chat_messages_are_protected_from_other_staff(
+    bootstrap_test_password, monkeypatch
+):
+    """Kurucunun sohbet mesajina kimse dokunamaz (kullanici: "ben ana adminim").
+
+    Kullanici yonetimi zaten korumali ("Kurucu hesabi baska bir yonetici
+    tarafindan degistirilemez"), ancak SOHBETTE `can_modify = staff` idi: baska
+    bir admin kurucunun mesajini duzenleyebiliyor, silebiliyor ve sabitleyebiliyordu.
+    Burada ayni kural sohbete de uygulandigi sunucu tarafi sabitlenir.
+    """
+    async with _client() as client:
+        owner, owner_headers = await _create_owner(client, bootstrap_test_password, monkeypatch)
+        _, other_headers = await _create_admin(client, owner_headers)
+
+        # Kurucu bir mesaj yaziyor.
+        mesaj = (await client.post(
+            "/api/v1/chat/messages",
+            json={"content": "kurucu duyurusu"},
+            headers=owner_headers,
+        )).json()
+        mesaj_id = mesaj["id"]
+
+        # Kurucunun kendi mesaji: duzenleyebilir (kendisi yazdi).
+        own = await client.patch(
+            f"/api/v1/chat/messages/{mesaj_id}",
+            json={"content": "kurucu duyurusu (guncel)"},
+            headers=owner_headers,
+        )
+        assert own.status_code == 200, own.text
+
+        # BASKA BIR ADMIN: duzenleyemez, silemez, sabitleyemez.
+        edit = await client.patch(
+            f"/api/v1/chat/messages/{mesaj_id}",
+            json={"content": "ele gecirildi"},
+            headers=other_headers,
+        )
+        assert edit.status_code == 403, edit.text
+
+        pin = await client.post(
+            f"/api/v1/chat/messages/{mesaj_id}/pin",
+            json={"days": 30},
+            headers=other_headers,
+        )
+        assert pin.status_code == 403, pin.text
+
+        delete = await client.delete(
+            f"/api/v1/chat/messages/{mesaj_id}", headers=other_headers
+        )
+        assert delete.status_code == 403, delete.text
+
+        # Mesaj yerinde durmali ve icerigi degismemis olmali.
+        listed = await client.get("/api/v1/chat/messages", headers=other_headers)
+        assert listed.status_code == 200, listed.text
+        kayit = next(m for m in listed.json() if m["id"] == mesaj_id)
+        assert kayit["content"] == "kurucu duyurusu (guncel)", "icerik degistirilmemeli"
+
+        # Arayuz dugmeleri GOSTERMEMELI: `can_modify=False` (yetkiyi sunucu belirler).
+        assert kayit["can_modify"] is False, "baska admin mesaji duzenleyememeli"
+        assert kayit["can_pin"] is False, "baska admin mesaji sabitleyememeli"
+
+        # Kurucu kendi mesajini silebilir (kendi mesaji, sadece o).
+        silindi = await client.delete(
+            f"/api/v1/chat/messages/{mesaj_id}", headers=owner_headers
+        )
+        assert silindi.status_code == 204, silindi.text
+
+
+@pytest.mark.asyncio
+async def test_owner_messages_survive_other_admin_chat_cleanup(
+    bootstrap_test_password, monkeypatch
+):
+    """Toplu sohbet temizligi kurucunun mesajlarini silmemeli."""
+    async with _client() as client:
+        owner, owner_headers = await _create_owner(client, bootstrap_test_password, monkeypatch)
+        _, other_headers = await _create_admin(client, owner_headers)
+
+        kurucu_mesaj = (await client.post(
+            "/api/v1/chat/messages",
+            json={"content": "kurucunun kalici notu"},
+            headers=owner_headers,
+        )).json()
+        diger_mesaj = (await client.post(
+            "/api/v1/chat/messages",
+            json={"content": "admin mesaji"},
+            headers=other_headers,
+        )).json()
+
+        temizlik = await client.delete("/api/v1/chat/messages", headers=other_headers)
+        assert temizlik.status_code == 204, temizlik.text
+
+        kalan = await client.get("/api/v1/chat/messages", headers=owner_headers)
+        ids = [m["id"] for m in kalan.json()]
+        assert kurucu_mesaj["id"] in ids, "kurucunun mesaji toplu temizlikte silinmemeli"
+        assert diger_mesaj["id"] not in ids, "normal mesaj silinmeliydi"

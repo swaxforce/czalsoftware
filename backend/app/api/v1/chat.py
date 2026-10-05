@@ -92,6 +92,27 @@ def _is_staff(user: User) -> bool:
     return user.role.value in ("admin", "senior")
 
 
+def _owns_message(message: ChatMessage, viewer: User) -> bool:
+    """Bu mesajı gören kişi kurucu (`is_owner`) mı?
+
+    Kurucu koruması: kimse kurucunun mesajını düzenleyemez, silemez veya
+    sabitleyemez — hatta BAŞKA BİR ADMIN bile. Kullanıcı yönetiminde aynı
+    kural zaten var (`auth.py`: "Kurucu hesabı başka bir yönetici tarafından
+    değiştirilemez"); sohbette ise `can_modify = staff` olduğu için bu boşluk
+    vardı. Kurucunun kendi mesajı yine kendi tarafından yönetilebilir.
+    """
+    author = message.user
+    return bool(author is not None and getattr(author, "is_owner", False))
+
+
+def _may_touch_message(message: ChatMessage, viewer: User) -> bool:
+    """Mesajı düzenleme/silme/sabitleme yetkisi (staff VEYA yazan kişi)."""
+    if _owns_message(message, viewer):
+        # Kurucunun mesajına yalnızca kurucu dokunabilir.
+        return message.user_id == viewer.id
+    return _is_staff(viewer) or message.user_id == viewer.id
+
+
 async def _require_team_access(
     db: AsyncSession, team_id: int, user: User
 ) -> set[int]:
@@ -129,6 +150,10 @@ def _message_read(
     # aliriz; `_as_utc` ile her ikisini de UTC'ye ceviriyoruz.
     raw_pin = _as_utc(m.pinned_until) if m.pinned_until else None
     pinned = raw_pin is not None and raw_pin > now
+    # Düzenleme/silme/sabitleme düğmeleri SUNUCUDA hesaplanır. Kurucunun
+    # mesajı için `can_modify=False` gelir: arayüz düğmeleri hiç çizmez
+    # (gizlemekle yetinmek yerine yetkiyi sunucu karar verir).
+    may_touch = _may_touch_message(m, viewer)
     return ChatMessageRead(
         id=m.id,
         user_id=m.user_id,
@@ -142,8 +167,8 @@ def _message_read(
         pinned=pinned,
         pinned_until=raw_pin,
         edited=m.edited_at is not None,
-        can_modify=viewer_is_staff or m.user_id == viewer.id,
-        can_pin=viewer_is_staff or m.user_id == viewer.id,
+        can_modify=may_touch,
+        can_pin=may_touch,
     )
 
 
@@ -335,11 +360,14 @@ async def edit_chat_message(
 
     "Yanlış mesaj attım" düzeltmesi için gerekli: içerik değişir, "düzenlendi"
     rozeti gösterilir.
+
+    KURUCU KORUMASI: kurucunun mesajına yalnızca kurucu dokunabilir; başka
+    bir admin/senior 403 alır (kullanıcı yönetimindeki owner kuralıyla aynı).
     """
     message = await db.get(ChatMessage, message_id)
     if message is None:
         raise HTTPException(status_code=404, detail="Mesaj bulunamadı")
-    if not (_is_staff(current_user) or message.user_id == current_user.id):
+    if not _may_touch_message(message, current_user):
         raise HTTPException(status_code=403, detail="Bu mesajı düzenleme yetkin yok")
 
     yeni = payload.content.strip()
@@ -366,11 +394,12 @@ async def pin_chat_message(
 
     Yetki: yazan kişi veya staff. Sabitlenen mesaj haftalık temizlikten
     korunur. `days` (2 hafta / 1 ay / 2 ay) veya elle `pinned_until`.
+    Kurucunun mesajını başkası sabitleyemez (owner koruması).
     """
     message = await db.get(ChatMessage, message_id)
     if message is None:
         raise HTTPException(status_code=404, detail="Mesaj bulunamadı")
-    if not (_is_staff(current_user) or message.user_id == current_user.id):
+    if not _may_touch_message(message, current_user):
         raise HTTPException(status_code=403, detail="Bu mesajı sabitleme yetkin yok")
 
     if payload.days is None and payload.pinned_until is None:
@@ -414,11 +443,13 @@ async def delete_chat_message(
     """Tek mesajı siler (yanlış mesaj düzeltmesi).
 
     Yetki: yazan kişi kendi mesajını, staff her mesajı silebilir.
+
+    KURUCU KORUMASI: kurucunun mesajı yalnızca kurucu tarafından silinebilir.
     """
     message = await db.get(ChatMessage, message_id)
     if message is None:
         raise HTTPException(status_code=404, detail="Mesaj bulunamadı")
-    if not (_is_staff(current_user) or message.user_id == current_user.id):
+    if not _may_touch_message(message, current_user):
         raise HTTPException(status_code=403, detail="Bu mesajı silme yetkin yok")
     await db.delete(message)
     await db.commit()
@@ -434,11 +465,20 @@ async def clear_chat(
 
     SABİTLİ MESAJLAR SİLİNMEZ — sabitlemenin anlamı budur. Bir duyuruyu
     toplu temizlikten korumak isterseniz önce sabitini kaldırmanız yeter.
+
+    KURUCU KORUMASI: kurucunun (`is_owner`) mesajları toplu temizlikte de
+    korunur — "kimse benim hiçbirşeyimi değiştiremesin" kuralının istisnasız
+    uygulanması. Kurucu kendi toplu temizliğini yaparsa onun mesajları da
+    normal akışta silinir (sabitlenmemişse).
     """
     simdi = datetime.now(timezone.utc)
     korunur = (
         ChatMessage.pinned_until.isnot(None) & (ChatMessage.pinned_until > simdi)
     )
+    # Kurucu yazan mesajlar, temizleyen kurucu değilse korunur.
+    if not current_user.is_owner:
+        kurucu_ids = select(User.id).where(User.is_owner == True)  # noqa: E712
+        korunur = korunur | ChatMessage.user_id.in_(kurucu_ids)
     if team_id is None:
         await db.execute(
             delete(ChatMessage).where(ChatMessage.team_id.is_(None), ~korunur)

@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBrowserNotifications, usePolling, useRelativeTime, useSwipeDismiss } from './hooks'
-import { CHAT_SEEN_EVENT, freshMessages, markChatSeen, readChatSeenAt } from './chatSeen'
+import {
+  CHAT_SEEN_EVENT, baselineChatSeen, freshMessages, markChatSeen, readChatSeenAt,
+} from './chatSeen'
 import { type Request } from './Modules'
 
 export type Notice = {
@@ -33,6 +35,9 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
   // readChatSeenAt: kayıt yoksa "şimdi" der. Eskiden `|| 0` idi ve geçmişteki
   // tüm mesajlar okunmamış sayıldığı için rozet "1"de takılı kalıyordu.
   const [seenAt, setSeenAt] = useState(() => readChatSeenAt(Date.now(), meId))
+  // İlk yükleme yapıldı mı? Yalnızca bir kez taban alınır; her yoklamada
+  // taban alınırsa yeni mesajlar da okunmuş sayılır ve sayaç hiç artmaz.
+  const baselined = useRef(false)
   const { supported, permission, ask, notify } = useBrowserNotifications()
   // Mobilde çekmece: sağa çekerek kapatma.
   const drawer = useSwipeDismiss(() => setOpen(false), { direction: 1 })
@@ -45,7 +50,19 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
   /** Sohbet mesajlarını çeker (sohbet kapalıysa sessizce boş kalır). */
   function loadChat() {
     void request('/api/v1/chat/messages')
-      .then((data) => setChat(Array.isArray(data) ? data : []))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : []
+        setChat(list)
+        // SAYFA AÇILIŞI tabanı: ilk yüklemede o an var olan mesajların tamamı
+        // okunmuş sayılır. Kalıcı `chat_seen_at` işareti dün kalmış olsa bile
+        // "eski mesaj yeni gibi bildiriliyor" şikâyeti böylece biter; sonraki
+        // yoklamalarda yalnızca o andan sonra gelenler yeşil nokta üretir.
+        // (ChatWidget da aynı işareti kullanır: tek kaynak `chat_seen_at`.)
+        if (!baselined.current) {
+          baselined.current = true
+          setSeenAt(baselineChatSeen(list, meId))
+        }
+      })
       .catch(() => { /* sohbet kapalıysa sessiz geç */ })
     // ChatWidget sohbet balonundan okuyunca bu anahtarı günceller;
     // oradaki okuma da zil rozetine yansısın diye seenAt'i tazele.

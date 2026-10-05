@@ -4682,3 +4682,66 @@
 
 
 
+
+/* ==================================================================
+   KART USTU ANIMASYONLU FILIGRAN (bolume gore degisir)
+   ------------------------------------------------------------------
+   Kullanici istedi: "animasyonlu filigran kart uzerinde, bolume gore
+   degisen". Sayfa filigrani (SectionWatermark) icerigin ALTINDA
+   kaldigi icin kartta gorunmezdi; bu katman kartin kendi icinde cizilir.
+
+   Konum: fotografin uzerinde ama ismin ALTINDA (z-index 1 < pc-details 6),
+   boylece isim okunur kalir. pointer-events: none -> tiklama engellenmez.
+   ================================================================== */
+.pc-card-filigran {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 62%;
+  height: 62%;
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+  overflow: visible;
+  stroke: var(--duo-1, #5b5bf6);
+  stroke-width: .8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .34;
+  mix-blend-mode: screen;
+  animation: pc-filigran-float 22s ease-in-out infinite;
+}
+.pc-card-filigran__ring {
+  stroke: var(--duo-2, #12c8e0);
+  stroke-width: .5;
+  stroke-dasharray: 3 9;
+  opacity: .75;
+  transform-origin: 12px 12px;
+  animation: pc-filigran-spin 48s linear infinite;
+}
+.pc-card-filigran__glyph {
+  transform-origin: 12px 12px;
+  animation: pc-filigran-pulse 7s ease-in-out infinite;
+}
+@keyframes pc-filigran-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-4deg); }
+  50% { transform: translate3d(0, -10px, 0) rotate(4deg); }
+}
+@keyframes pc-filigran-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes pc-filigran-pulse {
+  0%, 100% { opacity: .7; }
+  50% { opacity: 1; }
+}
+/* Hareket azaltma tercihinde filigran yerinde durur. */
+@media (prefers-reduced-motion: reduce) {
+  .pc-card-filigran,
+  .pc-card-filigran__ring,
+  .pc-card-filigran__glyph { animation: none; }
+}
+:root[data-motion='off'] .pc-card-filigran,
+:root[data-motion='off'] .pc-card-filigran__ring,
+:root[data-motion='off'] .pc-card-filigran__glyph { animation: none; }
+/* Fotografin uzerinde okunurlugu korunur: motif isim bandinin altinda kalir. */
+.member-profile-grid .pc-card-filigran { opacity: .28; }

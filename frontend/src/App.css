@@ -563,9 +563,11 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
    Uygulama kabuğu
    ============================================================ */
 /* Kabuk "yığın" (stacking context) olmalı: SectionWatermark `position: fixed`
-   ve `z-index: 0` ile arkada durur; `.content` ise `position: relative`
-   + `z-index: 1` ile onun ÜSTÜNDE çizilir. Z-index'sız durumda filigran
-   metnin önüne geçip okunurluğu bozuyordu. */
+   ve `z-index: 0` ile ARKADA durur; `.content` ise `position: relative`
+   + `z-index: 1` ile onun ÜSTÜNDE çizilir. Filigran bir kez `z-index: 2`
+   yapıldığında butonların/tabloların ÜSTÜNE biniyordu ("arka plan öne
+   geldi"); bu yüzden katman sözleşmesi 0 (içerik) / 1 (filigran) yönünde
+   kilitlendi: içerik her kazanır, filigran yalnızca boş zeminde görünür. */
 .app-shell {
   position: relative;
   isolation: isolate;
@@ -576,8 +578,9 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
 .sidebar {
   position: sticky;
   top: 0;
-  /* Sidebar da filigranın üstünde (koyu zemin zaten opak). */
-  z-index: 2;
+  /* Sidebar, filigranın (z-index: 0) üstünde: yemek menüsü her zaman
+     okunabilir kalmalı. İçerik de aynı katmanda (1) çizilir. */
+  z-index: 1;
   align-self: flex-start;
   display: flex;
   flex-direction: column;
@@ -2234,6 +2237,38 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   animation: chatIn .28s cubic-bezier(.2, .8, .3, 1);
 }
 @keyframes chatIn { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
+/* ── Sohbet: TAM EKRAN modu ──────────────────────────────────────────────
+   Kullanıcı menüdeki "Sohbet" girdisine tıklayınca sohbet ekranı kaplar.
+   350px'lik köşe kutusu mesaj okumak/yanıtlamak için yetersiz kalıyordu.
+   `inset: 0` tüm yüzeyi kaplar; mesaj listesi esner, oda çubuğu ve
+   yazma alanı sabit kalır. `pointer-events` normaldir: kapatma düğmesi,
+   oda seçimi ve metin girişi çalışmaya devam eder. */
+.chat-panel.is-fullscreen {
+  inset: 0;
+  right: 0; bottom: 0; left: 0;
+  width: auto; max-width: none;
+  height: 100dvh; max-height: none;
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+  animation: chatFullIn .24s cubic-bezier(.2, .8, .3, 1);
+  z-index: 61;
+}
+@keyframes chatFullIn { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: none; } }
+/* Tam ekranda oda çubuğu ve mesaj listesi daha geniş alanı kullanır. */
+.chat-panel.is-fullscreen .chat-log { padding: 14px 18px; gap: 12px; }
+.chat-panel.is-fullscreen .chat-msg > div { max-width: min(70%, 640px); }
+/* Tam ekran düğmesi: başlık zemininde, 44x44 dokunma alanı (WCAG 2.5.5). */
+.chat-expand {
+  border: none; background: rgba(255, 255, 255, .2); color: #fff;
+  border-radius: 10px; cursor: pointer; font-size: 15px; line-height: 1;
+  display: grid; place-items: center;
+  width: 44px; height: 44px; flex: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.chat-expand:hover { background: rgba(255, 255, 255, .32); }
+.chat-expand:active { background: rgba(255, 255, 255, .42); }
+.chat-head .chat-expand { box-shadow: 0 0 0 1px rgba(255, 255, 255, .28); }
 .chat-head {
   display: flex; align-items: center; justify-content: space-between;
   gap: 10px; padding: 12px 14px; background: linear-gradient(135deg, #6b8afd, #9d6bff); color: #fff;

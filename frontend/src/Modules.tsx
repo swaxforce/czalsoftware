@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useCountdown, usePolling, useReveal, useBrowserNotifications, useSwipeDismiss } from './hooks'
 import type { AskConfirmFn, AskFormFn } from './Dialogs'
 import {
-  CHAT_SEEN_EVENT, freshIds, markChatSeen, parseStamp, readChatSeenAt,
+  CHAT_SEEN_EVENT, baselineChatSeen, freshIds, markChatSeen, parseStamp, readChatSeenAt,
 } from './chatSeen'
 
 /** App.tsx'ten gelen ortak istek imzası. */
@@ -89,11 +89,19 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
   onUnread?: (n: number) => void
 }) {
   const [open, setOpen] = useState(false)
+  // TAM EKRAN modu. Kullanıcı menüdeki "Sohbet" girdisine tıklayınca sohbet
+  // AÇILIR ve ekranı kaplar: 350px'lik köşe kutusu mesaj okumak için yetersiz
+  // kalıyordu. `is-fullscreen` sınıfı CSS'te `inset: 0` uygular; düğme
+  // (⛶) kullanıcı isterse küçük kutuya geri döndürür.
+  const [fullscreen, setFullscreen] = useState(false)
   // Menüden "Sohbet" seçildiğinde `openSignal` artar; artışı izleyip açılır.
   const lastSignal = useRef(openSignal)
   useEffect(() => {
     if (openSignal !== lastSignal.current) {
       lastSignal.current = openSignal
+      // Menüden gelen açılış her zaman tam ekran: kullanıcı bu yolu
+      // "sohbeti okuyayım" diye seçiyor, kutu modu değil.
+      setFullscreen(true)
       setOpen(true)
     }
   }, [openSignal])
@@ -113,6 +121,12 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
   // İlk açılışta geçmiş mesajlar okunmuş sayılır (eskiden 0'dan başlıyordu ve
   // rozet hiç sıfırlanmıyordu).
   const seenAt = useRef(readChatSeenAt(Date.now(), me?.id))
+  // "Siteye girince eski mesaj yeni gibi görünüyor" şikâyetinin kaynağı:
+  // kalıcı `chat_seen_at` işareti dün kalmışsa aradaki tüm mesajlar yeni
+  // sayılıyor. `baselined` bir kez true olduğunda, o an var olan mesajların
+  // tamamı okunmuş işaretlenir (baselineChatSeen) ve bundan sonra yalnızca
+  // o andan sonra gelenler sayılır.
+  const baselined = useRef(false)
   // Geri sayım hedefi SUNUCUDAN gelir (`expires_in`): backend mesajları her
   // pazartesi 00:00'da (UTC) siliyor. ÖNEMLİ: hedef her render'da yeniden
   // hesaplanırsa sayaç hiç azalmaz — çünkü `Date.now() + 7gün` her render'da
@@ -146,7 +160,15 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
         // Panel açıkken okunanlar "görüldü" sayılır. Ortak işaret (chatSeen)
         // sayesinde üst bardaki bildirim zili de aynı anda sıfırlanır.
         setUnreadIds([])
+        baselined.current = true
         seenAt.current = markChatSeen(Date.now(), me?.id)
+      } else if (!baselined.current) {
+        // SAYFA AÇILIŞI: o an var olan mesajların tamamı geçmiştir. Kalıcı
+        // `chat_seen_at` işareti dün kalmış olsa bile eski mesaj "yeni" gibi
+        // sayılmasın diye burada başlangıç noktası sabitleniyor.
+        baselined.current = true
+        seenAt.current = baselineChatSeen(list, me?.id)
+        setUnreadIds([])
       } else {
         // Kapalıyken gelen mesajlar kimliğe göre eklenir: aynı mesaj her
         // yoklamada yeniden sayılmaz, sayaç gerçek sayıyı gösterir.
@@ -280,6 +302,9 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
         onClick={() => {
           // Açarken okundu sayılır: rozet ve bildirim zili birlikte sıfırlanır.
           if (!open) { setUnreadIds([]); seenAt.current = markChatSeen(Date.now(), me?.id) }
+          // Yüzen buton KÜÇÜK kutu modunu açar; tam ekran yalnızca menüden
+          // (veya ⛶ düğmesinden) seçilir — her açılışta ekranı kaplamasın.
+          if (open) setFullscreen(false)
           setOpen((v) => !v)
         }}
         aria-label="Sohbet"
@@ -294,9 +319,10 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
           {/* Mobilde karartma: dışına dokununca çekmece kapanır (masaüstünde gizli). */}
           <div className="chat-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />
           <div
-            className="chat-panel is-open"
+            className={`chat-panel is-open ${fullscreen ? 'is-fullscreen' : ''}`}
             role="dialog"
             aria-label="Kulüp sohbeti"
+            aria-modal={fullscreen || undefined}
             style={drawer.style}
             {...drawer.handlers}
           >
@@ -326,6 +352,12 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                     }}
                   >🧹</button>
                 )}
+                <button
+                    className="chat-expand"
+                    onClick={() => setFullscreen((v) => !v)}
+                    aria-label={fullscreen ? 'Sohbeti küçült' : 'Sohbeti tam ekran yap'}
+                    title={fullscreen ? 'Küçült' : 'Tam ekran'}
+                  >{fullscreen ? '🗗' : '⛶'}</button>
                 {/* Mobilde çekmeceyi kapatma: sağa kaydırmaya ek olarak tek dokunuş. */}
                 <button
                   className="chat-close"

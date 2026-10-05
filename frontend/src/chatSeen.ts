@@ -78,6 +78,48 @@ export function markChatSeen(at = Date.now(), userId?: number | null): number {
   return at
 }
 
+/**
+ * SAHTE YENİ MESAJ DÜZELTMESİ
+ * ─────────────────────────────
+ * Şikâyet: "siteye girince hâlâ eski mesajı yeni mesaj gibi bildiriyor".
+ *
+ * Neden oluyordu? `chat_seen_at:<id>` kalıcı bir işarettir. Kullanıcı
+ * dün sohbeti açmış, bugün siteye girmiş; işaret DÜN'de kalmış, aradaki
+ * (dün akşam yazılmış) mesajların hepsi "okunmamış" çıkıyor. Yani sayaç
+ * doğru çalışıyor ama "yeni" tanımı yanlış: kullanıcı siteye GİRERKEN
+ * ortada duran her şey geçmiş sayılmalı, yalnızca o andan SONRA gelen
+ * mesajlar yeni olmalı.
+ *
+ * Çözüm: `baselineChatSeen` — ilk yüklemede geçmişi okunmuş sayar.
+ *
+ * Saat farkı tuzağı: `markChatSeen(Date.now())` tarayıcı saatini yazar,
+ * mesaj damgaları SUNUCU saatidir (UTC). Sunucu saati tarayıcıdan ilerideyse
+ * yeni mesaj "geçmiş" görünür (hiç sayılmaz), gerideyse eski mesaj "yeni"
+ * görünür (şikâyet edilen durum). Bu yüzden taban `Math.max(enYeniDamga, şimdi)`:
+ * iki saat kayması hangi yönde olursa olsun eski mesaj yeni sayılmaz.
+ */
+
+/** Sohbetteki en yeni mesajın damgası (liste boşsa 0). */
+export function latestStamp<T extends { created_at: string | number }>(list: T[]): number {
+  return list.reduce((max, m) => Math.max(max, parseStamp(m.created_at)), 0)
+}
+
+/**
+ * Sayfa açılışı başlangıcı: o an var olan mesajların TAMAMI okunmuş sayılır.
+ *
+ * Sonraki yoklamalarda yalnızca bu andan sonra gelen mesajlar sayılır.
+ * Hem ChatWidget hem NotificationCenter İLK yüklemede çağırır (bileşen başına
+ * bir kez; yoksa her yoklamada sayaç sıfırlanırdı).
+ */
+export function baselineChatSeen<T extends { created_at: string | number }>(
+  list: T[],
+  userId?: number | null,
+  now = Date.now(),
+): number {
+  const at = Math.max(latestStamp(list), now)
+  return markChatSeen(at, userId)
+}
+
 /** Benden sonra yazılan (okunmamış) mesajlar. */
 export function freshMessages<T extends { id: number; user_id: number; created_at: string }>(
   list: T[],

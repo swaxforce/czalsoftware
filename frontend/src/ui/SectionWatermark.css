@@ -10,10 +10,11 @@
 
   inset: 0;
 
-  /* z-index 0 idi: .content (z-index 1) ustune cikip filigran tum sayfalarda
-     kartlarin ALTINDA kaliyordu; oye sayfasinda hic gorunmuyordu.
-     2 -> icerik USTUNDE ama pointer-events:none sayesinde tiklanabilir degil. */
-  z-index: 2;
+  /* z-index 2 idi: filigran `.content` (z-index 1) ve `.sidebar` (z-index 2)
+     ÜSTÜNE çıkıp butonların/tabloların üstüne biniyordu — "arka plan öne
+     gelmiş" şikâyetinin kaynağı. 0 -> içerik her zaman üstünde çizilir,
+     filigran yalnızca boş zeminde görünür; `pointer-events: none` korunur. */
+  z-index: 0;
 
   display: grid;
 
