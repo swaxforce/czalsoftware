@@ -417,35 +417,46 @@ async def reject_user(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin_or_yetkili),
 ):
-    """Üyelik başvurusunu reddet (kaydı sil).
+    """Üyelik başvurusunu reddet (başvuru kaydını kalıcı olarak sil).
 
     Neden 500 veriyordu: kayıt silinirken kullanıcıya FK ile bağlı satırlar
-    (ekip üyeliği, zimmet, not, sohbet mesajı) varsa veritabanı
-    `ForeignKeyViolation` fırlatıyordu ve kullanıcı yalnızca "İç sunucu
-    hatası" görüyordu. Artık:
-      - bağlı kayıtlar varsa 409 + hangi kayıtlar var diyalogu dönüyor,
-      - yoksa kullanıcı (ve ona bağlı notlar/sohbet) temizlenerek siliniyor.
+    (ekip üyeliği, zimmet) varsa veritabanı `ForeignKeyViolation` fırlatıyordu
+    ve kullanıcı yalnızca "İç sunucu hatası" görüyordu.
+
+    Daha sonra yapılan düzeltme (kullanıcı geri bildirimi) — 409 ENGELİ
+    KALDIRILDI: "Bu başvuru silinemiyor çünkü kişi kayıtlarda: not: 1".
+    Not ve sohbet mesajı kullanıcının KENDİ verisi değil, reddedilen
+    başvuruyla gelen yan veriydi; bunlar zaten aşağıda otomatik siliniyordu.
+    Engellemek tutarsızdı: kullanıcıdan "önce notları sil" isteyip, notu
+    kimin sileceğini söylemedik. Artık yan veri (not, mesaj) önce temizlenir;
+    yalnızca GERÇEKten kayıt tutan şeyler (ekip üyeliği, zimmet) 409 verir
+    ve ne yapılması gerektiğini açıkça yazar.
     """
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
 
-    # Silmeden önce: bu kişiye bağlı, silmeyi engelleyen kayıt var mı?
+    # Başvuruyla gelen YAN VERİ önce temizlenir: kullanıcının notları ve
+    # sohbet mesajları. Bunlar reddedilen başvurunun parçasıdır; tutulacak
+    # bir şey değildir ve engel oluşturmamalıdır.
+    await db.execute(delete(Note).where(Note.user_id == user.id))
+    await db.execute(delete(ChatMessage).where(ChatMessage.user_id == user.id))
+
+    # Gerçekten silmeyi engelleyen kayıtlar (ekip üyeliği, ürün zimmeti).
+    # Bunlar KULLANICIYA AİT operasyonel kayıtlardır; sessizce silinmez.
     bagli = await _bagli_kayit_sayilari(db, user.id)
     engeller = [f"{ad}: {adet}" for ad, adet in bagli.items() if adet > 0]
     if engeller:
+        await db.rollback()
         raise HTTPException(
             status_code=409,
             detail=(
                 "Bu başvuru silinemiyor çünkü kişi kayıtlarda: "
                 + ", ".join(engeller)
-                + ". Önce bu kayıtları kaldırın, sonra tekrar reddedin."
+                + ". Bu kayıtları önce kaldırın (ekip üyeliğini çıkarın, "
+                "zimmettiği ürünü iade edin), sonra tekrar reddedin."
             ),
         )
-
-    # Not ve sohbet mesajlari silinmesi gereken yan veri (FK'siz bagimliliklar).
-    await db.execute(delete(Note).where(Note.user_id == user.id))
-    await db.execute(delete(ChatMessage).where(ChatMessage.user_id == user.id))
 
     db.add(AuditLog(
         user_id=current_user.id, action="user.rejected", entity_type="user",
@@ -460,7 +471,7 @@ async def reject_user(
             status_code=409,
             detail=(
                 "Bu kullanıcı silinemedi (bağlı kayıtlar var). "
-                "Önce ekip üyeliği/zimmeti temizleyin."
+                "Önce ekip üyeliğini çıkarın veya ürün zimmetini iade edin."
             ),
         ) from exc
 
@@ -648,14 +659,97 @@ async def delete_user(
     current_user: User = Depends(require_admin_or_yetkili),
     db: AsyncSession = Depends(get_db),
 ):
+    """Kullanıcıyı SİL (kalıcı).
+
+    ⚠️ DAVRANIŞ DEĞİŞTİ — Kullanıcı geri bildirimi:
+    "Kullanıcı silerken kayıt silindi diyor ama kullanıcılardan silinmiyor
+    ve başvurular kısmına düşüyor." Yani `DELETE /users/{id}` eskiden yalnızca
+    `active = False` yapıyordu (pasifleştirme) ve 204 döndüğü için arayüz
+    "Kayıt silindi 🗑️" diyordu. Ama kayıt VERİTABANINDA DURUYORDU; pasif
+    hesap ise yönetim listesinde "başvuru" olarak görünüyordu.
+
+    Artık iki ayrı işlem var ve ikisi de dürüst davranıyor:
+      - `DELETE /users/{id}`            -> KALICI SİLİM (bu uç).
+      - `POST /users/{id}/deactivate`   -> pasifleştirme (kayıt korunur).
+
+    Güvenlik: kullanıcıya ait operasyonel geçmiş (ürün zimmeti, stok hareketi,
+    ekip üyeliği) sessizce silinmez — bunlar varsa 409 döner ve ne yapılması
+    gerektiği yazılır. Yan veri (not, sohbet mesajı) otomatik temizlenir.
+    """
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Kendi hesabınızı silemezsiniz")
+    user = await db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    if user.is_owner:
+        raise HTTPException(status_code=403, detail="Kurucu hesap silinemez")
+    if current_user.role != UserRole.ADMIN and user.role != UserRole.JUNIOR:
+        raise HTTPException(status_code=403, detail="Bu hesabı silme yetkin yok")
+    if user.role == UserRole.ADMIN and user.active:
+        remaining_admins = (
+            await db.execute(
+                select(User).where(
+                    User.role == UserRole.ADMIN,
+                    User.active == True,  # noqa: E712
+                    User.id != user.id,
+                )
+            )
+        ).scalars().all()
+        if not remaining_admins:
+            raise HTTPException(status_code=400, detail="Son aktif admin silinemez")
+
+    # Yan veri (not, mesaj) kullanıcının eseri değil; silinmesi beklenen artık.
+    await db.execute(delete(Note).where(Note.user_id == user.id))
+    await db.execute(delete(ChatMessage).where(ChatMessage.user_id == user.id))
+
+    # Operasyonel geçmiş varsa silme: sessiz veri kaybı olmaz.
+    bagli = await _bagli_kayit_sayilari(db, user.id)
+    engeller = [f"{ad}: {adet}" for ad, adet in bagli.items() if adet > 0]
+    if engeller:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Bu kullanıcı silinemedi, çünkü kayıtları var: "
+                + ", ".join(engeller)
+                + ". Önce ekip üyeliğini çıkarın veya zimmetli ürünü iade edin. "
+                "Kaydı geçmişiyle korumak isterseniz 'pasifleştir' seçeneğini kullanın."
+            ),
+        )
+
+    db.add(AuditLog(
+        user_id=current_user.id, action="user.deleted", entity_type="user",
+        entity_id=user.id, details={"username": user.username, "role": user.role.value},
+    ))
+    try:
+        await db.delete(user)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Kullanıcı silinemedi (bağlı kayıtlar var). Geçmişi olan hesaplar silinemez.",
+        ) from exc
+
+
+@router.post("/users/{user_id}/deactivate", status_code=status.HTTP_204_NO_CONTENT)
+async def deactivate_user(
+    user_id: int,
+    current_user: User = Depends(require_admin_or_yetkili),
+    db: AsyncSession = Depends(get_db),
+):
+    """Kullanıcıyı PASİFLEŞTİR: kayıt kalır, giriş kapatılır.
+
+    Önceden `DELETE /users/{id}` bunu sessizce yapıp "silindi" izlenimi
+    veriyordu; bu yüzden ayrı ve AÇIK BİR uç olarak ayrıldı. Geçmişi silmek
+    istemeyen yönetici bu seçeneği kullanır.
+    """
     if user_id == current_user.id:
         raise HTTPException(status_code=400, detail="Kendi hesabınızı pasifleştiremezsiniz")
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
-    # Kurucu hesap kimse tarafından pasifleştirilemez (kendi kendini kapatması
-    # zaten yukarıda engellendi).
-    if user.is_owner and user.id != current_user.id:
+    if user.is_owner:
         raise HTTPException(status_code=403, detail="Kurucu hesap pasifleştirilemez")
     if current_user.role != UserRole.ADMIN and (
         user.role != UserRole.JUNIOR or not user.active

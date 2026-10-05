@@ -4155,7 +4155,14 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
     setFeedback('')
     try {
       await request(`${writePathForRow(tab, row)}/${id}`, { method: 'DELETE' })
-      setFeedback('Kayıt silindi 🗑️')
+      // Mesaj SEKMEYE GÖRE değişir: kullanıcı sekmede gerçekten ne olduğunu
+      // görmeli. Özellikle kullanıcı sekmesi: DELETE artık KALICI SİLİM
+      // yapıyor (eskiden sadece pasifleştirip "silindi" diyordu).
+      setFeedback(
+        tab === 'users'
+          ? 'Kullanıcı kalıcı olarak silindi 🗑️'
+          : 'Kayıt silindi 🗑️',
+      )
       setRows(await request(tabPath(tab)))
     } catch (err) {
       // 409 (ürünlü raf) gibi durumlar: backend'in açıklaması olduğu gibi
