@@ -145,12 +145,30 @@ async def ensure_bootstrap_admin() -> User | None:
 
 
 async def seed_club_demo() -> None:
-    """Tablolar bossa ornek kulup icerigi ekler (idempotent, ilk acilis deneyimi).
+    """Örnek kulüp içeriği ekler (idempotent).
 
-    - 3 ornek plan/etkinlik (durum + tarih araligi ile cesitlilik)
-    - 2 ornek ekip + gorevler (son teslim + ilerleme orani)
-    Hata olursa yutulur; uygulama acilisi akmaz.
+    ⚠️ VARSAYILAN OLARAK KAPALI. `SEED_DEMO=1` env'i verilmedikçe ÇALIŞMAZ.
+
+    Neden kapatıldı: Kullanıcı talebi — "varsayılan olarak hiçbir şey ekleme,
+    takvime falan hiçbir şey ekleme, çünkü bunu kullanıma vereceğim, kendileri
+    eklesinler, hazır gözükmesin." Kulüp canlıya verileceği için boş bir
+    pano, üyelerin kendi plan/ekip/görevlerini eklemesi daha doğru.
+    Demo veri, üretilen veriden ayırt edilemiyordu.
+
+    Geliştirme/kurulumda örnek veri isteyenler: `SEED_DEMO=1` verilir.
+    Ekler (yalnızca tablolar boşsa):
+      - 3 örnek plan/etkinlik
+      - 2 örnek ekip + görevler
+      - 4 örnek konum (harita)
+      - 2 örnek sohbet mesajı
+    Hata olursa yutulur; uygulama açılışı akmaz.
     """
+    import os
+
+    if os.getenv("SEED_DEMO", "").strip() not in ("1", "true", "True"):
+        logger.info("Demo icerik seed kapali (SEED_DEMO=1 ile acilir)")
+        return
+
     from datetime import date, timedelta
 
     try:

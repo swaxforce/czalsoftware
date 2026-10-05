@@ -13,11 +13,15 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    # 20: ekip uyeligi (team_members) + sohbet sabitleme alanlari eklendi.
-    assert len(revisions) == 20
+    # 21: vitrinden yuklenebilir 3B modeller (showroom_models) eklendi.
+    assert len(revisions) == 21
 
-    # En son revision: ekip uyeligi + sohbet sabitleme.
-    assert revisions[0].revision == "k7l8m9n0o1p2"
+    # En son revision: kulup 3B model yukleme (showroom_models).
+    assert revisions[0].revision == "m1n2o3p4q5r6"
+    vitrin_revision = next(r for r in revisions if r.revision == "m1n2o3p4q5r6")
+    assert "showroom_models" in vitrin_revision.doc
+
+    # Onceki head: ekip uyeligi + sohbet sabitleme.
     takim_revision = next(r for r in revisions if r.revision == "k7l8m9n0o1p2")
     assert "team_members" in takim_revision.doc
     assert "pinned_until" in takim_revision.doc

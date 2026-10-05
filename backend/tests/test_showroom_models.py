@@ -22,10 +22,17 @@ KUCUK = (
 
 
 def test_model_listesi_basarili():
-    """Vitrin model kimlikleri listelenir."""
+    """Vitrin model kimlikleri listelenir.
+
+    Kullanici talebi: "vitrine daha fazla model ekle" -> hazir model
+    havuzu genisletildi. Yeni modellerin URL'leri HTTP 200 ile dogrulandi.
+    """
     r = client.get("/api/v1/showroom/models")
     assert r.status_code == 200, r.text
-    assert set(r.json()["models"]) == {"toycar", "helmet", "avocado", "boombox"}
+    assert set(r.json()["models"]) == {
+        "toycar", "helmet", "avocado", "boombox",
+        "lantern", "water_bottle", "sheen_chair", "dragon", "barramundi",
+    }
 
 
 def test_bilinmeyen_model_404():

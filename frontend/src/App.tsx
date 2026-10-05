@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { ChatWidget, LoansPanel, MaintenancePanel, Reveal, StatsBoard } from './Modules'
@@ -452,7 +452,14 @@ export default function App() {
         headers: { ...headers(Boolean(options.body)), ...(options.headers ?? {}) },
       })
     } catch {
-      throw new Error('Sunucuya ulaşılamadı. Backend yeni uyanıyor olabilir (30-60 sn bekleyip tekrar deneyin); internet bağlantınızı ve API adresini kontrol edin.')
+      // Render ÜCRETSİZ plan konteyneri ~15 dk hareketsizlik sonrası UYUTUR.
+      // İlk istek bağlantı reddiyle (fetch reject) karşılaşır ve kullanıcı
+      // "Sunucuya ulaşılamadı" hatasıyla kalır — oysa sunucu 30-60 sn
+      // içinde kendiliğinden uyanır. Çözüm: uyanana kadar otomatik bekle ve
+      // TEKRAR DENE. Kullanıcı "hata" görmek yerine kısa bir bekleme yaşar.
+      const uyandi = await waitForServer()
+      if (uyandi) return request(path, options, allowRefresh)
+      throw new Error('Sunucuya ulaşılamadı. Backend uyanıyor olabilir; biraz sonra tekrar deneyin. İnternet bağlantınızı ve API adresini kontrol edin.')
     }
     if (response.status === 401) {
       // 401 = access token gecersiz/suresi dolmus olabilir; bir kez yenile.
@@ -473,6 +480,45 @@ export default function App() {
     }
     return response.status === 204 ? null : response.json()
   }
+  // ── Render ücretsiz plan "uyanma" yardımcıları ────────────────────────
+  // Render Free'da konteyner ~15 dk hareketsizlikten sonra UYUR. Bu bir
+  // platform kısıtıdır, kodla TAMAMEN kaldırılamaz; iki şey yapılabilir:
+  //   1) Kullanıcıyı bekletmemek: uyurken gelen istekler hata vermek yerine
+  //      sunucu uyanana kadar beklenir ve sessizce tekrar denenir.
+  //   2) Sık uyumasını önlemek: kullanıcı sayfayı açık bıraktığı sürece
+  //      periyodik `/health` isteği atılır (aşağıdaki keep-alive).
+  async function waitForServer(maxWaitMs = 90_000) {
+    const baslangic = Date.now()
+    let bekleme = 1500
+    while (Date.now() - baslangic < maxWaitMs) {
+      await new Promise((r) => setTimeout(r, bekleme))
+      try {
+        const r = await fetch(`${API}/api/health`, { method: 'GET' })
+        if (r.ok) return true
+      } catch { /* hâlâ uyuyor, tekrar dene */ }
+      // Kademeli artış: 1.5s → 3s → 4.5s… (en fazla 5s).
+      bekleme = Math.min(bekleme * 1.5, 5000)
+    }
+    return false
+  }
+
+  // Sıcak tutma: sekme açıkken 5 dakikada bir ucuz `/health` isteği.
+  // Render'ın uyutma süresi ~15 dk olduğu için bu, kulüpte açık bırakılan
+  // bir sekmede uyku başlamasını engeller. Sekme arka plandayken (gizli)
+  // tarayıcı zamanlayıcıları kısıtlar; o yüzden görünürlüğe dönüşte de
+  // bir kez uyandırma isteği atılır.
+  useEffect(() => {
+    if (!token) return
+    const ping = () => { void fetch(`${API}/api/health`, { method: 'GET' }).catch(() => {}) }
+    const id = window.setInterval(ping, 5 * 60_000)
+    const onGorunur = () => { if (document.visibilityState === 'visible') ping() }
+    document.addEventListener('visibilitychange', onGorunur)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', onGorunur)
+    }
+  }, [token])
+
   async function loadPrivateData() {
     if (!token) return
     try {
@@ -1280,7 +1326,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         ) : view === 'code' ? (
           <CodeArchivePage request={request} />
         ) : view === 'showroom' ? (
-          <ShowroomPage />
+          <ShowroomPage request={request} me={me} />
         ) : view === 'team' ? (
           <TeamDirectory members={activeMembers} me={me} />
         ) : view === 'resume' ? (
@@ -2023,6 +2069,41 @@ export const SHOWROOM_MODELS: ShowroomModel[] = [
     url: `${API_BASE}/showroom/models/boombox`,
     hint: 'Taşınabilir müzik kutusu (büyük dosya, biraz beklenir)',
   },
+  {
+    id: 'lantern',
+    label: 'Fener',
+    icon: '🏮',
+    url: `${API_BASE}/showroom/models/lantern`,
+    hint: 'Metal gövde ve aydınlatma testi',
+  },
+  {
+    id: 'water_bottle',
+    label: 'Şişe',
+    icon: '🧴',
+    url: `${API_BASE}/showroom/models/water_bottle`,
+    hint: 'Şeffaf malzeme (cam/plastik) testi',
+  },
+  {
+    id: 'sheen_chair',
+    label: 'Sandalye',
+    icon: '🪑',
+    url: `${API_BASE}/showroom/models/sheen_chair`,
+    hint: 'Kumaş/parlak yüzey (sheen) testi',
+  },
+  {
+    id: 'dragon',
+    label: 'Ejderha',
+    icon: '🐉',
+    url: `${API_BASE}/showroom/models/dragon`,
+    hint: 'Ağır model — yavaş yüklenir, iyi bağlantı ister',
+  },
+  {
+    id: 'barramundi',
+    label: 'Balık',
+    icon: '🐟',
+    url: `${API_BASE}/showroom/models/barramundi`,
+    hint: 'Organik yüzey ve pullu doku testi (büyük dosya)',
+  },
 ]
 /** ModelViewer props sözleşmesi (testler bu alanları assert eder). */
 export const SHOWROOM_VIEWER_PROPS = {
@@ -2032,12 +2113,53 @@ export const SHOWROOM_VIEWER_PROPS = {
   modelXOffset: 0.1,
 } as const
 
-function ShowroomPage() {
+function ShowroomPage({
+  request,
+  me,
+}: {
+  request: (path: string, options?: RequestInit) => Promise<any>
+  me?: { role?: string } | null
+}) {
+  // Yönetim diyalogları için (model silme onayı). Sayfanın geri kalanı
+  // `request`'i App'ten prop olarak alır — tıpkı diğer sayfalar gibi.
+  const { askConfirm } = useAsk()
   const [modelId, setModelId] = useState('toycar')
-  const model = useMemo(
-    () => SHOWROOM_MODELS.find((m) => m.id === modelId) ?? SHOWROOM_MODELS[0],
-    [modelId],
-  )
+  // Kulüp modelleri: sunucudan gelen liste + yükleme formu durumu.
+  const [yuklenenler, setYuklenenler] = useState<{
+    id: number; name: string; description?: string | null; boyut: number
+  }[]>([])
+  const [yuklenenMi, setYuklenenMi] = useState<string | null>(null)
+  const [dosya, setDosya] = useState<File | null>(null)
+  const [ad, setAd] = useState('')
+  const [aciklama, setAciklama] = useState('')
+  const [yukleniyor, setYukleniyor] = useState(false)
+  const [uploadMsg, setUploadMsg] = useState('')
+
+  // Hazır model ya da yüklenen model (sayısal id) — ikisi de aynı Viewer'a.
+  const yuklenenModel = yuklenenMi
+    ? yuklenenler.find((m) => String(m.id) === yuklenenMi)
+    : undefined
+  const model = useMemo(() => {
+    if (yuklenenModel) {
+      return {
+        id: String(yuklenenModel.id),
+        label: yuklenenModel.name,
+        icon: '🤖',
+        url: `${API_BASE}/showroom/models/${yuklenenModel.id}`,
+        hint: yuklenenModel.description ?? 'Kulüp modeliniz',
+      }
+    }
+    return SHOWROOM_MODELS.find((m) => m.id === modelId) ?? SHOWROOM_MODELS[0]
+  }, [modelId, yuklenenMi, yuklenenler])
+
+  const yuklenenleriYenile = useCallback(async () => {
+    try {
+      const liste = await request('/api/v1/showroom/uploaded')
+      setYuklenenler(Array.isArray(liste) ? liste : [])
+    } catch { /* vitrin çalışmaya devam etsin */ }
+  }, [])
+  useEffect(() => { void yuklenenleriYenile() }, [yuklenenleriYenile])
+
   return (
     <div className="showroom-page">
       <section className="club-hero">
@@ -2088,6 +2210,112 @@ function ShowroomPage() {
           ))}
         </div>
       </section>
+
+      {/* ── Kulüp modelleri: yönetici kendi 3B modelini yükleyebilir ──
+          Kullanıcı talebi: "3B model yüklenebilir hale getirebilir miyiz,
+          bizim robotların 3B modellerini yükleriz ve kontrol etmesini
+          daha kolay yapsak." Dosyalar Render'da kalıcı olmadığı için
+          sunucuya değil, veritabanına yazılır. */}
+      {me?.role === 'admin' && (
+        <section className="panel showroom-upload">
+          <div className="panel-head">
+            <div>
+              <h2>📤 Model yükle (.glb)</h2>
+              <p className="muted">
+                Kulübünüzün robot modelini yükleyip vitrinde inceleyin.
+                En fazla 25&nbsp;MB. Dosya veritabanında saklanır, sunucu
+                yeniden başlasa da silinmez.
+              </p>
+            </div>
+          </div>
+
+          <form
+            className="showroom-upload-form"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!dosya) { setUploadMsg('Önce bir dosya seçin.'); return }
+              setYukleniyor(true)
+              setUploadMsg('')
+              try {
+                const govde = new FormData()
+                govde.append('dosya', dosya)
+                govde.append('ad', ad.trim() || dosya.name.replace(/\.[^.]+$/, ''))
+                if (aciklama.trim()) govde.append('aciklama', aciklama.trim())
+                const sonuc = await request('/api/v1/showroom/uploaded', {
+                  method: 'POST', body: govde,
+                })
+                setUploadMsg(`✅ “${sonuc.name}” yüklendi (${Math.round(sonuc.boyut / 1024)} KB).`)
+                setDosya(null); setAd(''); setAciklama('')
+                void yuklenenleriYenile()
+              } catch (err) {
+                setUploadMsg(err instanceof Error ? err.message : 'Yükleme başarısız.')
+              } finally {
+                setYukleniyor(false)
+              }
+            }}
+          >
+            <label className="showroom-upload-file">
+              <span>Model dosyası</span>
+              <input
+                type="file" accept=".glb,.gltf"
+                onChange={(e) => setDosya(e.target.files?.[0] ?? null)}
+              />
+            </label>
+            <label>
+              <span>Model adı</span>
+              <input
+                value={ad} onChange={(e) => setAd(e.target.value)}
+                placeholder="2026 Robotu" maxLength={120}
+              />
+            </label>
+            <label>
+              <span>Açıklama (isteğe bağlı)</span>
+              <input
+                value={aciklama} onChange={(e) => setAciklama(e.target.value)}
+                placeholder="şasi revizyon 3" maxLength={300}
+              />
+            </label>
+            <button className="primary-button" disabled={yukleniyor || !dosya}>
+              {yukleniyor ? 'Yükleniyor…' : 'Yükle'}
+            </button>
+          </form>
+          {uploadMsg && <p className="showroom-upload-msg">{uploadMsg}</p>}
+
+          {yuklenenler.length > 0 && (
+            <ul className="showroom-uploaded-list">
+              {yuklenenler.map((m) => (
+                <li key={m.id}>
+                  <button
+                    className={`showroom-model ${yuklenenMi === String(m.id) ? 'selected' : ''}`}
+                    onClick={() => { setYuklenenMi(String(m.id)); setModelId(String(m.id)) }}
+                    title={m.description ?? m.name}
+                  >
+                    <span aria-hidden="true">🤖</span> {m.name}
+                  </button>
+                  <small className="muted">{Math.round(m.boyut / 1024)} KB</small>
+                  <button
+                    className="link-button danger"
+                    onClick={async () => {
+                      const ok = await askConfirm({
+                        title: 'Model silinsin mi?',
+                        body: `“${m.name}” vitrinden kalıcı olarak silinecek.`,
+                        tone: 'danger', confirmText: 'Sil',
+                      })
+                      if (!ok) return
+                      try {
+                        await request(`/api/v1/showroom/uploaded/${m.id}`, { method: 'DELETE' })
+                        void yuklenenleriYenile()
+                      } catch (e) {
+                        setUploadMsg(e instanceof Error ? e.message : 'Silinemedi.')
+                      }
+                    }}
+                  >Sil</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   )
 }

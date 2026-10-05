@@ -357,7 +357,12 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                     onClick={() => setFullscreen((v) => !v)}
                     aria-label={fullscreen ? 'Sohbeti küçült' : 'Sohbeti tam ekran yap'}
                     title={fullscreen ? 'Küçült' : 'Tam ekran'}
-                  >{fullscreen ? '🗗' : '⛶'}</button>
+                  >
+                    {/* Emoji DEĞİL: `⛶`/`🗗` Android'de boş kutu olarak
+                        çiziliyordu ("küçültme ikonu bozuk"). CSS ikonu
+                        her cihazda aynı görünür. */}
+                    <span className={`ico-corners ${fullscreen ? 'is-min' : ''}`} aria-hidden="true" />
+                  </button>
                 {/* Mobilde çekmeceyi kapatma: sağa kaydırmaya ek olarak tek dokunuş. */}
                 <button
                   className="chat-close"

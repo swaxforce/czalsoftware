@@ -15,6 +15,7 @@ from app.models.chat import (
     MaintenanceKind, TeamMember,
 )
 from app.models.note import Note, NoteKind
+from app.models.showroom_model import ShowroomModel
 from app.models.password_reset import (
     PasswordResetToken, RESET_TOKEN_TTL_MINUTES,
     generate_reset_token, hash_reset_token,
@@ -31,6 +32,7 @@ __all__ = [
 	"ChatMessage", "ChatScope", "LoanRequest", "LoanStatus",
 	"MaintenanceLog", "MaintenanceKind", "TeamMember",
 	"Note", "NoteKind",
+	"ShowroomModel",
 	"PasswordResetToken", "RESET_TOKEN_TTL_MINUTES",
 	"generate_reset_token", "hash_reset_token",
 ]

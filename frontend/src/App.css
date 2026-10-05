@@ -2237,6 +2237,43 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   animation: chatIn .28s cubic-bezier(.2, .8, .3, 1);
 }
 @keyframes chatIn { from { opacity: 0; transform: translateY(18px) scale(.96); } to { opacity: 1; transform: none; } }
+/* ── Vitrin model YÜKLEME (admin) ─────────────────────────────────────────
+   Kullanıcı talebi: kulübün 3B robot modellerini yükleyip inceleyebilsin.
+   Form tek sütunda, telefonda da rahat tıklanır (44px dokunma hedefi). */
+.showroom-upload { margin-top: 18px; }
+.showroom-upload-form {
+  display: grid; gap: 12px; margin-top: 12px;
+  max-width: 560px;
+}
+.showroom-upload-form label { display: grid; gap: 6px; }
+.showroom-upload-form label > span {
+  font-size: .8rem; font-weight: 600; color: var(--ink-soft);
+}
+/* Dosya seçici: varsayılan input dar ve yüksekliği bozuk görünüyordu. */
+.showroom-upload-file input[type='file'] {
+  min-height: 44px; padding: 10px;
+  border: 1px dashed var(--line-strong, rgba(120, 130, 160, .45));
+  border-radius: 10px; background: var(--card); color: var(--ink);
+  font: inherit; cursor: pointer;
+}
+.showroom-upload-msg {
+  margin: 12px 0 0; padding: 10px 12px; border-radius: 10px;
+  background: rgba(107, 138, 253, .12);
+  border: 1px solid rgba(107, 138, 253, .3);
+  font-size: .86rem; overflow-wrap: anywhere;
+}
+.showroom-uploaded-list {
+  list-style: none; margin: 14px 0 0; padding: 0;
+  display: grid; gap: 8px;
+}
+.showroom-uploaded-list li {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 10px; border-radius: 10px;
+  background: rgba(120, 130, 160, .08);
+}
+.showroom-uploaded-list li .showroom-model { flex: 1 1 auto; }
+.link-button.danger { color: var(--red, #d4543f); }
+
 /* ── Sohbet: TAM EKRAN modu ──────────────────────────────────────────────
    Kullanıcı menüdeki "Sohbet" girdisine tıklayınca sohbet ekranı kaplar.
    350px'lik köşe kutusu mesaj okumak/yanıtlamak için yetersiz kalıyordu.
@@ -2258,13 +2295,36 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 /* Tam ekranda oda çubuğu ve mesaj listesi daha geniş alanı kullanır. */
 .chat-panel.is-fullscreen .chat-log { padding: 14px 18px; gap: 12px; }
 .chat-panel.is-fullscreen .chat-msg > div { max-width: min(70%, 640px); }
-/* Tam ekran düğmesi: başlık zemininde, 44x44 dokunma alanı (WCAG 2.5.5). */
+/* Tam ekran düğmesi: başlık zemininde, 44x44 dokunma alanı (WCAG 2.5.5).
+   ⚠️ İKONLAR EMOJI DEĞİL: `⛶` / `🗗` gibi Unicode semboller Android ve
+   bazı iOS sürümlerinde EMOJI YOK FONTU nedeniyle boş kutu (□) olarak
+   çiziliyordu — kullanıcı "küçültme ikonu bozuk" diye bildirdi.
+   Çözüm: harf yerine CSS ile çizilen geometrik ikonlar. Cihazdan
+   bağımsız, her yerde aynı görünür. */
 .chat-expand {
   border: none; background: rgba(255, 255, 255, .2); color: #fff;
   border-radius: 10px; cursor: pointer; font-size: 15px; line-height: 1;
   display: grid; place-items: center;
   width: 44px; height: 44px; flex: none;
   -webkit-tap-highlight-color: transparent;
+}
+/* Dört köşe: 4 köşe için 8px'lik L çubuklar. */
+.chat-expand .ico-corners {
+  position: relative; display: block; width: 15px; height: 15px;
+  border: 2px solid currentColor; border-radius: 3px;
+}
+/* Tam ekrandan küçültürken: içe bakan köşeler yerine dışa bakan. */
+.chat-expand .ico-corners.is-min {
+  border: none;
+  background:
+    linear-gradient(currentColor, currentColor) left    top    / 7px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) left    top    / 2px 7px no-repeat,
+    linear-gradient(currentColor, currentColor) right   top    / 7px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) right   top    / 2px 7px no-repeat,
+    linear-gradient(currentColor, currentColor) left    bottom / 7px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) left    bottom / 2px 7px no-repeat,
+    linear-gradient(currentColor, currentColor) right   bottom / 7px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) right   bottom / 2px 7px no-repeat;
 }
 .chat-expand:hover { background: rgba(255, 255, 255, .32); }
 .chat-expand:active { background: rgba(255, 255, 255, .42); }
@@ -2462,15 +2522,18 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
     z-index: 81;   /* menu uzerinde: her zaman gorunur ve basilabilir */
     box-shadow: 0 8px 22px rgb(var(--duo-glow) / .5);
   }
-  /* Sohbet açıkken FAB gizleniyordu: çekmede kapattıracak düğme
-     kalmadığı için telefon kullanıcısı panelden çıkamıyordu
-     ("bu yer kapatılmıyor" şikâyetinin kökü).
-     Çözüm: FAB artık çekmeceyi kapatır — görünür kalır, ✕ gösterir.
-     Çekmece onun ÜSTÜNDE olduğu için ikisi de basılabilir. */
+  /* FAB çekmece açıkken gizlenir. Önceden görünür kalıyor ve
+     DOĞRUDAN yazma alanının üstüne oturuyordu (kullanıcı
+     "çekmece kapatma tuşu ile mesaj atma tuşu üst üste" şikâyeti).
+     Sebep: çekmece `inset:0` ile ekranı TAMAMEN kaplıyor, yazma
+     alanı en altta; FAB da sağ altta duruyordu. Kapatma artık
+     başlıktaki ✕ düğmesiyle, dışına dokunmayla veya sağa
+     kaydırmayla yapılıyor. */
   .chat-fab.is-open {
-    opacity: 1; pointer-events: auto;
-    background: linear-gradient(135deg, var(--red), #ff8a5b);
-    z-index: 73;   /* .chat-panel (61) üstünde */
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(.7);
+    z-index: 73;
   }
   /* Çekmece butonun hemen üstünde: birbirinin üstüne binmesin. */
   .chat-panel { bottom: calc(var(--safe-b) + 76px); }

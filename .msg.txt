@@ -1,0 +1,48 @@
+fix(prod): kulup icin sifir demo veri, 3B model yukleme, sohbet/mobil duzeltmeleri
+
+SITE KULUPE VERILECEK -> "hazir gosukmesin", "artik test yapmiyoruz".
+
+1) VERITABANI EKSIK HATASI (kritik)
+   Migration artik acilista calisir (5 deneme, kademeli bekleme: Neon 5-15 sn
+   gecikmeyle uyanir) ve BASARISIZ OLURSA UYGULAMA ACILMAZ. Once "yarim
+   kurulmus sema ile ayağa kalkip 16 ayri 500 gosterme" vardi; boylece
+   Render hata gorup konteyneri yeniden baslatir ve DB uyanmis olur.
+
+2) SIFIR DEMO ICERIK (kullanici talebi)
+   seed_club_demo artik VARSAYILAN KAPALI (SEED_DEMO=1 ile acilir).
+   Once her acilista 3 plan + 2 ekip + 4 konum + 2 mesaj ekleniyordu;
+   kullanici "kendileri eklesinler, hazir gosukmesin" dedi.
+   Kulup canliya verildigi icin pano bos baslamali.
+
+3) 3B MODEL YUKLEME (kullanici sorusu: "yüklenebilir hale getirebilir miyiz,
+   bizim robotlarimizin modellerini yukleriz")
+   EVET, yapildi. Admin vitrinden .glb/.gltf yükleyip modeli 3B olarak
+   inceleyebiliyor.
+   - Render'da kalici disk YOK; dosyalar Neon'a yaziliyor (deploy'da silinmez).
+   - Yeni migration m1n2o3p4q5r6 -> showroom_models (LargeBinary).
+   - Uclar: POST/GET /showroom/uploaded, DELETE /showroom/uploaded/{id},
+     GET /showroom/models/{sayi} (hazir modellerle ayni adres).
+   - Guvenlik: yalniz admin, 25 MB sinir, uzantı + glTF imzasi dogrulamasi.
+
+4) VITRINE +5 HAZIR MODEL (fener, șise, sandalye, ejderha, balik)
+   URL'ler tek tek HTTP 200 ile dogrulandi ("Antenna" 404 verdi, cikarildi).
+
+5) MOBIL SOHBET
+   - "kapatma tuşu ile mesaj atma tuşu üst üste": çekmece `inset:0` ile
+     ekranı tamamen kaplıyor, yazma alanı en altta; yüzen kapatma düğmesi
+     de sağ altta -> AYNI KÖŞEDE çakışıyordu. Çekmece açıkken FAB artık
+     gizleniyor (kapatma başlıktaki ✕, dışa dokunma ve kaydırmayla yapılır).
+   - "küçültme ikonu bozuk": ⛶/🗗 Unicode sembolleri emoji fontu olmayan
+     Android'de BOŞ KUTU çiziliyor. CSS ile çizilen geometrik ikona geçildi.
+
+6) RENDER UCRETSIZ PLAN YAVASLIGI
+   Platform kısıtı: konteyner ~15 dk hareketsizlikte uyur, kodla TAMAMEN
+   kaldırılamaz. İki iyileştirme yapıldı:
+   - Sunucu uyuyorsa istek hata vermek yerine uyanana kadar beklenip
+     sessizce TEKRAR DENENIYOR (90 sn'ye kadar) -> kullanıcı hata görmez.
+   - Sekme açıkken 5 dk'da bir /health isteği (keep-alive) + sekme
+     görünürlüğe dönünce uyandırma -> açık bırakılan sekmede uyku başmaz.
+   Tam kaldırmak için Render Starter ($7/ay) gerekir.
+
+Test: backend 106 gecti (+4 yeni 3B yukleme), frontend 163 gecti,
+tsc/lint/build temiz.

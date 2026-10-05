@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import subprocess
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -45,7 +46,7 @@ CRITICAL_TABLES = (
 )
 
 
-async def apply_migrations(max_attempts: int = 3) -> bool:
+async def apply_migrations(max_attempts: int = 5) -> bool:
     """`alembic upgrade head` komutunu UYGULAMA ICI calistirir.
 
     Render Free planda konteyner surekli yeniden baslatilmaz; migration
@@ -53,14 +54,15 @@ async def apply_migrations(max_attempts: int = 3) -> bool:
     gecikmesi yastiginda bu sessizce basarisiz oluyor ve tum ekip/sohbet
     uclari "tablo bulunamadi" ile 500 veriyordu.
 
-    Donus: True = sema hazir, False = migration calisamadi (acilis devam).
+    Donus: True = sema hazir, False = migration calisamadi.
     """
-    import subprocess
-
     backend_dir = Path(__file__).resolve().parent.parent
+    son_hata = ""
+
     for attempt in range(1, max_attempts + 1):
         try:
-            proc = subprocess.run(
+            proc = await asyncio.to_thread(
+                subprocess.run,
                 [sys.executable, "-m", "alembic", "upgrade", "head"],
                 cwd=str(backend_dir),
                 capture_output=True,
@@ -70,14 +72,21 @@ async def apply_migrations(max_attempts: int = 3) -> bool:
             if proc.returncode == 0:
                 logger.info("Alembic migration uygulandi: %s", (proc.stdout or "").strip()[-200:])
                 return True
+            son_hata = (proc.stderr or proc.stdout or "").strip()[-800:]
             logger.error(
                 "alembic upgrade head basarisiz (%s/%s): %s",
-                attempt, max_attempts, (proc.stderr or proc.stdout or "").strip()[-400:],
+                attempt, max_attempts, son_hata,
             )
-        except Exception:
+        except Exception as exc:
+            son_hata = f"{type(exc).__name__}: {exc}"
             logger.warning("Migration calistirilamadi (%s/%s)", attempt, max_attempts, exc_info=True)
+
         if attempt < max_attempts:
-            await asyncio.sleep(3)
+            # Neon'un uyanmasi 5-15 sn surabiliyor: 3 sn yerine daha sabirli
+            # bir bekleme, migration'in ilk denemede patlamasini engelliyor.
+            await asyncio.sleep(min(2 ** attempt, 10))
+
+    logger.error("Migration HICBIR DENEMEDE BASARILI OLMADI: %s", son_hata)
     return False
 
 
@@ -132,11 +141,23 @@ async def lifespan(app: FastAPI):
                 logger.warning("DB henuz hazir degil (deneme %s/%s)", attempt, max_attempts)
                 await asyncio.sleep(2)
 
-    await apply_migrations()
+    # 2) Migration. BURASI ACILISI DURDURUR: Render'da "tablolar yok" ile
+    #    ayağa kalkmak, kullaniciya 16 ayri 500 gostermekten baska bir sey
+    #    degildi. Docker CMD'deki `&&` zaten ayni seyi yapiyordu; buraya
+    #    tasinca Render'in "hizli acilis / konteyner yeniden baslatma"
+    #    dongusune de giriyor: Render hata gorup konteyneri yeniden
+    #    baslatir, DB bu kez uyanmis olur ve migration gecer.
+    #    (Acilisin engellenmesi kasitlidir: yarim kurulmus sema ile acmak,
+    #    eksik tablo hatasindan daha kotudur.)
+    if not await apply_migrations():
+        raise RuntimeError(
+            "Alembic migration uygulanamadı; uygulama güvenli şekilde açılmıyor. "
+            "Render loglarında 'Migration HICBIR DENEMEDE BASARILI OLMADI' satırına bakın. "
+            "Bu genellikle DATABASE_URL/SSL ayarı veya eksik tablo kolonu demektir."
+        )
 
     try:
         await bootstrap.ensure_bootstrap_admin()
-        await bootstrap.seed_club_demo()
         await bootstrap.migrate_legacy_names()
     except Exception:
         # Sema hazir degilse admin bootstrap'i basarisiz olur; servis yine de

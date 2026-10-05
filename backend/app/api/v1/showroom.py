@@ -19,16 +19,31 @@ RAM uzerinden servis edilir; sadece her istekte yeniden indirilir.
 """
 import logging
 import os
+import re
 import threading
 from pathlib import Path
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_active_user, require_admin
+from app.db.session import get_db
+from app.models.showroom_model import ShowroomModel
+from app.models.user import User
 
 logger = logging.getLogger("klup.showroom")
 
 router = APIRouter()
+
+# Yüklenebilecek dosya uzantıları: glb (tek dosya, önerilir) ve gltf (JSON).
+_IZINLI_UZANTI = {".glb": "model/gltf-binary", ".gltf": "model/gltf+json"}
+# 25 MB üstü model hem yavaş yüklenir hem Render ücretsiz planında
+# belleği zorlar. Sınırı aşan dosya reddedilir (sessiz kırpma yok).
+_MAKS_BOYUT = 25 * 1024 * 1024
 
 # model_id -> (dosya adi, uzak kaynak URL'si)
 KAYNAKLAR = {
@@ -51,6 +66,39 @@ KAYNAKLAR = {
         "BoomBox.glb",
         "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models"
         "/main/2.0/BoomBox/glTF-Binary/BoomBox.glb",
+    ),
+    # Kullanıcı talebi: "vitrine daha fazla model ekle". Mekanik/robotik
+    # parça ağırlıklı örnekler; araba ve kaskın yanına konvansiyon, sandalye
+    # ve ejderha gibi model eklendi.
+    #
+    # ⚠️ URL'ler tek tek HTTP 200 ile DOĞRULANDI (hazır model havuzunda
+    # "Antenna" 404 veriyordu; eklenirse vitrin kırılır).
+    # Boyutlar not edilmiştir: 4-12 MB aralığındadır. Mobil bağlantıda
+    # yavaş yüklenebilir; ModelViewer ilk modeli tercih eder.
+    "lantern": (
+        "Lantern.glb",
+        "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models"
+        "/main/2.0/Lantern/glTF-Binary/Lantern.glb",
+    ),
+    "water_bottle": (
+        "WaterBottle.glb",
+        "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models"
+        "/main/2.0/WaterBottle/glTF-Binary/WaterBottle.glb",
+    ),
+    "sheen_chair": (
+        "SheenChair.glb",
+        "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models"
+        "/main/2.0/SheenChair/glTF-Binary/SheenChair.glb",
+    ),
+    "barramundi": (
+        "BarramundiFish.glb",
+        "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models"
+        "/main/2.0/BarramundiFish/glTF-Binary/BarramundiFish.glb",
+    ),
+    "dragon": (
+        "DragonAttenuation.glb",
+        "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models"
+        "/main/2.0/DragonAttenuation/glTF-Binary/DragonAttenuation.glb",
     ),
 }
 
@@ -101,8 +149,28 @@ def _indir(model_id: str, dosya_adi: str, url: str) -> bytes:
 
 
 @router.get("/showroom/models/{model_id}")
-def model_getir(model_id: str):
-    """Tek bir vitrin modelini dondurur (or. /api/v1/showroom/models/toycar)."""
+async def model_getir(model_id: str, db: AsyncSession = Depends(get_db)):
+    """Tek bir vitrin modelini dondurur (orn. /api/v1/showroom/models/toycar).
+
+    `model_id` sayı ise KULÜP YÜKLEMESİ (DB'de saklanan) aranır; değilse
+    hazır modeller sözlüğüne düşülür. Böylece yüklenen model de aynı
+    adres yapısıyla servis edilir, vitrin kodu değişmez.
+    """
+    # Yüklenen model: sayısal kimlik.
+    if model_id.isdigit():
+        yuklenen = await db.get(ShowroomModel, int(model_id))
+        if yuklenen is None:
+            raise HTTPException(status_code=404, detail="Model bulunamadı")
+        return Response(
+            content=yuklenen.data,
+            media_type=yuklenen.media_type,
+            headers={
+                # Kimlik değişmedikçe tarayıcı/belge belleği yeniden kullanır.
+                "Cache-Control": "private, max-age=604800",
+                "Content-Disposition": 'inline; filename="model.glb"',
+            },
+        )
+
     kaynak = KAYNAKLAR.get(model_id.lower())
     if kaynak is None:
         raise HTTPException(status_code=404, detail="Bilinmeyen model")
@@ -151,3 +219,112 @@ def model_getir(model_id: str):
 def modelleri_listele():
     """Vitrin model kimliklerini dondurur (sozlesme/denetim icin)."""
     return {"models": list(KAYNAKLAR)}
+
+
+# ── Kulüp modelleri: yükleme / listeleme / silme ───────────────────────────
+# Kullanıcı talebi: "3B model yüklenebilir hale getirebilir miyiz, bizim
+# robotların 3B modellerini yükleriz ve kontrol etmesini kolaylaştırsak."
+# Dosyalar Render'da kalıcı olmadığı için Neon'da saklanır.
+class YuklenenModel(BaseModel):
+    id: int
+    name: str
+    description: str | None = None
+    boyut: int
+    media_type: str
+
+
+def _slugify(ad: str) -> str:
+    """Model adından güvenli dosya/anahtar üretir: harf, rakam, alt çizgi."""
+    slug = re.sub(r"[^a-z0-9]+", "_", ad.lower()).strip("_")
+    return slug or "model"
+
+
+@router.get("/showroom/uploaded", response_model=list[YuklenenModel])
+async def yuklenenleri_listele(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_active_user),
+):
+    """Yüklenmiş modellerin listesi (dosya baytları gönderilmez)."""
+    satirlar = (
+        await db.execute(
+            select(ShowroomModel).order_by(ShowroomModel.created_at.desc())
+        )
+    ).scalars().all()
+    return [
+        YuklenenModel(
+            id=m.id, name=m.name, description=m.description,
+            boyut=len(m.data or b""), media_type=m.media_type,
+        )
+        for m in satirlar
+    ]
+
+
+@router.post("/showroom/uploaded", response_model=YuklenenModel, status_code=201)
+async def model_yukle(
+    dosya: UploadFile = File(...),
+    ad: str = Form(...),
+    aciklama: str | None = Form(None),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    """3B model (.glb / .gltf) yükler. Yalnızca admin.
+
+    Neden admin-only: model dosyası kulüp panosunda görünür ve disk/DB yer
+    kaplar; herkesin yüklemesine açmak kötüye kullanıma açık olurdu.
+    """
+    ad = (ad or "").strip()[:120]
+    if not ad:
+        raise HTTPException(status_code=422, detail="Model adı boş olamaz.")
+
+    uzanti = Path(dosya.filename or "").suffix.lower()
+    media_type = _IZINLI_UZANTI.get(uzanti)
+    if media_type is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Yalnızca .glb veya .gltf dosyası yüklenebilir.",
+        )
+
+    veri = await dosya.read()
+    if not veri:
+        raise HTTPException(status_code=422, detail="Dosya boş.")
+    if len(veri) > _MAKS_BOYUT:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Model çok büyük ({len(veri) // 1048576} MB). Sınır 25 MB.",
+        )
+    # glb imzası: "glTF" ASCII. Yanlış dosya (orn. .txt adı .glb) reddedilir.
+    if uzanti == ".glb" and not veri.startswith(b"glTF"):
+        raise HTTPException(
+            status_code=422,
+            detail="Dosya geçerli bir GLB değil (glTF imzası bulunamadı).",
+        )
+
+    model = ShowroomModel(
+        name=ad,
+        data=veri,
+        media_type=media_type,
+        description=(aciklama or "").strip() or None,
+        uploader_id=_.id,
+    )
+    db.add(model)
+    await db.commit()
+    await db.refresh(model)
+    logger.info("Vitrin modeli yuklendi: %s (%d bayt, id=%s)", ad, len(veri), model.id)
+    return YuklenenModel(
+        id=model.id, name=model.name, description=model.description,
+        boyut=len(veri), media_type=model.media_type,
+    )
+
+
+@router.delete("/showroom/uploaded/{model_id}", status_code=204)
+async def model_sil(
+    model_id: int,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    """Yüklenmiş modeli siler (admin)."""
+    model = await db.get(ShowroomModel, model_id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Model bulunamadı")
+    await db.delete(model)
+    await db.commit()
