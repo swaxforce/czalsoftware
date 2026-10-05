@@ -151,11 +151,31 @@ describe('vitrin (3B) görünüm sözleşmesi', () => {
     // çağrılmazsa ilk kare boş kalır ve görüntü hiç gelmez.
     expect(viewerSource).toContain('frameloop="demand"')
     // Model yerleştirme effect'inin sonunda invalidate olmalı.
-    const effect = viewerSource.slice(
-      viewerSource.indexOf('const pivotW'),
-      viewerSource.indexOf('const pivotW') + 3000,
-    )
+    // Not: pencere 6000 karakter — effect'in başındaki açıklama yorumları
+    // (null-ref yeniden deneme notu) eklendiğinde 3000 yetmiyordu.
+    const bas = viewerSource.indexOf('const pivotW')
+    const effect = viewerSource.slice(bas, bas + 6000)
     expect(effect, 'model yerleştirme effect\'i bulunamadı').toContain('invalidate()')
+  })
+
+  /**
+   * REGRESYON: "Uncaught TypeError: Cannot read properties of null
+   * (reading 'position')" — vitrin sahnesini tümden düşürüyordu.
+   *
+   * Kök neden: modeli konumlandıran `useLayoutEffect` yalnızca `content`
+   * değiştiğinde çalışıyordu. Büyük modellerde (12 MB) içerik bir sonraki
+   * frame'de bağlandığı için effect önce çalışıp null ref'e takılıyor ve
+   * bir daha TEKRAR ÇALIŞMIYORDU.
+   *
+   * Düzeltme: ref'ler bağlandığında bir "hazır" sayacı artıyor ve bu
+   * değer effect'in bağımlılık dizisinde yer alıyor.
+   */
+  it('null ref hatası için model yeniden konumlandırma garantisi var', () => {
+    expect(viewerSource, 'hazır sayacı tanımlanmalı').toMatch(/const \[hazir, setHazir\] = useState\(0\)/)
+    // Ref bağlandığında sayacın artması gerekir (aksi halde tekrar denemez).
+    expect(viewerSource).toMatch(/setHazir\(1\)/)
+    // Ve bu sayacı effect'i yeniden tetiklemeli.
+    expect(viewerSource).toMatch(/\}, \[content, hazir\]\)/)
   })
 
   it('yükleniyor/hata durumu kullanıcıya gösteriliyor', () => {

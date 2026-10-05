@@ -321,12 +321,28 @@ const ModelInner: FC<ModelInnerProps> = ({
   }, [url, ext]);
 
   const pivotW = useRef(new THREE.Vector3());
+  // Ref'ler `useLayoutEffect` icinde henuz NULL olabiliyor; yalnizca
+  // `content` bagimliligina bakmak bu durumda kamerayi bir daha hic
+  // konumlandirmiyordu ve sahne bozuk kaliyordu:
+  //   Uncaught TypeError: Cannot read properties of null (reading 'position')
+  // KOK NEDEN: `useLayoutEffect` yalnizca `content` DEGISTIGINDE calisir.
+  // Buyuk modellerde (12 MB) model ref'i bir sonraki frame'de baglanir;
+  // effect cok erken calisip null'a takiliyor, sonra tekrarlanmIYORDU.
+  // Cozum: null'a baglanan `inner`/`outer` ref'lerini effect'i TETIKLEYICI
+  // yap. `useRef` nesnesi degismez ama `.current` degisimi yeniden render
+  // uretmez; bu yuzden hazir bir "versiyon" sayaci tutuyoruz.
+  const [hazir, setHazir] = useState(0);
+  useLayoutEffect(() => {
+    // Iki ref de baglandiginda sayaci artir -> asagidaki effect yeniden calisir.
+    if (inner.current && outer.current && hazir === 0) setHazir(1);
+  });
+
   useLayoutEffect(() => {
     if (!content) return;
-    // `inner.current` henüz bağlanmamışsa (ilk render, ya da model
-    // değişip yeniden bağlanırken) erken çık. Aksi halde aşağıdaki
-    // `.position` erişimi null üzerinde çalışıp sahneyi komple düşürüyordu:
-    //   Uncaught TypeError: Cannot read properties of null (reading 'position')
+    // Ref'ler henuz baglanmamissa (ilk render, ya da model
+    // değişip yeniden bağlanırken) erken çık. Bu artık kalıcı bir sorun
+    // değil: `hazir` sayacı sayesinde ref'ler bağlanınca effect TEKRAR
+    // çalışır ve model doğru konumlanır.
     if (!inner.current || !outer.current) return;
     const g = inner.current;
     g.updateWorldMatrix(true, true);
@@ -392,7 +408,7 @@ const ModelInner: FC<ModelInnerProps> = ({
        konumlandirildi; bu satir olmadan ilk kare modeli gormeden bos
        ekran kalir (model degistirince de ayni sorun tekrarlar). */
     invalidate();
-  }, [content]);
+  }, [content, hazir]);   // `hazir`: ref'ler baglaninca yeniden konumlandir
 
   useEffect(() => {
     if (!enableManualRotation || isTouch) return;

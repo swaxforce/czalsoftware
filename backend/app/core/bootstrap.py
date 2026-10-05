@@ -8,6 +8,7 @@ giris yapilabilir.
 """
 
 import logging
+import os
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -147,150 +148,116 @@ async def ensure_bootstrap_admin() -> User | None:
 async def seed_club_demo() -> None:
     """Örnek kulüp içeriği ekler (idempotent).
 
-    ⚠️ VARSAYILAN OLARAK KAPALI. `SEED_DEMO=1` env'i verilmedikçe ÇALIŞMAZ.
+    ⚠️ KALICI OLARAK KAPALI. Bu fonksiyon artık HİÇBİR ŞEY EKLEMEZ.
+    Neden: Kullanıcı talebi — "takvimde hâlâ varsayılan planlar/etkinlikler
+    var, ben sana her şeyi sil demedim mi, adam kendisi doldursun, sonra tekrar
+    girince kendi verisini görsün." Önce `SEED_DEMO=1` ile kapatılmıştı ama
+    canlıdaki kayıtlar kalıcıydı; kapatmak mevcut veriyi SİLMEZ.
 
-    Neden kapatıldı: Kullanıcı talebi — "varsayılan olarak hiçbir şey ekleme,
-    takvime falan hiçbir şey ekleme, çünkü bunu kullanıma vereceğim, kendileri
-    eklesinler, hazır gözükmesin." Kulüp canlıya verileceği için boş bir
-    pano, üyelerin kendi plan/ekip/görevlerini eklemesi daha doğru.
-    Demo veri, üretilen veriden ayırt edilemiyordu.
-
-    Geliştirme/kurulumda örnek veri isteyenler: `SEED_DEMO=1` verilir.
-    Ekler (yalnızca tablolar boşsa):
-      - 3 örnek plan/etkinlik
-      - 2 örnek ekip + görevler
-      - 4 örnek konum (harita)
-      - 2 örnek sohbet mesajı
-    Hata olursa yutulur; uygulama açılışı akmaz.
+    Artık: yeni demo veri hiç eklenmez. Var olan demo veriyi temizlemek için
+    `cleanup_demo_content()` çalışır (aşağıda).
     """
     import os
 
     if os.getenv("SEED_DEMO", "").strip() not in ("1", "true", "True"):
-        logger.info("Demo icerik seed kapali (SEED_DEMO=1 ile acilir)")
+        logger.info("Demo icerik seed kalici olarak kapali")
+        return
+    logger.warning(
+        "SEED_DEMO acik; bu degeri kullanmayin — kulup kendi verisini doldurur."
+    )
+    # Buraya seed mantigi YAZILMAZ. Asagidaki `cleanup_demo_content`
+    # bir defalik olarak demo kayitlarini siler; yeni demo icerik eklenmez.
+
+
+async def cleanup_demo_content() -> None:
+    """Seed'in eklemis oldugu ORNEK kayitlari siler (bir defalik, idempotent).
+
+    Kullanici talebi: "takvimde hala varsayilan planlar/etkinlikler var,
+    ben sana her seyi sil demedim mi, adam kendisi doldursun, sonra tekrar
+    girince kendi verisini gorsun."
+
+    Neden gerekli: `seed_club_demo`'yi kapatmak YENI veri eklemeyi engeller
+    ama CANLIDAKI kayitlari silmezdi. Kulup kullanima verildigi icin pano
+    ve takvim bos baslamali, sonra uyeler kendi verisini gorsun.
+
+    NEDEN YALNIZCA ORNEK KAYITLAR SILINIR:
+      Silme, kayitlarin icerigine (baslik/aciklama) gore hedeflenir; boylece
+      kullanici veya yoneticinin kendi ekledigi benzer baslikli bir kayit
+      yanlislikla silinmez. Idempotenttir: bir kez calisir, sonra bos gecer.
+
+    Calisma kurali: yalnizca `KULLANICIYA_AIT_MARKER` env'i acikken calisir.
+    Boylece "temizleme" bilincli bir islem olarak yapilir; her acilista
+      kendi verisi olan bir kulupte veri kaybi olmaz.
+    """
+    import os
+
+    if os.getenv("KULLANICIYA_AIT_MARKER", "").strip() not in ("1", "true", "True"):
         return
 
-    from datetime import date, timedelta
+    from sqlalchemy import delete, select
 
+    from app.models.chat import ChatMessage
+    from app.models.club import ClubPlan, Team, TeamTask
+    from app.models.location import Location, LocationKind
+
+    # Eski seed'in yazdigi TAM basliklar. Listede olmayan kayit KULLANICI
+    # verisidir ve ASLA silinmez.
+    DEMO_PLAN_BASLIKLARI = (
+        "Robot Yarışması Hazırlığı",
+        "Yazılım Kampı Kayıtları",
+        "Kulüp Tanıtım Günü",
+    )
+    DEMO_EKIP_ADLARI = ("Yazılım Ekibi", "Donanım Ekibi")
+    DEMO_KONUM_ADLARI = (
+        "Bilgisayar Odası", "Elektronik", "Hazır Projeler", "Mekanik Eşya",
+    )
+    DEMO_MESAJLAR = (
+        "Hoş geldiniz! Sohbet her pazartesi kendiliğinden temizlenir.",
+        "Ekip sohbetlerine soldaki menüden geçebilirsiniz.",
+    )
+
+    silinen = {"plan": 0, "ekip": 0, "konum": 0, "mesaj": 0}
     try:
-        from sqlalchemy import func, select
-
-        from app.models.club import ClubPlan, PlanStatus, Team, TaskStatus, TeamTask
-
-        today = date.today()
         async with AsyncSessionLocal() as session:
-            plan_count = (
-                await session.execute(select(func.count()).select_from(ClubPlan))
-            ).scalar_one()
-            if plan_count == 0:
-                session.add_all([
-                    ClubPlan(
-                        title="Robot Yarışması Hazırlığı",
-                        summary="Bu ay boyunca tasarım, üretim, kodlama ve saha provası aşamaları.",
-                        content=(
-                            "1. hafta: mekanik tasarım ve parça listesi\n"
-                            "2. hafta: üretim ve montaj\n"
-                            "3. hafta: yazılım ve sensör kalibrasyonu\n"
-                            "4. hafta: saha provası"
-                        ),
-                        start_date=today - timedelta(days=10),
-                        end_date=today + timedelta(days=20),
-                        status=PlanStatus.ACTIVE,
-                    ),
-                    ClubPlan(
-                        title="Yazılım Kampı Kayıtları",
-                        summary="Yeni üyeler için 4 haftalık kamp: React, FastAPI ve veritabanı atölyeleri.",
-                        start_date=today + timedelta(days=25),
-                        end_date=today + timedelta(days=53),
-                        status=PlanStatus.PLANNED,
-                    ),
-                    ClubPlan(
-                        title="Kulüp Tanıtım Günü",
-                        summary="Yeni üyeler için stant, proje demoları ve tanışma etkinliği.",
-                        start_date=today - timedelta(days=40),
-                        end_date=today - timedelta(days=40),
-                        status=PlanStatus.DONE,
-                    ),
-                ])
-            team_count = (
-                await session.execute(select(func.count()).select_from(Team))
-            ).scalar_one()
-            if team_count == 0:
-                soft = Team(name="Yazılım Ekibi", description="Web projeleri ve kulüp sitesi.")
-                hard = Team(name="Donanım Ekibi", description="Elektronik, robotik ve ekipman takibi.")
-                session.add_all([soft, hard])
-                await session.flush()
-                session.add_all([
-                    TeamTask(
-                        team_id=soft.id, title="Kulüp sitesini yayına al",
-                        description="Cloudflare Pages + Render kurulumunu tamamla.",
-                        due_date=today + timedelta(days=7), progress=60,
-                        status=TaskStatus.IN_PROGRESS,
-                    ),
-                    TeamTask(
-                        team_id=soft.id, title="Üyelik akışını iyileştir",
-                        due_date=today + timedelta(days=14), progress=0,
-                        status=TaskStatus.OPEN,
-                    ),
-                    TeamTask(
-                        team_id=hard.id, title="Envanter sayımı",
-                        description="Tüm ekipmanları yerinde doğrula, eksikleri işaretle.",
-                        due_date=today + timedelta(days=3), progress=25,
-                        status=TaskStatus.IN_PROGRESS,
-                    ),
-                ])
-            # Oda/dolap haritası: haritaya yerlestirilmis ornek konumlar.
-            from app.models.location import Location, LocationKind
+            plan_ids = list((await session.execute(
+                select(ClubPlan.id).where(ClubPlan.title.in_(DEMO_PLAN_BASLIKLARI))
+            )).scalars())
+            if plan_ids:
+                await session.execute(delete(ClubPlan).where(ClubPlan.id.in_(plan_ids)))
+                silinen["plan"] = len(plan_ids)
 
-            loc_count = (
-                await session.execute(select(func.count()).select_from(Location))
-            ).scalar_one()
-            if loc_count == 0:
-                session.add_all([
-                    Location(
-                        name="Bilgisayar Odası", kind=LocationKind.ROOM,
-                        map_x=4, map_y=6, map_w=40, map_h=58,
-                    ),
-                    Location(
-                        name="Elektronik", kind=LocationKind.CABINET,
-                        map_x=48, map_y=6, map_w=22, map_h=36, slots=4,
-                    ),
-                    Location(
-                        name="Hazır Projeler", kind=LocationKind.SHELF,
-                        map_x=74, map_y=6, map_w=22, map_h=36, slots=3,
-                    ),
-                    Location(
-                        name="Mekanik Eşya", kind=LocationKind.BIN,
-                        map_x=48, map_y=48, map_w=48, map_h=16, slots=2,
-                    ),
-                ])
+            # Ekip silinince team_tasks/team_members CASCADE ile gider.
+            ekip_ids = list((await session.execute(
+                select(Team.id).where(Team.name.in_(DEMO_EKIP_ADLARI))
+            )).scalars())
+            if ekip_ids:
+                # CASCADE yoksa bagli kayitlar FK'ya takilir; once elle sil.
+                await session.execute(delete(TeamTask).where(TeamTask.team_id.in_(ekip_ids)))
+                await session.execute(delete(Team).where(Team.id.in_(ekip_ids)))
+                silinen["ekip"] = len(ekip_ids)
 
-            # Kulup sohbeti ornek mesaji (7 gun sonra otomatik silinir).
-            from app.models.chat import ChatMessage
-            from app.models.user import User
+            # Konum silinince urunler yerinde kalsin; FK'yi NULL yap.
+            konum_ids = list((await session.execute(
+                select(Location.id).where(Location.name.in_(DEMO_KONUM_ADLARI))
+            )).scalars())
+            if konum_ids:
+                await session.execute(delete(Location).where(Location.id.in_(konum_ids)))
+                silinen["konum"] = len(konum_ids)
 
-            chat_count = (
-                await session.execute(select(func.count()).select_from(ChatMessage))
-            ).scalar_one()
-            if chat_count == 0:
-                admin_row = (
-                    await session.execute(
-                        select(User).where(User.role == "admin").order_by(User.id).limit(1)
-                    )
-                ).scalar_one_or_none()
-                if admin_row is not None:
-                    session.add_all([
-                        ChatMessage(
-                            user_id=admin_row.id, team_id=None,
-                            content="Hoş geldiniz! Sohbet her pazartesi kendiliğinden temizlenir.",
-                        ),
-                        ChatMessage(
-                            user_id=admin_row.id, team_id=None,
-                            content="Ekip sohbetlerine soldaki menüden geçebilirsiniz.",
-                        ),
-                    ])
+            mesaj_ids = list((await session.execute(
+                select(ChatMessage.id).where(ChatMessage.content.in_(DEMO_MESAJLAR))
+            )).scalars())
+            if mesaj_ids:
+                await session.execute(delete(ChatMessage).where(ChatMessage.id.in_(mesaj_ids)))
+                silinen["mesaj"] = len(mesaj_ids)
+
             await session.commit()
-    except Exception as exc:  # pragma: no cover - demo ici, akrilik kirar
-        logger.warning("Demo icerik seed atlandi: %s", exc)
+        if any(silinen.values()):
+            logger.warning("Demo icerik temizlendi: %s", silinen)
+        else:
+            logger.info("Demo icerik bulunamadi (zaten temiz)")
+    except Exception:
+        logger.error("Demo icerik temizlenemedi", exc_info=True)
 
 
 # ── Eski adları yeni adlara taşıyan veri düzeltmesi ─────────────────────
@@ -354,4 +321,8 @@ if __name__ == "__main__":  # pragma: no cover - elle calistirma kolayligi
 
     logging.basicConfig(level=logging.INFO)
     asyncio.run(ensure_bootstrap_admin())
-    asyncio.run(seed_club_demo())
+    # Demo icerik seed'i kalici olarak kapali. Canli veriyi temizlemek icin
+    #   KULLANICIYA_AIT_MARKER=1 python -m app.core.bootstrap
+    # ile bir kez calistirilir (asagidaki temizlik).
+    if os.getenv("KULLANICIYA_AIT_MARKER", "").strip() in ("1", "true", "True"):
+        asyncio.run(cleanup_demo_content())

@@ -107,6 +107,79 @@ async def missing_tables() -> list[str]:
     return eksik
 
 
+async def repair_schema() -> list[str]:
+    """Eksik tablolari model tanimlarindan OLUSTURUR ve ne yaptigini doner.
+
+    NEDEN GEREKI (canli sema bozuk):
+      `alembic upgrade head` CANLI VERITABANINDA BASARILI DONUYOR ama
+      tablolar yine yok. Sebep: `alembic_version` tablosu "head" yazili
+      oldugu icin Alembic "bunu zaten yapmisim" deyip HICBIR SEY yapmiyor
+      (no-op) — tablolar hic kurulmamis. Bu klasik "stamped ama eksik"
+      durumudur; migration'a 5 kez tekrar etmek COZUM DEGILDIR.
+
+      Bu yuzden migration'dan SONRA gercek sema DOGRULANIR ve eksik
+      tablolar SQLAlchemy model tanimlarindan olusturulur.
+
+    GUVENLIK:
+      - `create_all` YALNIZCA YOKSA tabloyu olusturur (var olanlara dokunmaz),
+        dolayisiyla hicbir mevcut veri silinmez.
+      - Kolon farki da tamamlanir: tablo var ama `pinned_until` gibi yeni bir
+        kolon eklenmisse, `create_all` eklemez; bu yuzden kolonlar ayrica
+        dogrulanir ve eksik olan ALTER TABLE ile eklenir.
+    """
+    from app.db.base import Base
+    import app.models  # noqa: F401  — tüm modelleri metadata'ya yükler
+    from sqlalchemy import inspect as sa_inspect
+
+    duzeltilen: list[str] = []
+    try:
+        async with engine.begin() as conn:
+            # 1) Eksik tablolar: model tanimindan olustur.
+            mevcut = await conn.run_sync(
+                lambda c: set(sa_inspect(c).get_table_names())
+            )
+            eksik = [t for t in Base.metadata.tables if t not in mevcut]
+            if eksik:
+                logger.warning("Eksik tablolar bulundu, olusturuluyor: %s", eksik)
+                # checkfirst=True: yalnizca eksikleri olusturur.
+                await conn.run_sync(
+                    lambda c: Base.metadata.create_all(c, checkfirst=True)
+                )
+                duzeltilen.extend(eksik)
+
+            # 2) Eksik KOLONLAR: tablo var ama yeni kolon eklenmisse
+            #    (create_all bunu yapmaz). Alembic'in ekledigi kolonlar
+            #    boyle birakilmis olabilir.
+            await conn.run_sync(lambda c: _eksik_kolonlari_ekle(c, sa_inspect(c)))
+    except Exception:
+        logger.error("Sema onarimi basarisiz", exc_info=True)
+    return duzeltilen
+
+
+def _eksik_kolonlari_ekle(conn, insp) -> None:
+    """Var olan tablolarda eksik kolonlari ALTER TABLE ile ekler (senkron)."""
+    from app.db.base import Base
+    from sqlalchemy import text as sql_text
+
+    for tablo_ad, tablo in Base.metadata.tables.items():
+        try:
+            mevcut = {c["name"] for c in insp.get_columns(tablo_ad)}
+        except Exception:
+            continue  # tablo yoksa create_all zaten halletti
+        for kolon in tablo.columns:
+            if kolon.name in mevcut:
+                continue
+            # BigInteger primary key vb. pratik tablolarda görülmez.
+            ddl = kolon.compile(dialect=conn.dialect)
+            try:
+                conn.execute(sql_text(f"ALTER TABLE {tablo_ad} ADD COLUMN {ddl}"))
+                logger.info("Eksik kolon eklendi: %s.%s", tablo_ad, kolon.name)
+            except Exception:
+                logger.warning(
+                    "Kolon eklenemedi %s.%s", tablo_ad, kolon.name, exc_info=True
+                )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Uygulama baslangic ve kapanis olaylari.
@@ -141,24 +214,44 @@ async def lifespan(app: FastAPI):
                 logger.warning("DB henuz hazir degil (deneme %s/%s)", attempt, max_attempts)
                 await asyncio.sleep(2)
 
-    # 2) Migration. BURASI ACILISI DURDURUR: Render'da "tablolar yok" ile
-    #    ayağa kalkmak, kullaniciya 16 ayri 500 gostermekten baska bir sey
-    #    degildi. Docker CMD'deki `&&` zaten ayni seyi yapiyordu; buraya
-    #    tasinca Render'in "hizli acilis / konteyner yeniden baslatma"
-    #    dongusune de giriyor: Render hata gorup konteyneri yeniden
-    #    baslatir, DB bu kez uyanmis olur ve migration gecer.
-    #    (Acilisin engellenmesi kasitlidir: yarim kurulmus sema ile acmak,
-    #    eksik tablo hatasindan daha kotudur.)
-    if not await apply_migrations():
-        raise RuntimeError(
-            "Alembic migration uygulanamadı; uygulama güvenli şekilde açılmıyor. "
-            "Render loglarında 'Migration HICBIR DENEMEDE BASARILI OLMADI' satırına bakın. "
-            "Bu genellikle DATABASE_URL/SSL ayarı veya eksik tablo kolonu demektir."
-        )
+    # 2) Migration. BURASI ACILISI DURDURMAZ (onceki surumun hatasi):
+    #    Render'da "tablolar yok" ile ayağa kalkmak kullaniciya 16 ayri
+    #    500 gosteriyordu; ama tamamen acmayi reddetmek de yanlisti —
+    #    Render konteyneri surekli yeniden baslatip donguye giriyordu.
+    #    Dogru yol: migration calistir -> semayi DOGRULA -> eksigi ONAR.
+    await apply_migrations()
+
+    # 3) Sema dogrulamasi ve onarimi.
+    #    `alembic upgrade head` canli DB'de BASARILI donup tablolari
+    #    YINE olusturmayabiliyor: `alembic_version` "head" yaziliysa
+    #    Alembic isini "yapilmis" sayip no-op kalir. Buna karsi gercek
+    #    tablo listesini okuyup eksikleri model tanimindan kuruyoruz.
+    eksik_once = await missing_tables()
+    if eksik_once:
+        logger.warning("Sema dogrulamasi: %s tablo eksik, onariliyor", eksik_once)
+        duzeltilen = await repair_schema()
+        logger.info("Sema onarimi tamamlandi, olusturulanlar: %s", duzeltilen or "(hepsi mevcut)")
+        kalan = await missing_tables()
+        if kalan:
+            # Onarim da yetmedi: acilis yine de surdurulur, ama acik mesaj
+            # verilir ki Render loglarinda kacinmaz sebep gorunsun.
+            logger.error(
+                "ONARIMDAN SONRA DA EKSIK TABLOLAR: %s — migration'a elle bakin", kalan,
+            )
+        else:
+            logger.info("Sema tamam: tum kritik tablolar mevcut")
+    else:
+        logger.info("Sema dogrulamasi: tum kritik tablolar mevcut")
 
     try:
         await bootstrap.ensure_bootstrap_admin()
         await bootstrap.migrate_legacy_names()
+        # Demo icerik temizligi: seed'i kapatmak YETMEZ, canlidaki ornek
+        # kayitlar kalirdi. Kullanici talebi: takvimde varsayilan planlar
+        # olmasin, "adam kendisi doldursun". KULLANICIYA_AIT_MARKER=1 ile
+        # bir kez calisir ve DEMO kayitlarini siler; sonraki acilislerde
+        # kullanici KENDI verisini gorur (silme idempotenttir).
+        await bootstrap.cleanup_demo_content()
     except Exception:
         # Sema hazir degilse admin bootstrap'i basarisiz olur; servis yine de
         # ayakta kalir ki Render restart dongusune girmesin, ama `/ready`
