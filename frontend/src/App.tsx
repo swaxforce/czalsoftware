@@ -94,7 +94,9 @@ const adminTabInfo: Record<AdminTab, {
   locations: {
     icon: '🗄️', label: 'Raflar & odalar', group: 'Kulüp',
     title: 'Raflar ve odalar',
-    hint: 'Depo rafları (A3, B2…) ve oda/dolap konumları. İçinde ürün varsa silinemez — önce ürünleri başka rafa taşıyın.',
+    // Kullanıcı geri bildirimi: form çok belirsizdi. Artık "buraya ne
+    // yazıyorum?" sorusu ilk cümlede cevaplanıyor.
+    hint: 'Ürünlerin durduğu yerleri tanımla. Örn. bir raf için "A3" yaz (A = saha, 3 = raf no). Ürün eklerken bu adı yazman yeterli; içinde ürün varsa silinemez.',
   },
   teams: {
     icon: '🧑‍🤝‍🧑', label: 'Ekipler', group: 'Kulüp',
@@ -154,6 +156,12 @@ const fieldHints: Record<string, string> = {
   language: 'Örn. Python, TypeScript.',
   version: 'Örn. 1.0.0 (isteğe bağlı).',
   category: 'Üyelik tipi: öğrenci, mezun, öğretmen veya diğer.',
+  // ── Raf/oda formu ──────────────────────────────────────────────────────
+  // Kullanıcı geri bildirimi: "raf eklemeyi düzenlemeyi daha basit yap, ben
+  // bile zorlanıyorum". "kind" ve "slots" teknik terimlerdi; artık ne
+  // yazılacağı ve boş bırakılıp bırakılmayacağı açıkça yazıyor.
+  kind: 'Ürünlerin durduğu yerin çeşidi. Depo için çoğunlukla "Raf" seçilir.',
+  slots: 'Bu yerde kaç ayrı göz var? (örn. dolapta 4 göz). Boş bırakabilirsin.',
 }
 type Role = 'admin' | 'senior' | 'junior'
 const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
@@ -198,18 +206,28 @@ export const viewTitles: Record<string, string> = {
   settings: 'Ayarlar',
   showroom: 'Vitrin (3B)',
 }
+/**
+ * Alan etiketleri — SADİ DİL.
+ * Kullanıcı geri bildirimi: "kategori ne demek, az anlaşılır, ben bile
+ * zorlanıyorum". Teknik terimler (Kategori, Konum, Durum…) günlük kullanıcıyı
+ * durduruyordu. Etiketler artık SORUYU cevaplıyor: "ne yazıyorum?"
+ */
 const fieldLabels: Record<string, string> = {
-  username: 'Kullanıcı adı', email: 'E-posta', role: 'Rol', category: 'Üyelik tipi',
-  team_role: 'Bölüm (yazılım / mekanik)', project_association: 'Proje / ekip', active: 'Aktif',
-  name: 'Ad', description: 'Açıklama', grade: 'Sınıf / Bölüm', title: 'Başlık',
-  summary: 'Özet', content: 'İçerik', date: 'Tarih', status: 'Durum',
-  repository_url: 'Depo adresi', language: 'Dil', version: 'Sürüm', published: 'Yayında',
-  image_url: 'Görsel bağlantısı (URL)', start_date: 'Başlangıç tarihi', end_date: 'Bitiş tarihi',
+  username: 'Kullanıcı adı', email: 'E-posta', role: 'Yetki', category: 'Üyelik tipi',
+  team_role: 'Bölüm (yazılım / mekanik)', project_association: 'Proje / ekip', active: 'Hesap açık',
+  name: 'Adı', description: 'Kısa açıklama', grade: 'Sınıf / Bölüm', title: 'Başlığı',
+  summary: 'Özet', content: 'İçerik', date: 'Tarih', status: 'Durumu',
+  repository_url: 'Depo adresi', language: 'Programlama dili', version: 'Sürüm', published: 'Yayında',
+  image_url: 'Fotoğraf adresi', start_date: 'Başlangıç tarihi', end_date: 'Bitiş tarihi',
+  // Raf/oda formu: teknik "kind" ve "slots" terimleri açıklanıyor.
+  kind: 'Burası ne?', slots: 'Kaç göz var?',
 }
 const selectOptions: Record<string, Record<string, string>> = {
   category: { student: 'Öğrenci', alumni: 'Mezun', teacher: 'Öğretmen', other: 'Diğer' },
   status: { draft: 'Taslak', published: 'Yayında', archived: 'Arşiv' },
 }
+/** Her alanın altında görünecek ipucu metinleri `fieldHints` sözlüğünde
+ *  tanımlıdır (form render'ı oradan okur); ayrı sözlük gerekmez. */
 const planStatusLabels: Record<string, string> = {
   planned: '📅 Planlandı', active: '▶️ Devam ediyor', done: '✅ Tamamlandı',
 }

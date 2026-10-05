@@ -24,9 +24,9 @@ type ItemType = 'pc' | 'electronics' | 'mechanical'
 const NEW_CATEGORY = '__new__'
 
 const ITEM_TYPES: { value: ItemType; icon: string; label: string; hint: string }[] = [
-  { value: 'pc', icon: '💻', label: 'Bilgisayar', hint: 'Kasa, laptop, monitör, klavye, mouse' },
-  { value: 'electronics', icon: '⚡', label: 'Elektronik', hint: 'Arduino, SIM808, sensör, modül' },
-  { value: 'mechanical', icon: '🔧', label: 'Mekanik eşya', hint: 'Tornavida, pense, kablo — teknik alan yok' },
+  { value: 'pc', icon: '💻', label: 'Bilgisayar', hint: 'Kasa, laptop, monitör, klavye, mouse gibi' },
+  { value: 'electronics', icon: '⚡', label: 'Elektronik', hint: 'Arduino, sensör, motor sürücü, devre kartı gibi' },
+  { value: 'mechanical', icon: '🔧', label: 'Mekanik / alet', hint: 'Tornavida, pense, kablo, vida gibi' },
 ]
 
 const SPEC_FIELDS: Record<ItemType, { key: string; label: string; placeholder: string }[]> = {
@@ -240,24 +240,34 @@ export function AddItemPanel({ request, categories, locations, open, onToggle, o
           <p className="hint segmented-hint">{ITEM_TYPES.find((t) => t.value === type)?.hint}</p>
 
           <div className="field-grid">
-            <label className="field">Kategori
+            {/* KULLANICI GERI BILDIRIMI: "kategori ne demek, nereye ekliyom
+                az anlasilir". Kategori = yalnizca urunleri gruplamak icin
+                etiket; zorunlu DEGIL ve nereye eklendigini etkilemez.
+                Bu yuzden once aciklamasi, sonra secici geliyor. */}
+            <label className="field wide">Grup adı <span className="field-help">
+              Sadece düzen için. Ürünü gruplar (örn. Elektronik, Motor, Kablo).
+              Boş bırakabilirsin — hiçbir şeyi etkilemez.
+            </span>
               <select value={category} onChange={(e) => setCategory(e.target.value)}>
-                <option value="">Kategorisiz</option>
+                <option value="">Grup seçmedim</option>
                 {categories.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
-                <option value={NEW_CATEGORY}>＋ Yeni kategori…</option>
+                <option value={NEW_CATEGORY}>＋ Yeni grup adı yaz…</option>
               </select>
             </label>
-            <label className="field">Raf kodu
+            <label className="field">Nerede duruyor? <span className="field-help">
+              Ürünün bulunduğu yer. Kod yazman yeterli, örn. A3.
+              <b>A</b> = saha (A, B, C…), <b>3</b> = o sahanın 3. rafı.
+            </span>
               <input
                 value={shelf} onChange={(e) => setShelf(e.target.value)}
                 placeholder="A3" inputMode="text"
               />
             </label>
             {category === NEW_CATEGORY && (
-              <label className="field wide">Yeni kategori adı
+              <label className="field wide">Yeni grup adı
                 <input
                   value={newCategory} onChange={(e) => setNewCategory(e.target.value)}
-                  placeholder="örn. Mekanik Eşya"
+                  placeholder="örn. Elektronik"
                 />
               </label>
             )}
@@ -278,27 +288,44 @@ export function AddItemPanel({ request, categories, locations, open, onToggle, o
           )}
 
           <div className="field-grid">
-            <label className="field">Açılış stoğu
+            {/* "Açılış stoğu" / "Minimum stok" belirsizdi; ikisi de günlük
+                kullanıcıyı ilgilendirmiyor. Gerçekten gerekli olan ALAN
+                sayısı azaltıldı: miktar + seri no + görsel. */}
+            <label className="field">Kaç tane var? <span className="field-help">
+              Şu an stokta kaç adet olduğu. Genelde 1.
+            </span>
               <input type="number" min={0} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
             </label>
-            <label className="field">Minimum stok
-              <input type="number" min={0} value={minQuantity} onChange={(e) => setMinQuantity(e.target.value)} />
-            </label>
             {type !== 'mechanical' && (
-              <label className="field">Seri numarası
+              <label className="field">Seri numarası <span className="field-help">
+                Varsa yaz (örn. KLUP-0001). Zorunlu değil.
+              </span>
                 <input
                   value={serial} onChange={(e) => setSerial(e.target.value)}
-                  placeholder="örn. KLUP-0001 (zorunlu değil)"
+                  placeholder="KLUP-0001"
                 />
               </label>
             )}
-            <label className="field">Görsel bağlantısı
+            <label className="field wide">Görsel bağlantısı <span className="field-help">
+              İnternetteki bir fotoğrafın adresi. Boş bırakabilirsin.
+            </span>
               <input
                 value={imageUrl} onChange={(e) => setImageUrl(e.target.value)}
-                placeholder="https://…/urun.jpg (zorunlu değil)"
+                placeholder="https://…/urun.jpg"
               />
             </label>
           </div>
+
+          <details className="field-advanced">
+            <summary>Az kullanılan ayarlar</summary>
+            <div className="field-grid">
+              <label className="field">Minimum stok <span className="field-help">
+                Bu sayının altına inince uyarı çıkar. Çoğu üründe 0 bırakılır.
+              </span>
+                <input type="number" min={0} value={minQuantity} onChange={(e) => setMinQuantity(e.target.value)} />
+              </label>
+            </div>
+          </details>
 
           <div className="add-item-actions">
             <button type="submit" className="primary-button" disabled={busy}>

@@ -30,14 +30,40 @@ describe('ürün ekleme paneli', () => {
     expect(html).not.toContain('Ürünü kaydet')
   })
 
-  it('açıkken tür seçimini ve raf kodu alanını gösterir', () => {
+  it('açıkken tür seçimini ve NEREDE DURUYOR alanını gösterir', () => {
+    // Etiketler sadeleştirildi: "Raf kodu" -> "Nerede duruyor?" (kullanıcı:
+    // "kategori ne demek, nereye ekliyom, az anlaşılır").
     const html = renderToStaticMarkup(<AddItemPanel {...base} open />)
-    expect(html).toContain('Raf kodu')
+    expect(html).toContain('Nerede duruyor?')
     expect(html).toContain('Ekipman türü')
     expect(html).toContain('Bilgisayar')
+  })
+
+  /**
+   * Kullanıcı geri bildirimi: "ben bile zorlanıyorum". Formun SADELİĞİ
+   * burada sabitlenir: her alan ne yazılacağını söylemeli, teknik terim
+   * ("Kategori") kullanılmamalı ve nadir alanlar katlanmış olmalı.
+   */
+  it('alanlar açıklamalı ve sade dilli (kullanıcı kafasına karışmasın)', () => {
+    const html = renderToStaticMarkup(<AddItemPanel {...base} open />)
+    // Teknik/soğuk terimler yerine sade karşılıklar.
+    expect(html).not.toContain('Raf kodu')
+    expect(html).not.toContain('>Kategori<')
+    // Yerine geçen sade, soru-cevap tarzı etiketler.
+    expect(html).toContain('Grup adı')
+    expect(html).toContain('Kaç tane var?')
+    // "Grup seçmedim": zorunlu hissi veren "Kategorisiz" yerine net ifade.
+    expect(html).toContain('Grup seçmedim')
+    // Her zorunlu-sezimi alanın altında açıklama var: "boş bırakabilirsin"
+    // kullanıcıyı "bunu boş bırakır mıyım?" belirsizliğinden kurtarır.
+    expect(html).toContain('field-help')
+    expect(html).toContain('Boş bırakabilirsin')
+    // Nadir alanlar katlanır → form tek ekrana sığar.
+    expect(html).toContain('Az kullanılan ayarlar')
+    expect(html).toContain('Minimum stok')
+    // Tür seçeneklerinin üçü de görünür; sade dille adlandırıldı.
     expect(html).toContain('Elektronik')
-    expect(html).toContain('Mekanik eşya')
-    expect(html).toContain('Mekanik Eşya') // kategori seçeneği
+    expect(html).toContain('Mekanik / alet')
     expect(html).toContain('Ürünü kaydet')
   })
 
