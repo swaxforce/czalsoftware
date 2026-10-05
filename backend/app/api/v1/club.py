@@ -201,9 +201,31 @@ async def delete_team(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(require_admin),  # ekip silme tüm görev/mesajları götürür
 ):
+    """Ekibi ve bağlı görev/mesaj/üyelik kayıtlarını sil.
+
+    Neden düzeltildi: `db.delete(team)` tek başına çalışınca bağlı satırlar
+    (team_members, team_tasks, team_messages) FK kısıtlamasına takılıyor ve
+    ekip silinemiyordu. Artık önce bağlı satırlar temizlenir; yine de bir
+    şey takılırsa kullanıcı "İç sunucu hatası" yerine ne yapması gerektiğini
+    gören bir mesaj alır.
+    """
     team = await _get_team_or_404(db, team_id)
-    await db.delete(team)
-    await db.commit()
+
+    await db.execute(delete(TeamMember).where(TeamMember.team_id == team_id))
+    await db.execute(delete(TeamTask).where(TeamTask.team_id == team_id))
+    await db.execute(delete(TeamMessage).where(TeamMessage.team_id == team_id))
+    try:
+        await db.delete(team)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Ekip silinemedi: ekibe bağlı kayıtlar var. "
+                "Önce ekip üyelerini çıkarıp görevleri silin, sonra tekrar deneyin."
+            ),
+        ) from exc
 
 
 # ── Görevler ──────────────────────────────────────────────────────────────

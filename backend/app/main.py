@@ -1,6 +1,8 @@
 import asyncio
 import logging
+import sys
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -33,50 +35,114 @@ from app.api.v1.showroom import router as showroom_router
 settings = get_settings()
 logger = logging.getLogger("klup.api")
 
+# Migration'in kurmasi gereken kritik tablolar. `/ready` bunlari tek tek
+# dogrular; eksigi varsa hangi tablonun eksik oldugunu net soyler.
+CRITICAL_TABLES = (
+    "users", "categories", "items", "locations", "audit_logs",
+    "teams", "team_members", "chat_messages", "notes", "stock_movements",
+    "equipment_assignments", "loan_requests", "announcements",
+    "achievements", "code_archive", "club_plans",
+)
+
+
+async def apply_migrations(max_attempts: int = 3) -> bool:
+    """`alembic upgrade head` komutunu UYGULAMA ICI calistirir.
+
+    Render Free planda konteyner surekli yeniden baslatilmaz; migration
+    yalnizca Docker CMD'de bir kez deneniyordu. Neon gibi sunucu uyanma
+    gecikmesi yastiginda bu sessizce basarisiz oluyor ve tum ekip/sohbet
+    uclari "tablo bulunamadi" ile 500 veriyordu.
+
+    Donus: True = sema hazir, False = migration calisamadi (acilis devam).
+    """
+    import subprocess
+
+    backend_dir = Path(__file__).resolve().parent.parent
+    for attempt in range(1, max_attempts + 1):
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "alembic", "upgrade", "head"],
+                cwd=str(backend_dir),
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            if proc.returncode == 0:
+                logger.info("Alembic migration uygulandi: %s", (proc.stdout or "").strip()[-200:])
+                return True
+            logger.error(
+                "alembic upgrade head basarisiz (%s/%s): %s",
+                attempt, max_attempts, (proc.stderr or proc.stdout or "").strip()[-400:],
+            )
+        except Exception:
+            logger.warning("Migration calistirilamadi (%s/%s)", attempt, max_attempts, exc_info=True)
+        if attempt < max_attempts:
+            await asyncio.sleep(3)
+    return False
+
+
+async def missing_tables() -> list[str]:
+    """Kritik tablolardan hangileri yok? (`/ready` ve loglar icin)."""
+    eksik: list[str] = []
+    try:
+        async with engine.connect() as conn:
+            for tablo in CRITICAL_TABLES:
+                sonuc = await conn.execute(
+                    text("SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name=:t"),
+                    {"t": tablo},
+                )
+                if sonuc.scalar_one_or_none() is None:
+                    eksik.append(tablo)
+    except Exception:
+        return ["<baglanti hatasi>"]
+    return eksik
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Uygulama baslangic ve kapanis olaylari.
 
-    NOT: Tablolar Alembic migration ile olusturuluyor (Docker CMD'de
-    `alembic upgrade head`). Burada create_all CALISTIRMIYORUZ cunku
-    Alembic ile yarismaya girip Neon'da DuplicateTable / status 1
-    hatasina sebep oluyordu.
+    NEDEN BURADA MIGRATION CALISIYOR (Docker CMD'de degil):
+    Kullanici canlida "Veritabani tablolari bulunamadi (migration calismamis)"
+    ve "Ic sunucu hatasi" yasadi. Sebep su: migration yalnizca Docker CMD'de
+    `alembic upgrade head` ile calisiyordu. Render'da DB birkac saniye gec
+    aciliyor, migration sessizce basarisiz oluyor ve konteyner yine ayaga
+    kaliyordu -> tablolar hic kurulmuyor, ilk istekte 500.
 
-    Acilista ayrica kalici admin hesabinin var oldugundan emin oluyoruz
-    (bkz. app.core.bootstrap.ensure_bootstrap_admin).
+    Artik:
+      1) Once `alembic upgrade head` UYGULAMA ICINDE calisir (5 deneme).
+      2) Sonra tablo varligi DOGRULANIR; eksik tablo varsa acilisa da
+         devam edilir ama `/ready` neyi bekledigimizi net soyler.
+      3) `create_all` YINE CAGRILMAZ: Alembic ile yarismaya girip Neon'da
+         DuplicateTable hatasina yol acardi.
 
-    Supabase/Neon gibi harici Postgres kullaniliyorsa ilk baglanti Render'da
-    bazen gec aciliyor; migration henuz bitmeden gelen saglik kontrolu / DB
-    isteklerinin 500 vermemesi icin ilk kez kisa bir yeniden deneme yapiyoruz.
+    Render/Neon'da ilk baglanti bazen gec acildigi icin DB hazir olana dek
+    kisa aralikla yeniden denenir.
     """
     max_attempts = 5
     for attempt in range(1, max_attempts + 1):
         try:
             async with engine.connect() as conn:
                 await conn.execute(text("SELECT 1"))
-            await bootstrap.ensure_bootstrap_admin()
-            # Tablolar bossa ornek plan/ekip ekler (ilk acilis ici demo icerik).
-            await bootstrap.seed_club_demo()
-            # Eski adlari yeni terminolojiye tasir (or. "Sarf Malzemeleri" ->
-            # "Mekanik Esya"). Veri silinmez, yalnizca ad guncellenir.
-            await bootstrap.migrate_legacy_names()
             break
         except Exception:
             if attempt == max_attempts:
-                logger.warning(
-                    "Bootstrap/DB hazirlik basarisiz (deneme %s/%s); uygulama yine de aciliyor",
-                    attempt,
-                    max_attempts,
-                    exc_info=True,
-                )
+                logger.warning("DB %s denemede de acilmadi; uygulama yine de aciliyor", max_attempts)
             else:
-                logger.warning(
-                    "DB henuz hazir degil (deneme %s/%s); 2 sn sonra tekrar denenecek",
-                    attempt,
-                    max_attempts,
-                )
+                logger.warning("DB henuz hazir degil (deneme %s/%s)", attempt, max_attempts)
                 await asyncio.sleep(2)
+
+    await apply_migrations()
+
+    try:
+        await bootstrap.ensure_bootstrap_admin()
+        await bootstrap.seed_club_demo()
+        await bootstrap.migrate_legacy_names()
+    except Exception:
+        # Sema hazir degilse admin bootstrap'i basarisiz olur; servis yine de
+        # ayakta kalir ki Render restart dongusune girmesin, ama `/ready`
+        # eksik tabloyu bildirir.
+        logger.warning("Bootstrap basarisiz; sema eksik olabilir", exc_info=True)
     yield
 
 
@@ -240,9 +306,14 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
                 "1-2 dakika bekleyip tekrar deneyin."
             )
     elif ProgrammingError and isinstance(exc, ProgrammingError) and "does not exist" in exc_text:
+        # Hangi tablo eksik? Kullanici "hangi migration" diye tahmin yurutmesin.
+        eksik_tablo = "?"
+        if 'relation "' in exc_text:
+            eksik_tablo = exc_text.split('relation "', 1)[1].split('"', 1)[0]
         detail = (
-            "Veritabanı tabloları bulunamadı (migration çalışmamış). "
-            "Backend loglarında 'alembic upgrade head' çıktısını kontrol edin."
+            f"Veritabanı şeması eksik (“{eksik_tablo}” tablosu yok). "
+            "Migration çalışmamış — Render’da Manual Deploy yapın; uygulama açılışta "
+            "migration’ı kendisi uygular (birkaç saniye sürebilir)."
         )
     else:
         detail = "İç sunucu hatası oluştu. Lütfen biraz sonra tekrar deneyin."
@@ -306,7 +377,23 @@ async def readiness_check():
             status_code=503,
             content={
                 "status": "not_ready",
-                "detail": "Veritabanı henüz hazır değil (migration sürüyor olabilir).",
+                "detail": "Veritabanı şeması eksik — migration çalışmamış.",
+                "missing_tables": await missing_tables(),
+                "bootstrap_admin": bootstrap.LAST_STATUS,
+            },
+        )
+    # Baglanti ve `users` tablosu yerinde; diger kritik tablolari da tek tek
+    # dogrula. Kullanici "ekip silemiyorum / 500 aliyorum" dediginde eksik
+    # tablo adini buradan gorebiliyoruz.
+    eksik = await missing_tables()
+    if eksik:
+        logger.error("Kritik tablolar eksik: %s", eksik)
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "not_ready",
+                "detail": f"Eksik tablolar: {', '.join(eksik)} — migration çalışmamış.",
+                "missing_tables": eksik,
                 "bootstrap_admin": bootstrap.LAST_STATUS,
             },
         )

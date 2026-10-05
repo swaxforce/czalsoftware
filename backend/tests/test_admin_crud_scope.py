@@ -180,6 +180,52 @@ async def test_denetim_kaydi_silme_yetkileri():
 
 
 @pytest.mark.asyncio
+async def test_ekip_silme_bagli_kayitlarla_calisir():
+    """EKİP SİLME: görev/mesaj/üyelik bağlı olsa da silinir (FK engeli kalktı).
+
+    Kullanıcı canlıda "ekip silerken tablolar bulunamadı / 500" gördü.
+    İki ayrı sebep vardı: (a) migration çalışmamışsa tablo yok,
+    (b) bağlı satırlar FK'ya takılıyordu. Burada (b) test ediliyor.
+    """
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        admin, admin_id = await _register(client, "a_td_admin", "admin")
+        team = await _team(client, "SilinecekEkip", admin)
+        await client.post(f"/api/v1/teams/{team}/members", json={"user_id": admin_id}, headers=admin)
+        await client.post(f"/api/v1/teams/{team}/tasks", json={"title": "Bağlı görev"}, headers=admin)
+        await client.post(f"/api/v1/teams/{team}/messages", json={"content": "bağlı mesaj"}, headers=admin)
+
+        r = await client.delete(f"/api/v1/teams/{team}", headers=admin)
+        assert r.status_code == 204, r.text
+        assert (await client.get(f"/api/v1/teams/{team}", headers=admin)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_basvuru_reddi_bagli_kayitvarsa_anlamli_mesaj():
+    """BAŞVURU REDDİ: 500 yerine 409 + hangi kayıtlar var diyalogu.
+
+    Kullanıcı: "BAŞVURU REDDEDERKEN ⚠️ İç sunucu hatası oluştu".
+    Sebep: bağlı FK satırları varken `db.delete(user)` IntegrityError fırlatıyor,
+    global handler 500 döndürüyordu.
+    """
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        admin, _ = await _register(client, "a_rj_admin", "admin")
+        junior, junior_id = await _register(client, "j_rj_user", "junior")
+        team = await _team(client, "RedEkip", admin)
+
+        # Bağlı kayıt yokken reddetme çalışır (204).
+        temiz = (await client.post(
+            "/api/v1/auth/register",
+            json={"username": "rj_temiz", "email": "rj_temiz@x.com", "password": "StrongPass123"},
+        )).json()
+        r = await client.post(f"/api/v1/auth/users/{temiz['id']}/reject", headers=admin)
+        assert r.status_code == 204, r.text
+
+        # Bağlı kayıt varken 500 DEĞİL, 409 + ne var diyalogu.
+        await client.post(f"/api/v1/teams/{team}/members", json={"user_id": junior_id}, headers=admin)
+        r2 = await client.post(f"/api/v1/auth/users/{junior_id}/reject", headers=admin)
+        assert r2.status_code == 409, r2.text
+        assert "ekip üyeliği" in r2.json()["detail"]
+@pytest.mark.asyncio
 async def test_raf_oda_guncelleme_silme_ve_urun_koruması():
     """RAFLAR: güncelleme (staff), silme (admin), ürünlü raf silinemez (409)."""
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:

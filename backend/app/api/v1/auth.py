@@ -2,7 +2,7 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError, OperationalError
 from app.core.ratelimit import limiter
 from app.core.security import (
@@ -18,6 +18,9 @@ from app.core.security import (
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.models.audit_log import AuditLog
+from app.models.chat import ChatMessage, TeamMember
+from app.models.equipment_assignment import EquipmentAssignment
+from app.models.note import Note
 from app.models.user import User, UserRole
 from app.schemas.auth import Token, TokenData, RefreshTokenRequest
 from app.schemas.user import (
@@ -414,16 +417,72 @@ async def reject_user(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin_or_yetkili),
 ):
-    """Üyelik başvurusunu reddet (kaydı sil)."""
+    """Üyelik başvurusunu reddet (kaydı sil).
+
+    Neden 500 veriyordu: kayıt silinirken kullanıcıya FK ile bağlı satırlar
+    (ekip üyeliği, zimmet, not, sohbet mesajı) varsa veritabanı
+    `ForeignKeyViolation` fırlatıyordu ve kullanıcı yalnızca "İç sunucu
+    hatası" görüyordu. Artık:
+      - bağlı kayıtlar varsa 409 + hangi kayıtlar var diyalogu dönüyor,
+      - yoksa kullanıcı (ve ona bağlı notlar/sohbet) temizlenerek siliniyor.
+    """
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+
+    # Silmeden önce: bu kişiye bağlı, silmeyi engelleyen kayıt var mı?
+    bagli = await _bagli_kayit_sayilari(db, user.id)
+    engeller = [f"{ad}: {adet}" for ad, adet in bagli.items() if adet > 0]
+    if engeller:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Bu başvuru silinemiyor çünkü kişi kayıtlarda: "
+                + ", ".join(engeller)
+                + ". Önce bu kayıtları kaldırın, sonra tekrar reddedin."
+            ),
+        )
+
+    # Not ve sohbet mesajlari silinmesi gereken yan veri (FK'siz bagimliliklar).
+    await db.execute(delete(Note).where(Note.user_id == user.id))
+    await db.execute(delete(ChatMessage).where(ChatMessage.user_id == user.id))
+
     db.add(AuditLog(
         user_id=current_user.id, action="user.rejected", entity_type="user",
         entity_id=user.id, details={"username": user.username},
     ))
-    await db.delete(user)
-    await db.commit()
+    try:
+        await db.delete(user)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Bu kullanıcı silinemedi (bağlı kayıtlar var). "
+                "Önce ekip üyeliği/zimmeti temizleyin."
+            ),
+        ) from exc
+
+
+async def _bagli_kayit_sayilari(db: AsyncSession, user_id: int) -> dict[str, int]:
+    """Kullanıcıya bağlı, silmeyi engelleyen kayıtların sayısı."""
+    sonuc: dict[str, int] = {}
+    for ad, model, sutun in (
+        ("ekip üyeliği", TeamMember, "user_id"),
+        ("zimmettiği ürün", EquipmentAssignment, "user_id"),
+        ("not", Note, "user_id"),
+        ("sohbet mesajı", ChatMessage, "user_id"),
+    ):
+        try:
+            sonuc[ad] = (
+                await db.execute(select(func.count()).where(getattr(model, sutun) == user_id))
+            ).scalar_one()
+        except Exception:
+            sonuc[ad] = 0
+    return sonuc
+
+
 @router.get("/directory", response_model=list[DirectoryEntry])
 async def member_directory(
     db: AsyncSession = Depends(get_db),
