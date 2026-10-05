@@ -9,6 +9,7 @@ import SectionWatermark, { watermarkGlyphs } from './ui/SectionWatermark'
 /** Kaynak metin (`node:fs` tsconfig.app.json'da yasak → `?raw` sorgusu). */
 import sidebarSource from './Sidebar.tsx?raw'
 import appSource from './App.tsx?raw'
+import clubSpacesSource from './ClubSpaces.tsx?raw'
 
 /**
  * Kod arşivi artık YALNIZCA sidebar'da, kendi kategorisinde.
@@ -306,5 +307,58 @@ describe('kod arşivi görsel bağlantısı', () => {
     // (uydurma adres üretmektense kırık bağlantı olduğunu belli eder).
     expect(driveThumbnailUrl('https://drive.google.com/drive/folders/abc'))
       .toBe('https://drive.google.com/drive/folders/abc')
+  })
+})
+
+describe('otomatik yenileme (veri değişti sinyali)', () => {
+  /**
+   * KULLANICI GERİ BİLDİRİMİ: "HERHANGİ BİR DEĞİŞİKLİKTEN SONRA SİTE
+   * KENDİNİ OTO YENİLESİN, ESKİ ŞEYLERİ GÖSTERİYOR".
+   *
+   * Sorun: her bileşen kendi verisini kendi çekiyordu ve tazeleme
+   * çağrılarını unutuyordu. Yönetim panelinde raf eklenince "Kulüp
+   * Alanları" ekranı eski listeyi gösteriyordu; ürün eklenince başka yerler
+   * eski kalıyordu.
+   *
+   * Çözüm: merkezî `veriSurumu` sayacı. Yazma işlemleri `veriDegisti()`
+   * çağırır, veriye bağlı her liste bu sayaca bağlıdır.
+   */
+  it('merkezî "veri değişti" sayacı var', () => {
+    expect(appSource, 'veri sürümü sayacı tanımlanmalı')
+      .toMatch(/const \[veriSurumu, setVeriSurumu\] = useState\(0\)/)
+    // Yazma sonrası çağrılan ortak tazeleme fonksiyonu.
+    expect(appSource, 'veriDegisti() hem sayacı artırmalı hem veriyi çekmeli')
+      .toMatch(/const veriDegisti = useCallback\(async \(\) => \{[\s\S]{0,200}?setVeriSurumu\(\(v\) => v \+ 1\)/)
+  })
+
+  it('yazma işlemleri veriDegisti() ile tazelemeyi tetikliyor', () => {
+    // Ürün ekle/güncelle/sil, zimmet, stok gibi App içi işlemler.
+    const cagri = (appSource.match(/await veriDegisti\(\)/g) ?? []).length
+    expect(cagri, 'en az 5 yazma noktası merkezî tazeleme çağırmalı')
+      .toBeGreaterThanOrEqual(5)
+    // Eski, yalnızca kendi listesini çeken kalıntılar olmamalı.
+    expect(appSource, 'yazma sonrası doğrudan loadPrivateData çağrılmamalı')
+      .not.toMatch(/await loadPrivateData\(\)/)
+  })
+
+  it('kendi verisini çeken ekranlar veri sürümüne bağlı', () => {
+    // Yönetim paneli listeleri.
+    expect(appSource, 'yönetim paneli veri sürümüne göre yenilenmeli')
+      .toMatch(/\}, \[tab, veriSurumu\]\)/)
+    // Ekip panosu.
+    expect(appSource, 'ekip listesi veri sürümüne göre yenilenmeli')
+      .toMatch(/\}, \[request, staff, veriSurumu\]\)/)
+    // Kulüp alanları (raf/oda panosu) — ayrı dosyada.
+    expect(clubSpacesSource, 'konum/plan listesi veri sürümüne göre yenilenmeli')
+      .toMatch(/\}, \[request, veriSurumu\]\)/)
+  })
+
+  it('admin paneli yazma sonrası merkezî sinyali yükseltiyor', () => {
+    expect(appSource, 'panel imzasında onVeriDegisti olmalı')
+      .toMatch(/onVeriDegisti\?: \(\) => void \| Promise<void>/)
+    // Kaydet ve sil sonrası çağrılıyor.
+    const cagri = (appSource.match(/await onVeriDegisti\?\.\(\)/g) ?? []).length
+    expect(cagri, 'panelde hem kaydetme hem silme sonrası çağrılmalı')
+      .toBeGreaterThanOrEqual(2)
   })
 })

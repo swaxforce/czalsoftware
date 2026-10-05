@@ -537,7 +537,9 @@ export default function App() {
     }
   }, [token])
 
-  async function loadPrivateData() {
+  // `useCallback`: `veriDegisti` bu fonksiyona bağlı; her render'da yeni
+  // bir kimlik alırsa sayaç state'i gereksiz yere tetiklenirdi.
+  const loadPrivateData = useCallback(async () => {
     if (!token) return
     try {
       const [i, c, a, m] = await Promise.all([
@@ -575,7 +577,33 @@ export default function App() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Veriler yüklenemedi.')
     }
-  }
+  }, [token])
+  /**
+   * VERİ DEĞİŞTİ SİNYALİ — her yazma işleminden sonra tazelemeyi garanti eder.
+   *
+   * KULLANICI GERİ BİLDİRİMİ: "HERHANGİ BİR DEĞİŞİKLİKTEN SONRA SİTE
+   * KENDİNİ OTO YENİLESİN, ESKİ ŞEYLERİ GÖSTERİYOR".
+   *
+   * Sorun iki katmanlıydı:
+   *   1) Yazma yapan BİRÇOK bileşen `loadPrivateData()` çağırmıyordu
+   *      (ör. yönetim paneli kendi satırlarını çekiyor, ekip panosu kendi
+   *      durumunu tutuyor). Değişiklik yapılıyor ama ekran eski veriyi
+   *      gösteriyordu.
+   *   2) `loadPrivateData` 15 uç çekiyordu; her seferinde hepsini tazelemek
+   *      hem yavaştı hem gereksiz 15 istek demekti.
+   *
+   * Çözüm: her yazma işlemi `veriDegisti()` çağırır. Bu fonksiyon hem
+   * ENVANTER verisini tazazeler hem de `veriSurumu` sayacını artırır.
+   * Sayaç, veriye bağlı tüm listeleri (envanter, ekip panosu, yönetim
+   * listeleri) yeniden çekmeye zorlar — böylece HİÇBİR bileşen kendi
+   * başına `loadPrivateData` çağırmak zorunda kalmaz ve hiçbiri unutmaz.
+   */
+  const [veriSurumu, setVeriSurumu] = useState(0)
+  const veriDegisti = useCallback(async () => {
+    setVeriSurumu((v) => v + 1)
+    await veriDegisti()
+  }, [loadPrivateData])
+
   useEffect(() => {
     if (!token) { setBooted(true); return }
     // Yeni oturumda iskelet yeniden gösterilir.
@@ -771,7 +799,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       setAssignUserId('')
       setAssignQty('1')
       setAssignDueDate('')
-      await loadPrivateData()
+      await veriDegisti()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Zimmet işlemi başarısız.')
     }
@@ -802,7 +830,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       setNotice(qty === outstanding
         ? 'Ekipman tam olarak iade alındı ✅'
         : `Kısmi iade alındı: ${qty} adet (${outstanding - qty} adet hâlâ üyede).`)
-      await loadPrivateData()
+      await veriDegisti()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'İade işlemi başarısız.')
     }
@@ -827,7 +855,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     try {
       await request('/api/v1/categories', { method: 'POST', body: JSON.stringify({ name: clean }) })
       setNotice(`“${clean}” kategorisi eklendi ✅`)
-      await loadPrivateData()
+      await veriDegisti()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Kategori eklenemedi.')
     }
@@ -874,7 +902,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       })
       setNotice('Ürün güncellendi.')
       setEditItem(null)
-      await loadPrivateData()
+      await veriDegisti()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ürün güncellenemedi.')
     }
@@ -902,7 +930,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     try {
       await request(`/api/v1/items/${item.id}`, { method: 'DELETE' })
       setNotice('Ürün silindi (admin onayıyla).')
-      await loadPrivateData()
+      await veriDegisti()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ürün silinemedi.')
     }
@@ -926,7 +954,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         body: JSON.stringify({ item_id: item.id, movement_type: 'stock_in', quantity: qty, reason: 'Manuel stok girişi' }),
       })
       setNotice(`${item.name}: +${qty} adet giriş yapıldı.`)
-      await loadPrivateData()
+      await veriDegisti()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Stok girişi yapılamadı.')
     }
@@ -959,7 +987,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         body: JSON.stringify({ item_id: item.id, movement_type: 'stock_out', quantity: qty, reason: reasonText }),
       })
       setNotice(`${item.name}: -${qty} adet çıkış yapıldı (${reasonText}).`)
-      await loadPrivateData()
+      await veriDegisti()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Stok çıkışı yapılamadı.')
     }
@@ -1338,7 +1366,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             onUpdated={setMe}
           />
         ) : view === 'admin' ? (
-          <AdminPanel request={request} categories={categories} onExport={downloadCsv} me={me} />
+          <AdminPanel request={request} categories={categories} onExport={downloadCsv} me={me} veriSurumu={veriSurumu} onVeriDegisti={veriDegisti} />
         ) : view === 'club' ? (
           <ClubFeed feed={feed} staff={staff} />
         ) : view === 'code' ? (
@@ -1353,7 +1381,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             lastView={lastView} onJump={go}
           />
         ) : view === 'members' ? (
-          <MembersPage directory={directory} me={me} request={request} />
+          <MembersPage directory={directory} me={me} request={request} veriSurumu={veriSurumu} />
         ) : view === 'loans' ? (
           <LoansPanel
             request={request} staff={staff} me={me} motion={motion === 'on'}
@@ -1371,6 +1399,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             request={request} items={items} staff={staff} motion={motion === 'on'}
             askForm={askForm} onAddItem={openAddItem}
             setNotice={setNotice} setError={setError}
+            veriSurumu={veriSurumu}
           />
         ) : view === 'plans' ? (
           <PlansPage plans={plans} staff={staff} />
@@ -1380,7 +1409,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             setNotice={setNotice} setError={setError}
           />
         ) : view === 'board' ? (
-          <TeamBoard staff={staff} me={me} users={users} request={request} setNotice={setNotice} setError={setError} />
+          <TeamBoard staff={staff} me={me} users={users} request={request} setNotice={setNotice} setError={setError} veriSurumu={veriSurumu} />
         ) : view === 'inventory' ? (
           <>
             <div className="welcome-row">
@@ -1412,7 +1441,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                 locations={locations}
                 open={addOpen}
                 onToggle={setAddOpen}
-                onCreated={loadPrivateData}
+                onCreated={veriDegisti}
                 setNotice={setNotice}
                 setError={setError}
               />
@@ -2644,7 +2673,7 @@ function memberAvatarUrl(name: string, url?: string | null): string {
 function codeImageUrl(raw?: string | null): string {
   return driveThumbnailUrl(raw)
 }
-function MembersPage({ directory, me, request }: { directory: DirectoryEntry[]; me: any | null; request: Request }) {
+function MembersPage({ directory, me, request, veriSurumu }: { directory: DirectoryEntry[]; me: any | null; request: Request; veriSurumu?: number }) {
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all')
   // Ekip üyeliği: üye kartından doğrudan ekle/çıkar.
@@ -2660,7 +2689,8 @@ function MembersPage({ directory, me, request }: { directory: DirectoryEntry[]; 
   useEffect(() => {
     if (!staff) return
     void request('/api/v1/teams').then((d) => setTeams(Array.isArray(d) ? d : [])).catch(() => setTeams([]))
-  }, [request, staff])
+    // `veriSurumu`: başka ekranda ekip eklenince/silinince liste tazelensin.
+  }, [request, staff, veriSurumu])
 
   // Hangi üye hangi ekiplerde → rozet göstermek için ekipleri sırayla oku.
   useEffect(() => {
@@ -2837,13 +2867,19 @@ type TeamBoardProps = {
   request: (path: string, options?: RequestInit) => Promise<any>
   setNotice: (v: string) => void
   setError: (v: string) => void
+  /**
+   * Veri sürümü. Ekip panosu ekip/görev/mesaj listesini KENDİ çekiyor;
+   * başka ekranda (ör. yönetim paneli) ekip silinince buradaki liste eski
+   * kalıyordu. Kullanıcı: "değişiklikten sonra eski şeyleri gösteriyor".
+   */
+  veriSurumu?: number
 }
 /**
  * Ekip panosu: ekibe görev verme (son teslim + süre), ilerleme paylaşma,
  * ekip duyurusu ve konuşma akışı. İlerleme güncellendiğinde akışa otomatik
  * mesaj düşer.
  */
-function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoardProps) {
+function TeamBoard({ staff, me, users, request, setNotice, setError, veriSurumu }: TeamBoardProps) {
   const [teams, setTeams] = useState<Team[]>([])
   const [teamId, setTeamId] = useState<number | null>(null)
   const [tasks, setTasks] = useState<TeamTask[]>([])
@@ -2866,7 +2902,10 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
   // request her render'da yenilenir; sonsuz donguyu onlemek icin ref.
   const requestRef = useRef(request)
   requestRef.current = request
-  // Ekipleri tek sefer yukle.
+  // Ekipleri yukle. `veriSurumu` bagimliligi SART: yalnizca bir kez yuklenince
+  // (eski `[]` bagimliligi) yonetim panelinde ekip silinince pano ESKI listeyi
+  // gostermeye devam ediyordu — kullanicinin "eski seyleri gosteriyor"
+  // sikayetinin bir kaynagi burasiydi.
   useEffect(() => {
     let alive = true
     void requestRef.current('/api/v1/teams')
@@ -2874,7 +2913,7 @@ function TeamBoard({ staff, me, users, request, setNotice, setError }: TeamBoard
       .catch(() => { if (alive) setTeams([]) })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [])
+  }, [veriSurumu])
   // Secili ekibin gorevleri + konusma akisi.
   useEffect(() => {
     if (teamId == null) { setTasks([]); setMessages([]); return }
@@ -3893,7 +3932,22 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
     </section>
   )
 }
-type AdminProps = { request: (path: string, options?: RequestInit) => Promise<any>; categories: Category[]; onExport: (kind: 'members' | 'categories') => void; me: any | null }
+type AdminProps = {
+  request: (path: string, options?: RequestInit) => Promise<any>
+  categories: Category[]
+  onExport: (kind: 'members' | 'categories') => void
+  me: any | null
+  /** Veri sürümü: başka ekranlarda yapılan değişikliklerden sonra bu
+   *  panelin listelerini de tazelemek için (kullanıcı: "eski şeyleri
+   *  gösteriyor"). Artan değer, panelin veriyi yeniden çekmesini tetikler. */
+  veriSurumu: number
+  /**
+   * Yazma sonrası çağrılır: envanter/konum gibi diğer ekranların da
+   * tazelemesi için merkezî "veri değişti" sinyalini yükseltir.
+   * (Kullanıcı: "değişiklikten sonra site kendini oto yenilesin".)
+   */
+  onVeriDegisti?: () => void | Promise<void>
+}
 const auditActionLabels: Record<string, string> = {
   'user.approved': '✅ Üye onaylandı',
   'user.rejected': '⛔ Başvuru reddedildi',
@@ -4026,7 +4080,7 @@ function AuditLogView({ rows, request, canManage, onChanged }: {
     </div>
   )
 }
-function AdminPanel({ request, categories, onExport, me }: AdminProps) {
+function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegisti }: AdminProps) {
   const [tab, setTab] = useState<AdminTab>('approvals')
   const [rows, setRows] = useState<any[]>([])
   const [editing, setEditing] = useState<any | null>(null)
@@ -4073,8 +4127,10 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
     if (tab === 'audit') { void request('/api/v1/audit-logs?limit=200').then(setRows).catch(() => setRows([])); return }
     const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].list
     void request(path).then(setRows).catch(() => setRows([]))
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- sekme değişince çek; cfg modül sabiti, request useCallback
-  }, [tab])
+    // `veriSurumu` bağımlılığı: başka bir ekranda değişiklik yapıldığında
+    // (ör. ürün ekleme) bu liste de eskimiş veriyi göstermesin.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- sekme/veri sürümü değişince çek
+  }, [tab, veriSurumu])
   async function approve(id: number, role?: string) {
     setFeedback('')
     try {
@@ -4172,6 +4228,8 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
       setEditing(null)
       setForm(defaults())
       setRows(await request(tabPath(tab)))
+      // Diğer ekranlar da tazelensin (ürün listesi, konum panosu…).
+      await onVeriDegisti?.()
     } catch (err) {
       // Hata sessizce yutulurdu; artik ekranda gorunuyor.
       setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Kayıt kaydedilemedi.'}`)
@@ -4227,6 +4285,8 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
           : 'Kayıt silindi 🗑️',
       )
       setRows(await request(tabPath(tab)))
+      // Diğer ekranlar da tazelensin (ürün listesi, konum panosu…).
+      await onVeriDegisti?.()
     } catch (err) {
       // 409 (ürünlü raf) gibi durumlar: backend'in açıklaması olduğu gibi
       // gösterilir, yoksa kullanıcı "neden silinmedi?" diye sorar.

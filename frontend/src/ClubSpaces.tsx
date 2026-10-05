@@ -33,12 +33,19 @@ export function parseSpecs(raw?: string | null): { key: string; value: string }[
  *  - Konum sekmeleri: Bilgisayar Odası, Elektronik, Raf, Kutu...
  * Eski SVG oda haritası yerine; ürün kartı + teknik özellik + tek tıkla ödünç talebi.
  */
-export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, setNotice, setError }: {
+export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, setNotice, setError, veriSurumu }: {
   request: Request; items: any[]; staff?: boolean; motion: boolean
   askForm: AskFormFn
   /** Staff için: boş alanda "ürün ekle" kısayolu. */
   onAddItem?: () => void
   setNotice: (m: string) => void; setError: (m: string) => void
+  /**
+   * Veri sürümü. Kullanıcı geri bildirimi: "değişiklikten sonra site kendini
+   * oto yenilesin, eski şeyleri gösteriyor". Bu ekran konumları KENDİ
+   * çektiği için, yönetim panelinde yeni raf/oda eklenince buradaki liste
+   * eski kalıyordu. `veriSurumu` arttığında yeniden çekilir.
+   */
+  veriSurumu?: number
 }) {
   const [locations, setLocations] = useState<SpaceLocation[]>([])
   const [tab, setTab] = useState<string>('')
@@ -48,7 +55,9 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
   useEffect(() => {
     void request('/api/v1/locations').then(setLocations).catch(() => setLocations([]))
     void request('/api/v1/plans').then(setProjects).catch(() => setProjects([]))
-  }, [request])
+    // `veriSurumu` değişince de çek: yeni raf/oda/plan eklendiğinde bu
+    // ekran ESKİ listeyi göstermeye devam ediyordu.
+  }, [request, veriSurumu])
 
   /**
    * Raf kodlu konumlar (A3, B2 …) tek sekmede toplanır: her göz ayrı sekme
