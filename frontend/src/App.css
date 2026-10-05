@@ -3366,3 +3366,41 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 }
 html[data-motion='off'] .away-toggle.is-away { animation: none; }
 @media (prefers-reduced-motion: reduce) { .away-toggle.is-away { animation: none; } }
+
+/* -- Ekip uyeligi: uye kartindan ekle/cikar -------------------------------- */
+.member-card-cell { display: flex; flex-direction: column; gap: 8px; }
+
+.member-team-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+.team-chip {
+  font-size: .72rem; font-weight: 700; letter-spacing: .02em;
+  padding: 3px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--duo-1) 18%, transparent);
+  color: var(--duo-1);
+  border: 1px solid color-mix(in srgb, var(--duo-1) 38%, transparent);
+}
+
+.member-team-actions { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.member-team-actions > .link-button { font-size: .82rem; }
+
+/* Ekip secici: acilan panel, ekip butonlari */
+.team-picker {
+  display: flex; flex-direction: column; gap: 4px;
+  width: 100%; padding: 8px;
+  background: var(--surface); border: 1px solid var(--line, color-mix(in srgb, currentColor 14%, transparent));
+  border-radius: 12px;
+}
+.team-picker button {
+  width: 100%; text-align: left; font-size: .85rem; padding: 8px 10px;
+  border-radius: 9px; border: 1px solid transparent; background: transparent;
+}
+.team-picker button:hover:not(:disabled) { background: color-mix(in srgb, var(--duo-1) 12%, transparent); }
+.team-picker button.is-in { border-color: var(--duo-1); color: var(--duo-1); font-weight: 700; }
+.team-picker button:disabled { opacity: .55; cursor: progress; }
+
+/* Raf tasima paneli */
+.move-panel { margin-bottom: 14px; }
+.move-panel label { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+
+@media (max-width: 560px) {
+  .team-picker button { font-size: .92rem; padding: 11px 12px; }
+}

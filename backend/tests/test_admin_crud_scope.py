@@ -56,10 +56,129 @@ async def test_denetim_kaydi_silme_yetkileri():
         assert loc.status_code == 201, loc.text
 
         logs = await client.get("/api/v1/audit-logs?limit=200", headers=admin)
+@pytest.mark.asyncio
+async def test_urun_gecmisli_olsada_silinebiliyor():
+    """ÜRÜN SİLME: stok/zimmet geçmişi olsa da kalıcı silinir.
+
+    Kullanıcı: "ürün silemiyorum silmem lazım site sahibi olarak bana kısıtlama yok".
+    Önce geçmiş varsa 409 dönüyordu; tek çıkış "pasife al" idi. Artık geçmiş
+    kayıtları ürünle birlikte silinir ve ne silindiği denetim kaydına yazılır.
+    """
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        admin, _ = await _register(client, "a_item_admin", "admin")
+        junior, _ = await _register(client, "j_item_junior", "junior")
+
+        cat = (await client.post("/api/v1/categories", json={"name": "ZorSilmeCat"}, headers=admin)).json()["id"]
+        shelf = (await client.post("/api/v1/locations", json={"name": "ZorSilmeRaf", "kind": "shelf"}, headers=admin)).json()["id"]
+        item = (await client.post(
+            "/api/v1/items",
+            json={"name": "Geçmişli ürün", "category_id": cat, "location_id": shelf},
+            headers=admin,
+        )).json()
+        iid = item["id"]
+
+        # Stok hareketi ekle → geçmiş oluşsun.
+        mv = await client.post(
+            "/api/v1/stock-movements",
+            json={"item_id": iid, "movement_type": "stock_in", "quantity": 5, "reason": "test"},
+            headers=admin,
+        )
+        assert mv.status_code in (200, 201), mv.text
+
+        # Junior silemez (403).
+        assert (await client.delete(f"/api/v1/items/{iid}", headers=junior)).status_code == 403
+
+        # Admin artık siler (geçmişe rağmen 204, 409 DEĞİL).
+        sil = await client.delete(f"/api/v1/items/{iid}", headers=admin)
+        assert sil.status_code == 204, sil.text
+        assert (await client.get("/api/v1/items?search=Geçmişli", headers=admin)).json() == []
+        # Tekrar silmek 404.
+        assert (await client.delete(f"/api/v1/items/{iid}", headers=admin)).status_code == 404
+
+        # Ne silindi? Denetim kaydında kalıcı (geçmiş satırlar silinse bile).
+        loglar = (await client.get("/api/v1/audit-logs?limit=200", headers=admin)).json()
+        zorla = [r for r in loglar if r["action"] == "item.force_deleted"]
+        assert zorla, "zorla silme kaydı denetimde yok"
+        assert zorla[0]["details"]["movements"] >= 1
+        # Seri numarası boş olabilir; anahtarın VAR olması yeterli (yoksa
+        # "hangi üründü" sorusu cevaplanamaz).
+        assert "serial_number" in zorla[0]["details"]
+
+
+@pytest.mark.asyncio
+async def test_raf_urunleri_taşinabiliyor():
+    """RAF: ürünler başka rafa taşınabilir → raf silme engeli çözülür.
+
+    Kullanıcı: "raf silemiyorum ürün var diye başka raflara taşıma da ekle".
+    """
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        admin, _ = await _register(client, "a_move_admin", "admin")
+        cat = (await client.post("/api/v1/categories", json={"name": "TasmaCat"}, headers=admin)).json()["id"]
+        kaynak = (await client.post("/api/v1/locations", json={"name": "KaynakRaf", "kind": "shelf"}, headers=admin)).json()
+        hedef = (await client.post("/api/v1/locations", json={"name": "HedefRaf", "kind": "shelf"}, headers=admin)).json()
+
+        urunler = []
+        for i in range(2):
+            urunler.append((await client.post(
+                "/api/v1/items",
+                json={"name": f"Taşınacak {i}", "category_id": cat, "location_id": kaynak["id"]},
+                headers=admin,
+            )).json())
+
+        # Kaynağa kendisi hedef olamaz.
+        assert (await client.post(
+            f"/api/v1/locations/{kaynak['id']}/move-items",
+            json={"target_location_id": kaynak["id"]}, headers=admin,
+        )).status_code == 400
+
+        # Taşı → 2 ürün hedefe geçer.
+        mv = await client.post(
+            f"/api/v1/locations/{kaynak['id']}/move-items",
+            json={"target_location_id": hedef["id"]}, headers=admin,
+        )
+        assert mv.status_code == 200, mv.text
+        assert mv.json()["moved"] == 2 and mv.json()["to"] == "HedefRaf"
+
+        hepsi = (await client.get("/api/v1/items", headers=admin)).json()
+        assert all(u["location_id"] == hedef["id"] for u in hepsi if u["id"] in {x["id"] for x in urunler})
+
+        # Artık kaynak raf BOŞ → silinebilir (409 değil).
+        assert (await client.delete(f"/api/v1/locations/{kaynak['id']}", headers=admin)).status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_denetim_kaydi_silme_yetkileri():
+    """DENETİM KAYDI: tek tek + toplu silme yalnız ADMIN'e açık."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        admin, _ = await _register(client, "a_aud_admin", "admin")
+        senior, _ = await _register(client, "s_aud_senior", "senior")
+
+        # Denetim kaydı üret: raf oluştur (location.created yazar).
+        await client.post("/api/v1/locations", json={"name": "DenetimRafı", "kind": "shelf"}, headers=admin)
+        logs = await client.get("/api/v1/audit-logs?limit=200", headers=admin)
         assert logs.status_code == 200, logs.text
         assert logs.json(), "denetim listesi boş — test için kayıt üretilmedi"
 
         # Senior silemez (403).
+        one = logs.json()[0]["id"]
+        assert (await client.delete(f"/api/v1/audit-logs/{one}", headers=senior)).status_code == 403
+        assert (await client.delete("/api/v1/audit-logs", headers=senior)).status_code == 403
+
+        # Admin tek tek siler (204) ve kayıt gerçekten kaybolur.
+        before = len((await client.get("/api/v1/audit-logs?limit=500", headers=admin)).json())
+        assert (await client.delete(f"/api/v1/audit-logs/{one}", headers=admin)).status_code == 204
+        after = (await client.get("/api/v1/audit-logs?limit=500", headers=admin)).json()
+        assert len(after) == before - 1
+        assert not any(r["id"] == one for r in after)
+
+        # Silinmiş kayıt tekrar silinemez (404).
+        assert (await client.delete(f"/api/v1/audit-logs/{one}", headers=admin)).status_code == 404
+
+        # Admin toplu siler (204) ve liste boşalır.
+        assert (await client.delete("/api/v1/audit-logs", headers=admin)).status_code == 204
+        assert (await client.get("/api/v1/audit-logs?limit=500", headers=admin)).json() == []
+
+
 @pytest.mark.asyncio
 async def test_raf_oda_guncelleme_silme_ve_urun_koruması():
     """RAFLAR: güncelleme (staff), silme (admin), ürünlü raf silinemez (409)."""

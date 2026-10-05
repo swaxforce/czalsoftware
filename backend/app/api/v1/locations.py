@@ -1,7 +1,7 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
@@ -10,7 +10,7 @@ from app.models.audit_log import AuditLog
 from app.models.item import Item
 from app.models.location import Location
 from app.models.user import User
-from app.schemas.location import LocationCreate, LocationRead, LocationUpdate
+from app.schemas.location import LocationCreate, LocationMoveItems, LocationRead, LocationUpdate
 
 router = APIRouter(prefix="/locations", tags=["Locations"])
 
@@ -85,6 +85,47 @@ async def update_location(
     await db.commit()
     await db.refresh(location)
     return location
+
+
+@router.post("/{location_id}/move-items", response_model=dict)
+async def move_items_to_another_shelf(
+    location_id: int,
+    payload: LocationMoveItems,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Bu raftaki ürünleri başka bir rafa TAŞI (raf silmek için gerekli).
+
+    Kullanıcı: "raf silemiyorum ürün var diye başka raflara taşıma da ekle".
+    Ürünler tek tek silinmez — sadece konumları değişir, stok geçmişi ve
+    zimmet kayıtları bozulmaz. Hedef rafa geçiş `location.move` denetim
+    kaydına yazılır.
+    """
+    kaynak = await db.get(Location, location_id)
+    if kaynak is None:
+        raise HTTPException(status_code=404, detail="Raf bulunamadı")
+    if payload.target_location_id == location_id:
+        raise HTTPException(status_code=400, detail="Hedef raf kaynak rafla aynı")
+
+    hedef = await db.get(Location, payload.target_location_id)
+    if hedef is None:
+        raise HTTPException(status_code=404, detail="Hedef raf bulunamadı")
+    if hedef.parent_id is not None and hedef.parent_id == location_id:
+        raise HTTPException(status_code=400, detail="Bir konumu kendi alt konumuna taşıyamazsın")
+
+    sayi = (await db.execute(
+        select(func.count()).where(Item.location_id == location_id)
+    )).scalar_one()
+    await db.execute(
+        update(Item).where(Item.location_id == location_id).values(location_id=payload.target_location_id)
+    )
+    db.add(AuditLog(
+        user_id=current_user.id, action="location.items_moved", entity_type="location",
+        entity_id=location_id,
+        details={"from": kaynak.name, "to": hedef.name, "items": sayi},
+    ))
+    await db.commit()
+    return {"moved": sayi, "to": hedef.name, "to_id": hedef.id}
 
 
 @router.delete("/{location_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -30,6 +30,12 @@ class LocationUpdate(BaseModel):
     slots: Optional[int] = Field(None, ge=1, le=50)
 
 
+class LocationMoveItems(BaseModel):
+    """Bu raftaki ürünleri hedef rafa taşıma."""
+
+    target_location_id: int = Field(..., ge=1)
+
+
 class LocationRead(BaseModel):
     id: int
     name: str

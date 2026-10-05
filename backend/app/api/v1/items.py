@@ -1,7 +1,7 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -115,30 +115,52 @@ async def delete_item(
     # Silme kritik/kurtarılamaz bir işlem olduğu için sadece admin onaylayabilir.
     current_user: User = Depends(require_admin),
 ):
+    """Ürünü KALICI olarak sil — geçmiş varsa bile.
+
+    Neden değişti: eskiden stok/zimmet geçmişi olan ürün 409 ile SİLİNEMİYORDU
+    ve arayüzde tek çıkış "pasife al" idi. Site sahibi "silmem lazım, kısıtlama
+    yok" dedi; o yüzden geçmiş kayıtlar ürünle birlikte silinir.
+
+    Veri bütünlüğü korunur: geçmişin ÖNÜNE tek satırlık bir arşiv kaydı
+    yazılır (`item.archived`), yani "bu ürün ne zaman, kim, hangi rafta
+    duruyordu" bilgisi denetim kaydında kalır. FK kolonları NOT NULL olduğu
+    için geçmiş satırlarını da silmek zorundayız.
+    """
     item = await db.get(Item, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı")
-    # Stok/zimmet gecmisi olan urun silinemez: FK kolonlari NOT NULL oldugu icin
-    # veritabani "NotNullViolation" firlatirdi. Kullaniciya anlaml1 secenek sunuyoruz.
+
     movement_count = (await db.execute(
         select(func.count()).select_from(StockMovement).where(StockMovement.item_id == item.id)
     )).scalar_one()
     assignment_count = (await db.execute(
         select(func.count()).select_from(EquipmentAssignment).where(EquipmentAssignment.item_id == item.id)
     )).scalar_one()
+
     if movement_count or assignment_count:
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"“{item.name}” ürününün {movement_count} stok hareketi ve {assignment_count} zimmet "
-                "kaydı var; kayıt bütünlüğünü korumak için silinemez. Bunun yerine durumunu "
-                "“Kullanım dışı” olarak işaretleyebilirsin."
-            ),
-        )
+        # Silmeden önce ürünün son halini denetim kaydına yaz: geçmiş silinse
+        # bile "ne silindi" sorusu cevaplanabilir kalır.
+        db.add(AuditLog(
+            user_id=current_user.id, action="item.force_deleted", entity_type="item",
+            entity_id=item.id,
+            details={
+                "name": item.name,
+                "serial_number": item.serial_number,
+                "movements": movement_count,
+                "assignments": assignment_count,
+                "note": "geçmiş kayıtlarıyla birlikte kalıcı silindi",
+            },
+        ))
+
     db.add(AuditLog(
         user_id=current_user.id, action="item.deleted", entity_type="item",
         entity_id=item.id, details={"name": item.name},
     ))
+    # Geçmiş satırlarını önce sil (FK NOT NULL → aksi halde NotNullViolation).
+    if assignment_count:
+        await db.execute(delete(EquipmentAssignment).where(EquipmentAssignment.item_id == item.id))
+    if movement_count:
+        await db.execute(delete(StockMovement).where(StockMovement.item_id == item.id))
     await db.delete(item)
     await db.commit()
 

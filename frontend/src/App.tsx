@@ -19,6 +19,7 @@ import SpecularButton from './ui/SpecularButton'
 import { BentoCard } from './ui/MagicBento'
 import SwipeRow from './ui/SwipeRow'
 import { driveThumbnailUrl } from './imageUrl'
+import type { Request } from './Modules'
 import { DEPARTMENT_ORDER, departmentLabel, departmentSelectOptions, normalizeDepartment } from './departments'
 import { awayUntilFromMinutes, readAwayUntil, writeAwayUntil } from './away'
 // three.js + drei ~600KB'dır; KULLANICI SAYFASI AÇILANA KADAR İNDİRİLMEZ.
@@ -1288,7 +1289,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             lastView={lastView} onJump={go}
           />
         ) : view === 'members' ? (
-          <MembersPage directory={directory} me={me} />
+          <MembersPage directory={directory} me={me} request={request} />
         ) : view === 'loans' ? (
           <LoansPanel
             request={request} staff={staff} me={me} motion={motion === 'on'}
@@ -2352,9 +2353,63 @@ function memberAvatarUrl(name: string, url?: string | null): string {
 function codeImageUrl(raw?: string | null): string {
   return driveThumbnailUrl(raw)
 }
-function MembersPage({ directory, me }: { directory: DirectoryEntry[]; me: any | null }) {
+function MembersPage({ directory, me, request }: { directory: DirectoryEntry[]; me: any | null; request: Request }) {
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | Role>('all')
+  // Ekip üyeliği: üye kartından doğrudan ekle/çıkar.
+  // Önceden bu yalnızca ekip panosunda, ekip seçilince sağ panelde gizliydi;
+  // üye sayfasından erişilemiyordu. Artık kartın altında, tek tıkla.
+  const [teams, setTeams] = useState<any[]>([])
+  const [teamOf, setTeamOf] = useState<Record<number, number[]>>({})
+  const [openFor, setOpenFor] = useState<number | null>(null)
+  const [busyUser, setBusyUser] = useState<number | null>(null)
+  const [flash, setFlash] = useState('')
+  const staff = isStaff(me?.role)
+
+  useEffect(() => {
+    if (!staff) return
+    void request('/api/v1/teams').then((d) => setTeams(Array.isArray(d) ? d : [])).catch(() => setTeams([]))
+  }, [request, staff])
+
+  // Hangi üye hangi ekiplerde → rozet göstermek için ekipleri sırayla oku.
+  useEffect(() => {
+    if (!staff || teams.length === 0) return
+    let iptal = false
+    void (async () => {
+      const harita: Record<number, number[]> = {}
+      for (const t of teams) {
+        const liste = await request(`/api/v1/teams/${t.id}/members`).catch(() => [])
+        if (iptal) return
+        for (const m of (Array.isArray(liste) ? liste : [])) {
+          harita[m.user_id] = [...(harita[m.user_id] ?? []), t.id]
+        }
+      }
+      if (!iptal) setTeamOf(harita)
+    })()
+    return () => { iptal = true }
+  }, [teams, staff, request])
+
+  async function toggleTeam(userId: number, teamId: number, ekli: boolean) {
+    setBusyUser(userId)
+    try {
+      if (ekli) {
+        await request(`/api/v1/teams/${teamId}/members`, {
+          method: 'POST', body: JSON.stringify({ user_id: userId }),
+        })
+        setTeamOf((h) => ({ ...h, [userId]: [...new Set([...(h[userId] ?? []), teamId])] }))
+        setFlash('✅ Ekip üyeliği eklendi.')
+      } else {
+        await request(`/api/v1/teams/${teamId}/members/${userId}`, { method: 'DELETE' })
+        setTeamOf((h) => ({ ...h, [userId]: (h[userId] ?? []).filter((x) => x !== teamId) }))
+        setFlash('Ekipten çıkarıldı.')
+      }
+      setOpenFor(null)
+    } catch (e) {
+      setFlash(`⚠️ ${e instanceof Error ? e.message : 'İşlem yapılamadı.'}`)
+    } finally {
+      setBusyUser(null)
+    }
+  }
   const categoryLabels: Record<string, string> = {
     student: 'Öğrenci', alumni: 'Mezun', teacher: 'Öğretmen', other: 'Diğer',
   }
@@ -2401,13 +2456,26 @@ function MembersPage({ directory, me }: { directory: DirectoryEntry[]; me: any |
           </div>
         </div>
         <div className="member-profile-grid">
+          {/* Ekip işlemi sonucu: rol değişimi olan yerde tek satır geri bildirim. */}
+          {flash && <p className="admin-feedback" role="status" aria-live="polite">{flash}</p>}
           {filtered.map((m) => {
             const handle = (m.full_name || 'uye')
               .toLocaleLowerCase('tr-TR')
               .replace(/[^\p{L}\p{N}]+/gu, '.')
               .replace(/^\.+|\.+$/g, '')
             return (
-              <ProfileCard
+              <div className="member-card-cell" key={m.id}>
+                {/* Ekip rozetleri: kartın üstünde hangi ekiplerde olduğu belli olsun. */}
+                {(teamOf[m.id] ?? []).length > 0 && (
+                  <div className="member-team-badges">
+                    {(teamOf[m.id] ?? []).map((tid) => (
+                      <span key={tid} className="team-chip">
+                        {teams.find((t) => t.id === tid)?.name ?? `Ekip #${tid}`}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <ProfileCard
                 key={m.id}
                 className={`member-pc ${m.id === me?.id ? 'is-me' : ''}`}
                 /* Drive paylaşım bağlantısı thumbnail'a çevrilir; aksi hâlde
@@ -2426,6 +2494,36 @@ function MembersPage({ directory, me }: { directory: DirectoryEntry[]; me: any |
                 /* Bölüme göre değişen animasyonlu filigran kartın üstünde. */
                 dept={m.team_role}
               />
+                {/* EKİP ÜYELİĞİ: ekle / çıkar. Staff (admin+senior) için. */}
+                {staff && teams.length > 0 && (
+                  <div className="member-team-actions">
+                    <button
+                      className="link-button"
+                      onClick={() => setOpenFor(openFor === m.id ? null : m.id)}
+                      aria-expanded={openFor === m.id}
+                    >
+                      {(teamOf[m.id] ?? []).length > 0 ? '⚙️ Ekipleri düzenle' : '➕ Ekipler ekle'}
+                    </button>
+                    {openFor === m.id && (
+                      <div className="team-picker" role="group" aria-label="Ekip seç">
+                        {teams.map((t) => {
+                          const ekli = (teamOf[m.id] ?? []).includes(t.id)
+                          return (
+                            <button
+                              key={t.id}
+                              className={ekli ? 'is-in' : ''}
+                              disabled={busyUser === m.id}
+                              onClick={() => void toggleTeam(m.id, t.id, !ekli)}
+                            >
+                              {ekli ? '✓ ' : '➕ '}{t.name}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             )
           })}
         </div>
@@ -3648,6 +3746,9 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
   const [listOpen, setListOpen] = useState(true)
   // Liste arama: çok kayıt olduğunda arananı bulmak için (tüm alanlarda arar).
   const [rowFilter, setRowFilter] = useState('')
+  // Raf taşıma: kaynak raf + hedef raf seçimi (409 sonrası çıkış yolu).
+  const [moveSource, setMoveSource] = useState<any | null>(null)
+  const [moveTarget, setMoveTarget] = useState('')
   const { askText, askConfirm, dialog } = useAsk()
   // list: rolleri/gizli taslaklari getiren yol, write: POST/PUT/DELETE'in gittigi yol.
   // (Backend'de POST /announcements/manage diye bir route yok; /manage sadece GET icin var.)
@@ -3787,8 +3888,27 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
       setSaving(false)
     }
   }
+  /** Seçili rafın ürünlerini hedef rafa taşı (raf silme engelini çözer). */
+  async function moveShelfItems() {
+    if (!moveSource || !moveTarget) return
+    setSaving(true)
+    try {
+      const sonuc = await request(`/api/v1/locations/${moveSource.id}/move-items`, {
+        method: 'POST',
+        body: JSON.stringify({ target_location_id: Number(moveTarget) }),
+      })
+      setFeedback(`${sonuc.moved} ürün “${sonuc.to}” rafına taşındı ✅`)
+      setMoveSource(null)
+      setMoveTarget('')
+      setRows(await request('/api/v1/locations'))
+    } catch (err) {
+      setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Ürünler taşınamadı.'}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function remove(id: number, row?: any) {
-    if (tab === 'approvals' || tab === 'audit') return
     // Silme kritik: tek kutuda yazılı onay (admin onayı).
     const typed = await askText({
       title: 'Bu kayıt silinsin mi?',
@@ -3899,6 +4019,38 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
         <button onClick={() => onExport('members')}>Üyeleri CSV indir</button>
         <button onClick={() => onExport('categories')}>Kategorileri CSV indir</button>
       </div>
+      {tab === 'locations' && (
+          <section className="panel move-panel">
+            <h2>📦 Ürünleri başka rafa taşı</h2>
+            {!moveSource ? (
+              <p className="hint">Listeden bir rafın <b>“Ürünleri taşı”</b> düğmesine bas.</p>
+            ) : (
+              <>
+                <p className="muted">
+                  <b>{moveSource.name}</b> rafındaki ürünler taşınacak. Ürünler silinmez —
+                  yalnızca konumları değişir, stok geçmişi ve zimmetler bozulmaz.
+                </p>
+                <label>Hedef raf
+                  <select value={moveTarget} onChange={(e) => setMoveTarget(e.target.value)}>
+                    <option value="">Raf seç…</option>
+                    {rows.filter((r: any) => r.id !== moveSource.id).map((r: any) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name} ({locationKindLabels[r.kind] ?? r.kind})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="row-actions">
+                  <button className="primary-button" disabled={saving || !moveTarget}
+                    onClick={() => void moveShelfItems()}>
+                    {saving ? 'Taşınıyor…' : 'Taşı'}
+                  </button>
+                  <button onClick={() => { setMoveSource(null); setMoveTarget('') }}>Vazgeç</button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
       <form className="admin-editor" onSubmit={save}>
         <h2>{editing ? 'Kaydı düzenle' : 'Yeni kayıt'}</h2>
         {tab === 'categories' && (
@@ -4033,6 +4185,13 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
               )}
               {!(tab === 'users' && row.is_owner) && (
                 <button className="danger-button" onClick={() => void remove(row.id, row)}>Sil</button>
+              )}
+              {/* Ürünlü raf silinemez (409) — kullanıcı çıkmaz sokakta kalmasın:
+                  doğrudan hedef raf seçip ürünleri taşıyabilir, sonra siler. */}
+              {tab === 'locations' && (
+                <button onClick={() => { setEditing(null); setForm({}); setMoveSource(row) }}>
+                  📦 Ürünleri taşı
+                </button>
               )}
             </div>
           </article>
