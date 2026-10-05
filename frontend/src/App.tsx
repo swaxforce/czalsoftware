@@ -2502,7 +2502,7 @@ function MembersPage({ directory, me, request }: { directory: DirectoryEntry[]; 
                       onClick={() => setOpenFor(openFor === m.id ? null : m.id)}
                       aria-expanded={openFor === m.id}
                     >
-                      {(teamOf[m.id] ?? []).length > 0 ? '⚙️ Ekipleri düzenle' : '➕ Ekipler ekle'}
+                      {(teamOf[m.id] ?? []).length > 0 ? '⚙️ Ekipleri düzenle' : '👥 Ekiplere ekle'}
                     </button>
                     {openFor === m.id && (
                       <div className="team-picker" role="group" aria-label="Ekip seç">
