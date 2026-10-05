@@ -124,6 +124,17 @@ class TeamMessageCreate(BaseModel):
     kind: MessageKind = MessageKind.MESSAGE
 
 
+class TeamMessageUpdate(BaseModel):
+    content: str = Field(..., min_length=1, max_length=4000)
+
+
+class TeamMessagePin(BaseModel):
+    """Sabit tutma süresi: gün sayısı veya bitiş tarihi (ikisi de boşsa kaldırır)."""
+
+    days: Optional[int] = Field(None, ge=1, le=365)
+    pinned_until: Optional[str] = None
+
+
 class TeamMessageRead(BaseModel):
     id: int
     team_id: int
@@ -131,5 +142,8 @@ class TeamMessageRead(BaseModel):
     content: str
     kind: MessageKind
     created_at: datetime
+    pinned: bool = False
+    pinned_until: Optional[datetime] = None
+    edited: bool = False
 
     model_config = ConfigDict(from_attributes=True)

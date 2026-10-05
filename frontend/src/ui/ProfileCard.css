@@ -4745,3 +4745,71 @@
 :root[data-motion='off'] .pc-card-filigran__glyph { animation: none; }
 /* Fotografin uzerinde okunurlugu korunur: motif isim bandinin altinda kalir. */
 .member-profile-grid .pc-card-filigran { opacity: .28; }
+/* ── BOLUME OZEL CAPRAZ ISARET PARCALARI ───────────────────────────────────
+   Kullanici istedi: "bölüme özel işaret ... sabit olmasın çok çapraz ve
+   hareketli olsun kaysın". Önceki hâlde JSX'te `.pc-card-filigran` diye bir
+   SVG vardı ama BU DOSYADA hiç kural yoktu → tarayıcı onu normal bir
+   SVG gibi çiziyor, kart köşesinde küçük bir ikon olarak duruyordu.
+
+   Şimdi: bölüm başına 4 parça, kartın köşelerine dağıtılmış, farklı yön ve
+   hızda kendi ekseninde dönüyor. `overflow: hidden` (pc-inside) sayesinde
+   kenarlarda taşan parçalar kesiliyor → "çapraz kayma" izlenimi.
+*/
+.pc-card-filigran {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+  color: var(--duo-1, #5b5bf6);
+}
+
+.pc-part {
+  position: absolute;
+  opacity: .3;
+  will-change: transform;
+}
+
+/* Parça türlerine göre yoğunluk: dişli/kod okunur, nokta sadece kıvılcım. */
+.pc-part--gear,
+.pc-part--code { opacity: .34; }
+.pc-part--bracket,
+.pc-part--bolt,
+.pc-part--star,
+.pc-part--diamond { opacity: .26; }
+.pc-part--spark,
+.pc-part--dot { opacity: .38; }
+
+/* Dönme ekseni: her parça kendi merkezinde döner (transform-origin default
+   zaten merkez; konum yüzde olduğu için kart sığdırması bozulmaz). */
+@keyframes pc-part-spin {
+  from { transform: rotate(0deg) translate3d(0, 0, 0); }
+  to   { transform: rotate(360deg) translate3d(0, 0, 0); }
+}
+
+/* Koyu temada zaten koyu zeminde çizgi kaybolmasın. */
+:root[data-theme='dark'] .pc-card-filigran { color: var(--duo-2, #12c8e0); opacity: .55; }
+:root[data-theme='dark'] .pc-part { opacity: .34; }
+:root[data-theme='dark'] .pc-part--gear,
+:root[data-theme='dark'] .pc-part--code { opacity: .38; }
+:root[data-theme='dark'] .pc-part--spark,
+:root[data-theme='dark'] .pc-part--dot { opacity: .42; }
+
+/* Sadece-ekran-okuyucu metni: aria-hidden zaten gizliyor, ama parçaların
+   anlamını kodda okuyabilmek için etiket kalsın. */
+.pc-card-filigran .sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Hareket duyarlılığı: azaltılmış hareket tercihinde parçalar dursun ama
+   KAYBOLMASIN — bölüm bilgisi yine görünür. */
+@media (prefers-reduced-motion: reduce) {
+  .pc-part { animation: none !important; opacity: .3; }
+  :root[data-theme='dark'] .pc-part { opacity: .34; }
+}

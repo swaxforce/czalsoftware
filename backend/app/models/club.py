@@ -133,6 +133,9 @@ class TeamMessage(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), default=utcnow, nullable=False
     )
+    # Sabit mesaj: toplu temizlikte korunur, tarihi geçince normal mesaja döner.
+    pinned_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     team: Mapped["Team"] = relationship("Team", back_populates="messages")
     author: Mapped["User | None"] = relationship("User")

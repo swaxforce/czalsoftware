@@ -1,6 +1,8 @@
 """Planlar (etkinlik/yol haritası) ve ekip panosu (görevler + konuşmalar) API."""
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
@@ -12,7 +14,7 @@ from app.models.user import User
 from app.schemas.club import (
     PlanCreate, PlanRead, PlanUpdate,
     TeamCreate, TeamMemberCreate, TeamMemberRead,
-    TeamMessageCreate, TeamMessageRead, TeamRead, TeamUpdate,
+    TeamMessageCreate, TeamMessageRead, TeamMessageUpdate, TeamMessagePin, TeamRead, TeamUpdate,
     TeamTaskCreate, TeamTaskRead, TeamTaskUpdate,
 )
 
@@ -292,6 +294,39 @@ async def delete_task(
     await db.commit()
 
 
+@teams_router.get("/tasks/all", response_model=list[dict])
+async def list_all_tasks(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_admin),
+):
+    """TÜM ekiplerin görevleri tek düz listede (yönetim paneli için).
+
+    Neden? Görevler normalde `/teams/{team_id}/tasks` altında ekip başına
+    dağınık duruyordu; panelden "hepsini gör, düzenle, sil" mümkün değildi.
+    `team_id` ve `team_name` döndürülüyor ki panel hangi görevin hangi ekipte
+    olduğunu gösterebilsin.
+    """
+    result = await db.execute(
+        select(TeamTask, Team.name)
+        .join(Team, Team.id == TeamTask.team_id)
+        .order_by(TeamTask.id.desc())
+    )
+    return [
+        {
+            "id": task.id,
+            "team_id": task.team_id,
+            "team_name": team_name,
+            "title": task.title,
+            "description": task.description,
+            "status": task.status.value if hasattr(task.status, "value") else task.status,
+            "assignee_id": task.assignee_id,
+            "due_date": task.due_date.isoformat() if task.due_date else None,
+            "created_at": task.created_at.isoformat(),
+        }
+        for task, team_name in result.all()
+    ]
+
+
 # ── Ekip üyeliği ───────────────────────────────────────────────────────────
 @teams_router.get("/{team_id}/members", response_model=list[TeamMemberRead])
 async def list_team_members(
@@ -382,13 +417,17 @@ async def list_messages(
     _: User = Depends(get_current_active_user),
 ):
     await _get_team_or_404(db, team_id)
+    await _purge_old_team_messages(db, team_id)
     result = await db.execute(
         select(TeamMessage)
         .where(TeamMessage.team_id == team_id)
         .order_by(TeamMessage.created_at.desc())
         .limit(100)
     )
-    return list(reversed(result.scalars().all()))
+    out: list[TeamMessageRead] = []
+    for m in reversed(result.scalars().all()):
+        out.append(_team_message_read(m))
+    return out
 
 
 @teams_router.post(
@@ -412,7 +451,39 @@ async def create_message(
     db.add(message)
     await db.commit()
     await db.refresh(message)
-    return message
+    return _team_message_read(message)
+
+
+def _team_message_read(m: TeamMessage) -> TeamMessageRead:
+    now = datetime.now(timezone.utc)
+    pinned_until = m.pinned_until
+    if pinned_until is not None and pinned_until.tzinfo is None:
+        pinned_until = pinned_until.replace(tzinfo=timezone.utc)
+    pinned = pinned_until is not None and pinned_until > now
+    return TeamMessageRead(
+        id=m.id,
+        team_id=m.team_id,
+        user_id=m.user_id,
+        content=m.content,
+        kind=m.kind,
+        created_at=m.created_at,
+        pinned=pinned,
+        pinned_until=pinned_until,
+        edited=m.edited_at is not None,
+    )
+
+
+async def _purge_old_team_messages(db: AsyncSession, team_id: int) -> None:
+    """Bir haftadan eski ekip mesajlarını sil; sabit (pinned) olanlar korunur."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    await db.execute(
+        delete(TeamMessage).where(
+            TeamMessage.team_id == team_id,
+            TeamMessage.created_at < cutoff,
+            (TeamMessage.pinned_until.is_(None)) | (TeamMessage.pinned_until <= datetime.now(timezone.utc)),
+        )
+    )
+    await db.commit()
 
 
 @teams_router.delete("/messages/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -429,4 +500,59 @@ async def delete_message(
         raise HTTPException(status_code=403, detail="Bu mesajı silme yetkin yok")
     await db.delete(message)
     await db.commit()
+
+
+@teams_router.patch("/messages/{message_id}", response_model=TeamMessageRead)
+async def update_message(
+    message_id: int,
+    payload: TeamMessageUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Ekip mesajını düzenle: yazan kişi veya staff. Haftalık temizlikte sabit olmayanlar silinir."""
+    message = await db.get(TeamMessage, message_id)
+    if message is None:
+        raise HTTPException(status_code=404, detail="Mesaj bulunamadı")
+    is_staff = current_user.role.value in _STAFF_ROLES
+    if not is_staff and message.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Bu mesajı düzenleme yetkin yok")
+    message.content = payload.content
+    message.edited_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(message)
+    return _team_message_read(message)
+
+
+@teams_router.post("/messages/{message_id}/pin", response_model=TeamMessageRead)
+async def pin_team_message(
+    message_id: int,
+    payload: TeamMessagePin,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Ekip mesajını sabitle: 2 hafta / 1 ay / 2 ay veya elle tarih. Staff veya yazan kişi."""
+    message = await db.get(TeamMessage, message_id)
+    if message is None:
+        raise HTTPException(status_code=404, detail="Mesaj bulunamadı")
+    is_staff = current_user.role.value in _STAFF_ROLES
+    if not is_staff and message.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Bu mesajı sabitleme yetkin yok")
+    now = datetime.now(timezone.utc)
+    if payload.days is None and not payload.pinned_until:
+        message.pinned_until = None
+    elif payload.pinned_until:
+        try:
+            dt = datetime.fromisoformat(payload.pinned_until.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Geçersiz tarih biçimi") from exc
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        if dt <= now:
+            raise HTTPException(status_code=400, detail="Sabitleme tarihi gelecekte olmalı")
+        message.pinned_until = dt
+    else:
+        message.pinned_until = now + timedelta(days=int(payload.days or 14))
+    await db.commit()
+    await db.refresh(message)
+    return _team_message_read(message)
 

@@ -18,6 +18,18 @@ class LocationCreate(BaseModel):
     slots: int = Field(1, ge=1, le=50)
 
 
+class LocationUpdate(BaseModel):
+    """Raf/oda düzenleme. Boş bırakılan alan değişmez."""
+
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    kind: Optional[LocationKind] = None
+    map_x: Optional[int] = Field(None, ge=0, le=100)
+    map_y: Optional[int] = Field(None, ge=0, le=100)
+    map_w: Optional[int] = Field(None, ge=5, le=100)
+    map_h: Optional[int] = Field(None, ge=5, le=100)
+    slots: Optional[int] = Field(None, ge=1, le=50)
+
+
 class LocationRead(BaseModel):
     id: int
     name: str

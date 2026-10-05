@@ -38,14 +38,14 @@ type Plan = { id: number; title: string; summary: string; content: string | null
 type Team = { id: number; name: string; description: string | null }
 type TeamTask = { id: number; team_id: number; title: string; description: string | null; assignee_id: number | null; created_by: number | null; due_date: string | null; progress: number; status: 'open' | 'in_progress' | 'done' }
 type TeamMessage = { id: number; team_id: number; user_id: number | null; content: string; kind: 'message' | 'announcement'; created_at: string }
-type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'users' | 'categories' | 'plans' | 'code' | 'audit'
+type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'users' | 'categories' | 'plans' | 'code' | 'audit' | 'locations' | 'teams' | 'tasks'
 /**
  * Yönetim paneli sekmelerinin açıklamaları.
  *
  * Neden? Sekmeler eskiden yalnızca ikon + ad idi ("Planlar", "Duyurular") ve
  * hangi sekmenin ne yaptığı, hangi alanın ne işe yaradığı yazmıyordu. Artık her
  * sekmenin bir başlığı ve tek satırlık "nasıl kullanılır" notu var; sekmeler de
- * anlamlı gruplara ayrıldı (Üyeler / İçerik / Kurulum).
+ * anlamlı gruplara ayrıldı (Üyeler / İçerik / Kulüp / Kurulum).
  */
 const adminTabInfo: Record<AdminTab, {
   icon: string; label: string; title: string; hint: string; group: string
@@ -88,23 +88,49 @@ const adminTabInfo: Record<AdminTab, {
   audit: {
     icon: '🧾', label: 'Denetim kaydı', group: 'Kurulum',
     title: 'Denetim kaydı',
-    hint: 'Kim, neyi, ne zaman değiştirdi? Onay, rol değişimi, silme ve stok işlemleri burada listelenir.',
+    hint: 'Kim, neyi, ne zaman değiştirdi? Onay, rol değişimi, silme ve stok işlemleri burada listelenir. Yalnız admin tek tek veya topluca silebilir.',
+  },
+  locations: {
+    icon: '🗄️', label: 'Raflar & odalar', group: 'Kulüp',
+    title: 'Raflar ve odalar',
+    hint: 'Depo rafları (A3, B2…) ve oda/dolap konumları. İçinde ürün varsa silinemez — önce ürünleri başka rafa taşıyın.',
+  },
+  teams: {
+    icon: '🧑‍🤝‍🧑', label: 'Ekipler', group: 'Kulüp',
+    title: 'Ekipler',
+    hint: 'Ekip adı ve açıklaması. Ekip panosundaki görevler ve sohbet bu ekiplere bağlıdır.',
+  },
+  tasks: {
+    icon: '🗒️', label: 'Görevler', group: 'Kulüp',
+    title: 'Görevler',
+    hint: 'Ekip panosundaki tüm görevler. Durum, atanan kişi ve tarih güncellenebilir; silebilirsiniz.',
   },
 }
 /** Sekme grupları: sekmeler ekranda bu sırayla, başlıklarıyla görünür.
  *  Her grupta en fazla 3 sekme — tek başlık altında 4-5 şey birikmesin,
  *  kullanıcı hangi grubun ne olduğunu tek bakışta anlasın.
  *  "Kod arşivi" sekmesi "Yayın" grubuna geri eklendi: kayıt girebilmek için
- *  yönetim panelinde CRUD olmalı; görsel alanı ancak oradan doldurulur. */
+ *  yönetim panelinde CRUD olmalı; görsel alanı ancak oradan doldurulur.
+ *  "Raflar / Ekipler / Görevler" eklendi: kullanıcı "yönetimden her şey
+ *  silinebilsin" dedi — bu üçü yalnızca kendi sayfalarından yönetilebiliyordu,
+ *  dolayısıyla panelden hiç erişilemiyordu. */
 const ADMIN_TAB_GROUPS: Array<{ title: string; tabs: AdminTab[] }> = [
   { title: 'Üyeler', tabs: ['approvals', 'users'] },
   { title: 'Yayın', tabs: ['announcements', 'achievements', 'code'] },
-  { title: 'Planlar', tabs: ['plans'] },
-  { title: 'Kurulum', tabs: ['categories', 'audit'] },
+  { title: 'Kulüp', tabs: ['locations', 'teams', 'tasks'] },
+  { title: 'Kurulum', tabs: ['plans', 'categories', 'audit'] },
 ]
 /** Yayın durumu etiketleri (duyuru/başarı listelerinde). */
 const publicationStatus: Record<string, string> = {
   draft: '📝 Taslak', published: '✅ Yayında', archived: '📦 Arşiv',
+}
+/** Raf/oda türü etiketleri (yönetim paneli liste satırında). */
+const locationKindLabels: Record<string, string> = {
+  room: '🚪 Oda', cabinet: '🚪 Dolap', shelf: '🗄️ Raf', storage: '📦 Depo',
+}
+/** Görev durumu etiketleri (yönetim paneli liste satırında). */
+const taskStatusLabels: Record<string, string> = {
+  todo: '🟡 Başlanmadı', in_progress: '🔵 Sürüyor', done: '✅ Tamamlandı', blocked: '🔴 Takıldı',
 }
 /** Alan ipuçları: formda etiketin altında görünür (yanlış doldurmayı önler). */
 const fieldHints: Record<string, string> = {
@@ -112,7 +138,7 @@ const fieldHints: Record<string, string> = {
   email: 'Aynı e-posta ikinci kez kaydedilemez.',
   role: 'Junior: görüntüleme · Senior: ekleme/düzenleme · Admin: tam yetki.',
   active: 'İşaretli değilse hesap panele giremez.',
-  team_role: 'Yazılım / Mekanik / Karışık / Diğer. Filigran ve listeler bu seçime göre şekillenir.',
+  team_role: 'Yazılım / Mekanik / Karışık / Diğer seçilir; acil bir durumda admin istediği metni de yazabilir.',
   password: 'En az 8 karakter; büyük-küçük harf, rakam ve sembol karışık olsun.',
   status: 'Taslak → yalnız yönetim görür. Yayında → vitrinde ve akışta çıkar.',
   image_url: 'İnternetten görsel bağlantısı (dosya yüklenmez, boş bırakılabilir). Google Drive paylaşım bağlantısı da olur.',
@@ -185,6 +211,14 @@ const selectOptions: Record<string, Record<string, string>> = {
 }
 const planStatusLabels: Record<string, string> = {
   planned: '📅 Planlandı', active: '▶️ Devam ediyor', done: '✅ Tamamlandı',
+}
+/** Raf türü seçenekleri (yönetim paneli "Raflar & odalar" formu). */
+const locationKindOptions: Record<string, string> = {
+  shelf: '🗄️ Raf (A3, B2…)', cabinet: '🚪 Dolap', room: '🚪 Oda', storage: '📦 Depo',
+}
+/** Görev durumu seçenekleri (yönetim paneli "Görevler" formu). */
+const taskStatusOptions: Record<string, string> = {
+  todo: '🟡 Başlanmadı', in_progress: '🔵 Sürüyor', done: '✅ Tamamlandı', blocked: '🔴 Takıldı',
 }
 /**
  * specs JSON'undan ekipman türü etiketi.
@@ -3489,10 +3523,14 @@ const auditActionLabels: Record<string, string> = {
   'category.deleted': '🗂️ Kategori silindi',
 }
 /** Denetim kaydi ekrani: kim, ne zaman, ne yapti (staff-only). */
-function AuditLogView({ rows }: { rows: any[] }) {
+function AuditLogView({ rows, request, canManage, onChanged }: {
+  rows: any[]; request: (p: string, o?: RequestInit) => Promise<any>; canManage: boolean; onChanged: () => void
+}) {
   const [query, setQuery] = useState('')
   const [action, setAction] = useState('all')
   const [actor, setActor] = useState('all')
+  const [busy, setBusy] = useState(false)
+  const { askText, askConfirm, dialog } = useAsk()
   const actions = useMemo(() => Array.from(new Set(rows.map((r) => r.action))).sort(), [rows])
   const actorName = (id: number | null) => (id ? `#${id}` : 'sistem')
   const filtered = rows.filter((r) => {
@@ -3505,9 +3543,53 @@ function AuditLogView({ rows }: { rows: any[] }) {
     return matchQuery && matchAction && matchActor
   })
   const actors = useMemo(() => Array.from(new Set(rows.map((r) => r.user_id).filter(Boolean))).sort() as number[], [rows])
+
+  /** Tek tek silme: kritik işlem — yazılı onay istenir. */
+  async function removeOne(id: number) {
+    if (!(await askText({
+      title: 'Bu denetim kaydı silinsin mi?',
+      body: 'Denetim izi kalıcı olarak silinir. Bu kaydın neyi kimin yaptığını bir daha göremezsin.',
+      tone: 'danger', label: 'Onay metni', requireText: 'SİL', placeholder: 'SİL', confirmText: 'Kalıcı olarak sil',
+    }))) return
+    setBusy(true)
+    try {
+      await request(`/api/v1/audit-logs/${id}`, { method: 'DELETE' })
+      onChanged()
+    } catch (err) {
+      setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Kayıt silinemedi.'}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Toplu silme: ne kadar kayıt silineceği yazılı onayda belirtilir. */
+  async function removeAll() {
+    const count = rows.length
+    if (!count) return
+    if (!(await askConfirm({
+      title: `${count} denetim kaydının tamamı silinsin mi?`,
+      body: 'Tüm geçmiş kalıcı olarak yok edilir. Bu işlem geri alınamaz.',
+      tone: 'danger', confirmText: `Evet, ${count} kaydı sil`,
+    }))) return
+    setBusy(true)
+    try {
+      await request('/api/v1/audit-logs', { method: 'DELETE' })
+      onChanged()
+    } catch (err) {
+      setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Kayıtlar silinemedi.'}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const [feedback, setFeedback] = useState('')
   return (
     <div className="audit-view">
-      <p className="hint">🧾 Kim, ne zaman, ne yaptı? Stok hareketleri, zimmet/iade, üye onayları ve rol değişiklikleri burada izlenir. Kayıtlar silinemez; sadece staff (admin/senior) görebilir.</p>
+      <p className="hint">🧾 Kim, ne zaman, ne yaptı? Stok hareketleri, zimmet/iade, üye onayları ve rol değişiklikleri burada izlenir. Kayıtları yalnız admin silebilir.</p>
+      {feedback && (
+        <p className={`admin-feedback ${feedback.startsWith('⚠️') ? 'danger' : 'success'}`} role="status" aria-live="polite">
+          {feedback}<button onClick={() => setFeedback('')}>×</button>
+        </p>
+      )}
       <div className="panel-head">
         <div className="toolbar">
           <input placeholder="İşlem veya nesne ara…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -3519,11 +3601,17 @@ function AuditLogView({ rows }: { rows: any[] }) {
             <option value="all">Tüm kullanıcılar</option>
             {actors.map((a) => <option key={a} value={String(a)}>{actorName(a)}</option>)}
           </select>
+          {/* Toplu silme: kullanıcı "DENETİM KAYDI ... toplu silinebilsin" dedi. */}
+          {canManage && rows.length > 0 && (
+            <button className="danger-button" disabled={busy} onClick={() => void removeAll()}>
+              {busy ? 'Siliniyor…' : `🗑️ Tümünü temizle (${rows.length})`}
+            </button>
+          )}
         </div>
       </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>TARİH</th><th>KİŞİ</th><th>İŞLEM</th><th>NESNE</th><th>DETAY</th></tr></thead>
+          <thead><tr><th>TARİH</th><th>KİŞİ</th><th>İŞLEM</th><th>NESNE</th><th>DETAY</th>{canManage && <th aria-label="İşlem" />}</tr></thead>
           <tbody>
             {filtered.map((r) => (
               <tr key={r.id}>
@@ -3532,12 +3620,20 @@ function AuditLogView({ rows }: { rows: any[] }) {
                 <td data-label="İşlem"><span className="status available">{auditActionLabels[r.action] ?? r.action}</span></td>
                 <td data-label="Nesne"><small>{r.entity_type}{r.entity_id ? ` #${r.entity_id}` : ''}</small></td>
                 <td data-label="Detay"><small className="muted">{r.details ? Object.entries(r.details).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—'}</small></td>
+                {/* Satır bazlı silme: denetim kaydı şişmesini önler. */}
+                {canManage && (
+                  <td data-label="Sil">
+                    <button className="danger-button" disabled={busy}
+                      onClick={() => void removeOne(r.id)} aria-label="Bu kaydı sil">🗑️</button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
         {filtered.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🧾</span>Filtreye uyan denetim kaydı yok.</p>}
       </div>
+      {dialog}
     </div>
   )
 }
@@ -3561,9 +3657,16 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
     users: { list: '/api/v1/auth/users', write: '/api/v1/auth/users', title: 'Kullanıcılar' },
     plans: { list: '/api/v1/plans', write: '/api/v1/plans', title: 'Planlar' },
     code: { list: '/api/v1/code-archive/manage', write: '/api/v1/code-archive', title: 'Kod arşivi' },
+    // Kulüp sekmeleri: raf/oda, ekip ve görevler de panelden yönetilebiliyor.
+    locations: { list: '/api/v1/locations', write: '/api/v1/locations', title: 'Raflar' },
+    teams: { list: '/api/v1/teams', write: '/api/v1/teams', title: 'Ekipler' },
+    // Görevler ekip başına dağılmış durumda; panel hepsini düz liste çekiyor.
+    tasks: { list: '/api/v1/tasks/all', write: '/api/v1/tasks', title: 'Görevler' },
   } as const
   const defaults = () =>
     tab === 'categories' ? { name: '', description: '' } :
+    tab === 'locations' ? { name: '', kind: 'shelf', slots: 1 } :
+    tab === 'teams' ? { name: '', description: '' } :
     (tab === 'announcements' || tab === 'achievements')
       ? { title: '', summary: '', content: '', image_url: '', date: new Date().toISOString().slice(0, 10), status: 'draft' } :
     tab === 'plans'
@@ -3609,6 +3712,10 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
   }
   const fields =
     tab === 'categories' ? ['name', 'description'] :
+    tab === 'locations' ? ['name', 'kind', 'slots'] :
+    tab === 'teams' ? ['name', 'description'] :
+    // Görevler: yalnız düzenleme (yeni görev ekip panosundan atanır).
+    tab === 'tasks' ? ['title', 'description', 'status', 'due_date'] :
     (tab === 'announcements' || tab === 'achievements') ? ['title', 'summary', 'content', 'image_url', 'date', 'status'] :
     tab === 'plans' ? ['title', 'summary', 'content', 'image_url', 'start_date', 'end_date', 'status'] :
     tab === 'code' ? ['title', 'description', 'repository_url', 'language', 'version', 'image_url', 'published'] :
@@ -3624,6 +3731,9 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
     }
   }
   const writePath = (t: WriteableTab) => (t === 'categories' ? '/api/v1/categories' : cfg[t].write)
+  /** Görevler ekip başına dağınık; silme/düzenleme yolu ekip içinden geçer. */
+  const writePathForRow = (t: AdminTab, row: any) =>
+    t === 'tasks' && row?.team_id ? `${API_BASE}/teams/${row.team_id}/tasks` : writePath(t as WriteableTab)
   async function save(event: FormEvent) {
     event.preventDefault()
     if (tab === 'approvals' || tab === 'audit') return
@@ -3653,9 +3763,18 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
           body: JSON.stringify(payload),
         })
       } else {
-        const base = writePath(tab)
+        // Görevler ekip başına dağınık: yol satırdaki team_id'den kurulur.
+        const base = tab === 'tasks' && editing?.team_id
+          ? `${API_BASE}/teams/${editing.team_id}/tasks`
+          : writePath(tab)
         const path = editing ? `${base}/${editing.id}` : base
-        await request(path, { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) })
+        // Takvim/raf alanları boş string gönderilirse 422 üretir.
+        if (typeof payload.due_date === 'string' && payload.due_date === '') delete payload.due_date
+        if (typeof payload.description === 'string' && payload.description === '') delete payload.description
+        await request(path, {
+          method: editing ? 'PUT' : 'POST',
+          body: JSON.stringify(payload),
+        })
       }
       setFeedback(editing ? 'Kayıt güncellendi ✅' : 'Kayıt eklendi ✅')
       setEditing(null)
@@ -3668,7 +3787,7 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
       setSaving(false)
     }
   }
-  async function remove(id: number) {
+  async function remove(id: number, row?: any) {
     if (tab === 'approvals' || tab === 'audit') return
     // Silme kritik: tek kutuda yazılı onay (admin onayı).
     const typed = await askText({
@@ -3687,10 +3806,12 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
     setSaving(true)
     setFeedback('')
     try {
-      await request(`${writePath(tab)}/${id}`, { method: 'DELETE' })
+      await request(`${writePathForRow(tab, row)}/${id}`, { method: 'DELETE' })
       setFeedback('Kayıt silindi 🗑️')
       setRows(await request(tabPath(tab)))
     } catch (err) {
+      // 409 (ürünlü raf) gibi durumlar: backend'in açıklaması olduğu gibi
+      // gösterilir, yoksa kullanıcı "neden silinmedi?" diye sorar.
       setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Kayıt silinemedi.'}`)
     } finally {
       setSaving(false)
@@ -3740,7 +3861,12 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
         </p>
       )}
       {tab === 'audit' ? (
-        <AuditLogView rows={rows} />
+        <AuditLogView
+          rows={rows}
+          request={request}
+          canManage={me?.role === 'admin'}
+          onChanged={() => void request('/api/v1/audit-logs?limit=200').then(setRows).catch(() => setRows([]))}
+        />
       ) : tab === 'approvals' ? (
         <div className="admin-list">
           {rows.length === 0 && <p className="empty">Onay bekleyen başvuru yok. 🎉</p>}
@@ -3788,7 +3914,9 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
           // Kurucu hesapta rol/aktiflik değiştirilemez: alanlar kilitlenir.
           const ownerLocked = tab === 'users' && Boolean(editing?.is_owner) && (f === 'role' || f === 'active')
           const options = f === 'role' ? (tab === 'users' ? roleLabels : undefined)
-            : f === 'status' ? (tab === 'plans' ? planStatusLabels : selectOptions.status)
+            : f === 'status' ? (tab === 'plans' ? planStatusLabels
+              : tab === 'tasks' ? taskStatusOptions : selectOptions.status)
+            : f === 'kind' && tab === 'locations' ? locationKindOptions
             // Bölüm alanı yönetim panelinde de yazılı değil seçmeli:
             // eski serbest metinler "(kayıtlı)" etiketiyle listede kalır.
             : f === 'team_role' ? Object.fromEntries(departmentSelectOptions(form.team_role).map((o) => [o.value, o.label]))
@@ -3878,9 +4006,20 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
           <article key={row.id}>
             <div>
               <strong>{row.title || row.name || row.username}</strong>
+              {/* Raf türü: "Raf A3" yerine ne olduğu belli olsun (oda/dolap/raf). */}
+              {tab === 'locations' && (
+                <small>{locationKindLabels[row.kind] ?? row.kind} · {row.slots} göz</small>
+              )}
+              {/* Görev: hangi ekipte, kime atanmış, süresi ne — listede görünsün. */}
+              {tab === 'tasks' && (
+                <small>{row.team_name} · {row.assignee_id ? `#${row.assignee_id}` : 'atanmadı'} · {row.due_date || 'süresiz'}</small>
+              )}
+              {tab === 'teams' && <small>{row.description || 'Açıklama yok'}</small>}
               <small>{row.summary || row.email || row.description || row.role || ''}</small>
               {/* Yayın durumu rozeti: taslak/yayında/arşiv satırda hemen görünür. */}
-              {row.status && <span className={`pub-badge ${row.status}`}>{publicationStatus[row.status] ?? row.status}</span>}
+              {row.status && tab !== 'tasks' && <span className={`pub-badge ${row.status}`}>{publicationStatus[row.status] ?? row.status}</span>}
+              {/* Görev durumu farklı bir sözlük kullanıyor. */}
+              {row.status && tab === 'tasks' && <span className="status available">{taskStatusLabels[row.status] ?? row.status}</span>}
             </div>
             <div className="row-actions">
               {tab === 'users' && <span className={`role-badge ${row.role}`}>{roleName(row.role)}</span>}
@@ -3893,7 +4032,7 @@ function AdminPanel({ request, categories, onExport, me }: AdminProps) {
                 <button onClick={() => { setEditing(row); setForm({ ...defaults(), ...row }) }}>Düzenle</button>
               )}
               {!(tab === 'users' && row.is_owner) && (
-                <button className="danger-button" onClick={() => void remove(row.id)}>Sil</button>
+                <button className="danger-button" onClick={() => void remove(row.id, row)}>Sil</button>
               )}
             </div>
           </article>

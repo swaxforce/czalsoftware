@@ -1,10 +1,10 @@
 from typing import List
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_active_user, require_staff
+from app.api.deps import get_current_active_user, require_admin, require_staff
 from app.db.session import get_db
 from app.models.audit_log import AuditLog
 from app.models.user import User
@@ -32,3 +32,29 @@ async def list_audit_logs(
         query = query.where(AuditLog.action == action)
     result = await db.execute(query)
     return result.scalars().all()
+
+
+@router.delete("/{log_id}", status_code=204)
+async def delete_audit_log(
+    log_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Tek denetim kaydını sil (yalnız admin)."""
+    log = await db.get(AuditLog, log_id)
+    if log is None:
+        raise HTTPException(status_code=404, detail="Kayıt bulunamadı")
+    await db.delete(log)
+    await db.commit()
+    return None
+
+
+@router.delete("", status_code=204)
+async def clear_audit_logs(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Tüm denetim kayıtlarını toplu sil (yalnız admin)."""
+    await db.execute(delete(AuditLog))
+    await db.commit()
+    return None

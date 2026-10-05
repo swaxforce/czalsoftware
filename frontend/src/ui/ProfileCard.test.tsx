@@ -58,35 +58,60 @@ describe('üye kartı düzeni', () => {
  * çizilmez (yanlış bölüm gösterilmez). Katman `aria-hidden` ve
  * `pointer-events: none` olduğu için tıklamayı da engellemez.
  */
-describe('kart üstü animasyonlu filigran', () => {
-  it('bölüm verilince motif çizilir', () => {
+describe('kart üstü çapraz/hareketli bölüm işareti', () => {
+  it('bölüm verilince işaret parçaları çizilir', () => {
     const html = renderToStaticMarkup(
       <ProfileCard name="Deneme" title="Yazılım" dept="Yazılım" showUserInfo={false} />,
     )
     expect(html).toContain('pc-card-filigran')
-    expect(html, 'yazılım bölümü motif seçilmeli').toContain('<title>yazilim bolumu</title>')
+    // Artık TEK büyük sembol değil, birden çok dönen parça var.
+    expect((html.match(/class="pc-part /g) ?? []).length).toBe(4)
+    expect(html, 'yazılım bölümü işareti seçilmeli').toContain('yazilim bolumu')
   })
 
-  it('her bölüm kendi motifini alır', () => {
-    const beklenen: Record<string, string> = {
-      Yazılım: 'yazilim bolumu',
-      Mekanik: 'mekanik bolumu',
-      Karışık: 'karisik bolum',
-      Diğer: 'diger bolum',
+  it('her bölüm kendi parçalarını alır (kod parçası / mekanik parça)', () => {
+    const beklenen: Record<string, [string, string]> = {
+      Yazılım: ['yazilim bolumu', 'pc-part--code'],
+      Mekanik: ['mekanik bolumu', 'pc-part--gear'],
+      Karışık: ['karisik bolum', 'pc-part--gear'],
+      Diğer: ['diger bolum', 'pc-part--star'],
     }
-    for (const [dept, label] of Object.entries(beklenen)) {
+    for (const [dept, [label, ikon]] of Object.entries(beklenen)) {
       const html = renderToStaticMarkup(
         <ProfileCard name="X" title={dept} dept={dept} showUserInfo={false} />,
       )
-      expect(html, `${dept} bölümüne motif çizilmedi`).toContain(`<title>${label}</title>`)
+      expect(html, `${dept} bölümüne işaret çizilmedi`).toContain(label)
+      expect(html, `${dept} bölümüne bölüme özel parça gelmedi`).toContain(ikon)
     }
+  })
+
+  it('parçalar farklı hız ve yönde döner (çapraz kayma)', () => {
+    const html = renderToStaticMarkup(
+      <ProfileCard name="X" title="Mekanik" dept="Mekanik" showUserInfo={false} />,
+    )
+    const animasyonlar = [...html.matchAll(/animation:pc-part-spin (\d+(?:\.\d+)?)s linear (-[\d.]+)s infinite/g)]
+    expect(animasyonlar.length, 'parçalar için döndürme tanımlanmamış').toBe(4)
+    // Farklı süreler: hepsi aynı hızda dönerse "çapraz" olmaz.
+    expect(new Set(animasyonlar.map((m) => m[1])).size).toBeGreaterThan(1)
+    // Tüm gecikmeler NEGATİF olmalı: kart yüklenir yüklenmez parçalar
+    // dağılmış fazda başlar. (-0 = 0 olduğundan ilk parça hizalanıp
+    // görsel olarak ayrı duruyordu; bu yüzden `> 0` değil `< 0` şart.)
+    expect(
+      animasyonlar.every((m) => Number(m[2]) < 0),
+      'bir parça gecikmesiz (0s) başlıyor — parçalar hizalı görünür',
+    ).toBe(true)
+    // Saat yönü ve tersi KARIŞTIRILMIŞ olmalı.
+    // Not: React `animation-direction: normal` (varsayılan) değerini HTML'de
+    // BOŞ string olarak serileştirir; bu yüzden yalnız `reverse` aranır.
+    expect((html.match(/animation-direction:reverse/g) ?? []).length,
+      'parçaların hepsi aynı yönde dönüyor').toBeGreaterThan(0)
   })
 
   it('serbest metin de aynı bölüme eşlenir ("Yazılım ekibi")', () => {
     const html = renderToStaticMarkup(
       <ProfileCard name="X" title="Yazılım ekibi" dept="Yazılım ekibi" showUserInfo={false} />,
     )
-    expect(html).toContain('<title>yazilim bolumu</title>')
+    expect(html).toContain('yazilim bolumu')
   })
 
   it('bölüm tanınmıyorsa motif çizilmez (yanlış bölüm gösterilmez)', () => {
