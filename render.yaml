@@ -5,6 +5,10 @@ services:
     rootDir: backend
     plan: free
     healthCheckPath: /health
+    # COLD START NOTU: Render Free ~15 dk isteksizlikte konteyneri uyutur;
+    # ilk kullanici 30-60 sn bekler. Ucretsiz cozum: Cloudflare Worker cron
+    # 5 dk'da bir /health'e ping atar (konteyner hic uyumaz).
+    # Kurulum: infra/keepalive/README.md  (npx wrangler deploy)
     # NOT: `dockerCommand` BURAYA YAZILMAZ.
     # Render bunu shell degil TEK bir calistirilabilir olarak yorumlar ve
     #   sh: 1: alembic upgrade head && exec uvicorn ...: not found

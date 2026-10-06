@@ -186,3 +186,38 @@ async def test_private_chat_not_purged_by_weekly_sweep():
         )
         # week_start referansı da doğru hesaplanır (regresyon emniyeti).
         assert week_start(datetime(2026, 4, 8, tzinfo=timezone.utc)).weekday() == 0
+
+
+@pytest.mark.asyncio
+async def test_private_dialog_limit_trims_oldest():
+    """Diyalog `PRIVATE_DIALOG_LIMIT` içinde kalır; EN ESKİ mesajlar silinir.
+
+    Depolama sıkıntısı için: özel sohbet haftalık silinmediğinden sınırsız
+    büyüyebilir. Sınır aşılırsa en yeniler korunur (kullanıcı kayıp yaşamaz).
+    """
+    from app.api.v1.chat import PRIVATE_DIALOG_LIMIT
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        alice_h, _alice_id = await register(client, "lim_alice")
+        _bob_h, bob_id = await register(client, "lim_bob")
+
+        toplam = PRIVATE_DIALOG_LIMIT + 5
+        for n in range(toplam):
+            r = await client.post(
+                f"/api/v1/chat/private/{bob_id}",
+                json={"content": f"mesaj-{n}"},
+                headers=alice_h,
+            )
+            assert r.status_code == 201, r.text
+
+        thread = await client.get(
+            f"/api/v1/chat/private/{bob_id}", headers=alice_h
+        )
+        msgs = thread.json()
+        # Sınırın üstüne asla çıkmaz.
+        assert len(msgs) == PRIVATE_DIALOG_LIMIT
+        # En yenisi duruyor...
+        assert msgs[-1]["content"] == f"mesaj-{toplam - 1}"
+        # ...en eskiler silinmiş (ilk 5 gitmiş).
+        assert msgs[0]["content"] == f"mesaj-{5}"

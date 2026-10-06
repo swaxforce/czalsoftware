@@ -325,3 +325,53 @@ async def test_maintenance_flow_and_stats():
         assert any(c["name"] == "Bilgisayar" for c in body["by_category"])
         assert "monthly_movements" in body and "most_assigned" in body
 
+
+@pytest.mark.asyncio
+async def test_pin_sınırsız_9999_kabul_edilir_ve_korunur():
+    """Arayüzün "Sınırsız" seçeneği (`pinned_until`=9999) çalışır ve kalıcıdır.
+
+    Sözleşme: frontend `PIN_PRESETS` içindeki "Sınırsız", `days` yerine
+    `pinned_until: 9999-12-31T23:59:59Z` gönderir (backend `days` için 365
+    gün sınırı koyar). Uç bu tarihi kabul etmeli, mesaj `pinned=True`
+    görünmeli ve haftalık süpürme onu silmemelidir.
+    """
+    from app.api.v1.chat import _purge_expired
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from app.core.config import get_settings
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        admin, _ = await register(client, "sizpin_admin", "admin")
+
+        sent = await client.post(
+            "/api/v1/chat/messages",
+            json={"content": "duyuru: kalıcı sabit"},
+            headers=admin,
+        )
+        assert sent.status_code == 201, sent.text
+        mid = sent.json()["id"]
+
+        # Sınırsız sabitleme (arayüzün gönderdiği gövde).
+        pin = await client.post(
+            f"/api/v1/chat/messages/{mid}/pin",
+            json={"pinned_until": "9999-12-31T23:59:59Z"},
+            headers=admin,
+        )
+        assert pin.status_code == 200, pin.text
+        assert pin.json()["pinned"] is True
+
+        # Süpürme çalışsın: sabit mesaj hayatta kalmalı.
+        engine2 = create_async_engine(get_settings().DATABASE_URL)
+        Session = async_sessionmaker(engine2, expire_on_commit=False)
+        async with Session() as db:
+            await _purge_expired(db)
+            await db.commit()
+        await engine2.dispose()
+
+        thread = await client.get("/api/v1/chat/messages", headers=admin)
+        assert any(m["id"] == mid for m in thread.json()), (
+            "Sınırsız sabitlenmiş mesaj haftalık süpürmede silinmemeli"
+        )
+        satir = next(m for m in thread.json() if m["id"] == mid)
+        assert satir["pinned"] is True
+

@@ -2462,6 +2462,16 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 }
 .ozel-baslik strong { flex: 1; font-size: .88rem; }
 .ozel-baslik small { font-size: .7rem; opacity: .7; }
+
+/* ── Uyarı şeridi: mesaj sayısı sınıra yaklaşınca (üstte ince bant) ───── */
+.ozel-uyari {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  padding: 6px 10px; font-size: .74rem; line-height: 1.35;
+  background: rgb(212 84 63 / .1); color: var(--ink, #1a2233);
+  border-bottom: 1px solid rgb(212 84 63 / .3);
+}
+.ozel-uyari span { flex: 1; min-width: 0; }
+.ozel-uyari button { white-space: nowrap; }
 .chat-log { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
 .chat-msg { display: flex; gap: 8px; align-items: flex-start; }
 .chat-msg.mine { flex-direction: row-reverse; }

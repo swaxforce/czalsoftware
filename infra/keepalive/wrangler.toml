@@ -1,0 +1,9 @@
+# klup-keepalive: Render Free konteynerini 5 dakikada bir ping'leyerek
+# hiç uyutmaz → "ilk girişte bekleme" (cold start) tamamen kaybolur.
+name = "klup-keepalive"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Ücretsiz planda cron trigger desteklenir; günde ~288 çalıştırma.
+[triggers]
+crons = ["*/5 * * * *"]

@@ -90,14 +90,27 @@ type DirectoryUser = {
 /**
  * Sabitleme süreleri. Kullanıcı "2 hafta / 1 ay / 2 ay" gibi hazır
  * seçenekler görür; `null` = sabitlemeyi kaldır.
+ *
+ * `unlimited`: sunucuya `days` DEĞİL çok ileri bir bitiş tarihi gider.
+ * Neden: backend `days` alanına 365 gün üst sınırı koyar (kötü niyetli
+ * ya da hatalı büyük değerleri kesmek için); `pinned_until` ise serbesttir
+ * ve gelecekte olduğu sürece kabul edilir. 9999-12-31 pratikte "sonsuz"
+ * demektir — haftalık süpürmede `pinned_until > now` olduğu için mesaj
+ * her hafta korunur, kullanıcı "Sınırsız" seçtiğini görür.
  */
-export const PIN_PRESETS: { label: string; days: number | null }[] = [
+export const PIN_PRESETS: { label: string; days: number | null; unlimited?: boolean }[] = [
   { label: 'Sabitlemeyi kaldır', days: null },
   { label: '2 hafta', days: 14 },
   { label: '1 ay', days: 30 },
   { label: '2 ay', days: 60 },
   { label: '3 ay', days: 90 },
+  { label: 'Sınırsız', days: null, unlimited: true },
 ]
+
+/** Özel sohbette tutulan mesaj sayısı (backend `PRIVATE_DIALOG_LIMIT` ile aynı). */
+export const OZEL_SINIR = 200
+/** Bu sayının üstünde arayüz üstte uyarı şeridi gösterir. */
+export const OZEL_UYARI_ESIGI = 180
 
 export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onUnread }: {
   request: Request; me: any; staff: boolean; askConfirm: AskConfirmFn
@@ -292,6 +305,29 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
       setBusy(false)
     }
   }
+
+  /**
+   * Uyarı şeridindeki "Şimdi temizle": bu kişiyle diyaloğun TÜMÜNÜ siler.
+   * Özel sohbette sabitleme yoktur; yani silinen her şeyin geri dönüşü
+   * yoktur — bu yüzden onay sorulur.
+   */
+  async function diyaloguTemizle() {
+    if (!aktif) return
+    const ok = await askConfirm({
+      title: 'Konuşma temizlensin mi?',
+      body: `“${aktif.name}” ile aranızdaki tüm mesajlar kalıcı olarak silinecek. Bu işlem geri alınamaz.`,
+      tone: 'danger',
+      confirmText: 'Tümünü sil',
+    })
+    if (!ok) return
+    try {
+      await request(`/api/v1/chat/private/${aktif.id}`, { method: 'DELETE' })
+      setOzelMesajlar([])
+      await loadConvs()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Konuşma silinemedi.')
+    }
+  }
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- roomId/open değişince yükle; loadMessages her render'da yeniden oluşur
   useEffect(() => { void loadMessages(roomId, open) }, [roomId, open])
   // Kapalıyken de 20 sn'de bir yeni mesaj var mı diye bak.
@@ -409,11 +445,15 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
 
   // ── Sabitleme ──────────────────────────────────────────────────────────
   // `null` = sabitlemeyi kaldır, sayı = o kadar gün sabit kal.
-  async function sabitle(id: number, days: number | null) {
+  // `unlimited` = 9999'a kadar bitiş tarihi (sonsuz sabitleme).
+  async function sabitle(id: number, days: number | null, unlimited = false) {
     try {
+      const govde = unlimited
+        ? { pinned_until: '9999-12-31T23:59:59Z' }
+        : days === null ? {} : { days }
       await request(`/api/v1/chat/messages/${id}/pin`, {
         method: 'POST',
-        body: JSON.stringify(days === null ? {} : { days }),
+        body: JSON.stringify(govde),
       })
       await Promise.all([loadMessages(roomId), loadRooms()])
     } catch (e) {
@@ -621,7 +661,7 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                             {PIN_PRESETS.map((p) => (
                               <button
                                 key={p.label}
-                                onClick={() => sabitle(m.id, p.days)}
+                                onClick={() => sabitle(m.id, p.days, p.unlimited)}
                               >{p.label}</button>
                             ))}
                           </div>
@@ -684,6 +724,23 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                   <strong>{aktif.name}</strong>
                   <small>Sadece siz ikiniz görür</small>
                 </div>
+                {/* Mesaj sayısı sınıra yaklaşınca üstte küçük uyarı.
+                    Kullanıcı isterse diyaloğu baştan temizleyebilir;
+                    sınır aşılırsa en eskiler sunucuda otomatik silinir. */}
+                {ozelMesajlar.length >= OZEL_UYARI_ESIGI && (
+                  <div className="ozel-uyari" role="status">
+                    <span>
+                      ⚠️ Bu konuşmada <b>{ozelMesajlar.length}</b> mesaj var
+                      (sınır <b>{OZEL_SINIR}</b>). Sınır dolunca en eskiler
+                      otomatik silinir — istersen şimdi temizleyebilirsin.
+                    </span>
+                    <button
+                      className="ghost-button small"
+                      disabled={busy}
+                      onClick={() => void diyaloguTemizle()}
+                    >Şimdi temizle</button>
+                  </div>
+                )}
                 <div className="chat-log">
                   {ozelMesajlar.length === 0 ? (
                     <p className="empty chat-empty">

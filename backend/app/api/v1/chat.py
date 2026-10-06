@@ -34,6 +34,14 @@ from app.schemas.chat import (
 CHAT_WEEK_START_WEEKDAY = 0  # 0 = Pazartesi
 CHAT_MAX_MESSAGES = 300
 
+# ── Özel sohbet (DM) depolama sınırı ────────────────────────────────────
+# Neon ücretsiz planın depolama payı sınırlı; kişiler arası konuşma
+# HAFTALIK SİLİNMEDİĞİ için sınırsız büyüyebilir. Sınır: diyaloğun en fazla
+# bu kadar mesajı tutulur; aşılan EN ESKİ mesajlar silinir (en yeniler
+# kalır). Arayüz, sayı eşiğe yaklaşınca üstte uyarı şeridi gösterir ve
+# kullanıcı isterse diyaloğu baştan temizleyebilir (`DELETE .../private/{id}`).
+PRIVATE_DIALOG_LIMIT = 200
+
 router = APIRouter(tags=["Club chat, loans, maintenance"])
 
 
@@ -523,6 +531,33 @@ async def _get_dialog_partner(db: AsyncSession, other_user_id: int, current_user
     return other
 
 
+async def _trim_private_dialog(db: AsyncSession, a: int, b: int) -> int:
+    """İki kişi arasındaki diyaloğu `PRIVATE_DIALOG_LIMIT` içinde tutar.
+
+    Aşarsa EN ESKİ mesajlar silinir (yeni kayıp yaşanmaz). Özel sohbette
+    sabitleme YOKTUR; dolayısıyla bu süpürme hiçbir "kalıcı" kaydı vurmaz.
+
+    Dönüş: silinen mesaj sayısı (log/tests için).
+    """
+    ids = (
+        await db.execute(
+            select(PrivateMessage.id)
+            .where(
+                ((PrivateMessage.sender_id == a) & (PrivateMessage.recipient_id == b))
+                | ((PrivateMessage.sender_id == b) & (PrivateMessage.recipient_id == a))
+            )
+            .order_by(PrivateMessage.created_at.asc(), PrivateMessage.id.asc())
+        )
+    ).scalars().all()
+    fazla = len(ids) - PRIVATE_DIALOG_LIMIT
+    if fazla <= 0:
+        return 0
+    await db.execute(
+        delete(PrivateMessage).where(PrivateMessage.id.in_(list(ids[:fazla])))
+    )
+    return fazla
+
+
 @router.get("/chat/private/conversations", response_model=list[PrivateConversationRead])
 async def list_private_conversations(
     db: AsyncSession = Depends(get_db),
@@ -634,7 +669,11 @@ async def send_private_message(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
 ):
-    """Kişiler arası özel mesaj gönderir."""
+    """Kişiler arası özel mesaj gönderir.
+
+    Gönderimden sonra diyalog `PRIVATE_DIALOG_LIMIT` içinde tutulur
+    (aşarsa en eskiler silinir — bkz. `_trim_private_dialog`).
+    """
     await _get_dialog_partner(db, other_user_id, current_user)
 
     message = PrivateMessage(
@@ -643,6 +682,8 @@ async def send_private_message(
         content=payload.content.strip(),
     )
     db.add(message)
+    await db.flush()
+    await _trim_private_dialog(db, current_user.id, other_user_id)
     await db.commit()
     await db.refresh(message)
     # Gönderen zaten belli (ben); ilişkilendirmeyi elle kurup lazy load'ı

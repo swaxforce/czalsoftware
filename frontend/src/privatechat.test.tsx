@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { ChatWidget } from './Modules'
+import { ChatWidget, PIN_PRESETS } from './Modules'
 
 import modulesSource from './Modules.tsx?raw'
 
@@ -45,6 +45,29 @@ describe('özel sohbet — ChatWidget sözleşmesi', () => {
     // Yoklamada `okunduIsaretle=false`: kullanıcı görmeden rozet düşmez.
     expect(modulesSource).toContain('loadOzelThread(aktif.id, false)')
     expect(modulesSource).toMatch(/loadOzelThread\(userId: number, okunduIsaretle = true\)/)
+  })
+
+  it('mesaj sınırı: üstte uyarı şeridi + şimdi temizle düğmesi', () => {
+    // Backend `PRIVATE_DIALOG_LIMIT = 200`; arayüz eşiğin üstünde uyarır.
+    expect(modulesSource, 'sınır sabiti yok').toContain('OZEL_SINIR = 200')
+    expect(modulesSource, 'uyarı eşiği yok').toContain('OZEL_UYARI_ESIGI = 180')
+    expect(modulesSource, 'uyarı şeridi yok').toContain('ozel-uyari')
+    // Kullanıcı isterse diyaloğu baştan silebilir (DELETE ucu).
+    expect(modulesSource).toContain('diyaloguTemizle')
+    expect(modulesSource).toMatch(
+      /request\(`\/api\/v1\/chat\/private\/\$\{aktif\.id\}`,\s*\{\s*method: 'DELETE'/,
+    )
+  })
+
+  it('sabitlemeye "Sınırsız" seçeneği eklenir (9999 tarihli pinned_until)', () => {
+    const presets = PIN_PRESETS.map((p) => p.label)
+    expect(presets, 'Sınırsız seçeneği olmalı').toContain('Sınırsız')
+    const sinirsiz = PIN_PRESETS.find((p) => p.label === 'Sınırsız')!
+    expect(sinirsiz.unlimited, 'unlimited işaretli olmalı').toBe(true)
+    // days null → backend 422 yemesin diye pinned_until gönderilir.
+    expect(sinirsiz.days).toBeNull()
+    expect(modulesSource).toContain("pinned_until: '9999-12-31T23:59:59Z'")
+    expect(modulesSource).toContain('sabitle(m.id, p.days, p.unlimited)')
   })
 
   it('kapalıyken yalnızca yüzen buton çizilir (SSR)', () => {
