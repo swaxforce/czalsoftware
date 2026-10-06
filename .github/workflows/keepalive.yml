@@ -1,0 +1,43 @@
+name: Keep-alive (Render uyutmasın)
+
+# AMAÇ: Render Free ~15 dk isteksizlikte konteyneri UYUTUR; ilk ziyaretçi
+# 30-60 sn bekler (cold start → "ilk girişteki bekleme" şikâyeti).
+# Bu workflow 10 dakikada bir /health'e ucuz bir istek atar; konteyner
+# sıcak kalır, herkes hızlı girer. Maliyet $0 (Actions public repo'da ücretsiz).
+#
+# Neden /ready DEĞİL /health: /health DB'ye bilerek dokunmaz (ucuz);
+# /ready DB sorgular ve log şişirir. `/health` 200 dönüyorsa konteyner
+# ayaktadır — amaç da tam olarak budur.
+#
+# Sınır: cron ~5 dk gecikmeyle çalışabilir; 10 dk + Render'ın ~15 dk eşiği
+# hâlâ güvenli pay bırakır. Private repo'da dakikalar ücretli olur — bu
+# repo public olduğu sürece sorun yok.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}  # Elle tetikleme (Actions sekmesinden "Run workflow")
+
+jobs:
+  ping:
+    name: Backend'i uyandırık tut
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: /health ping
+        run: |
+          kod=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 \
+            https://klup-envanter-api.onrender.com/health)
+          echo "health yanıt kodu: $kod"
+          # 200: sıcak. 502/503/504: konteyner uyanıyor — bir kez daha bekle,
+          # uyanırsa tamam (sonraki cron yine deneyecek, endişe yok).
+          if [ "$kod" = "200" ]; then
+            echo "Backend sıcak ✓"
+          else
+            echo "Backend $kod döndü (uyanıyor olabilir); 60 sn sonra tekrar deneniyor…"
+            sleep 60
+            kod2=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 \
+              https://klup-envanter-api.onrender.com/health)
+            echo "2. deneme yanıt kodu: $kod2"
+            [ "$kod2" = "200" ] || echo "::warning::Backend iki denemede de 200 dönmedi ($kod2)"
+          fi

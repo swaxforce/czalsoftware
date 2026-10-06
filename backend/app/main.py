@@ -70,18 +70,28 @@ async def schema_up_to_date() -> bool:
         backend_dir = Path(__file__).resolve().parent.parent
         cfg = Config(str(backend_dir / "alembic.ini"))
         cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+        # NOT: `get_current_head` saf dosya okuması yapar (DB'ye dokunmaz),
+        # thread'de koşması yeterli — event loop bloke olmaz.
         head = await asyncio.to_thread(
             ScriptDirectory.from_config(cfg).get_current_head
         )
-        async with engine.connect() as conn:
-            row = await conn.execute(text("SELECT version_num FROM alembic_version"))
-            mevcut = row.scalar_one_or_none()
-        if mevcut != head:
+        # Alembic_version tablosu hiç yoksa (taze DB) migration yoluna düşülür —
+        # sorgu hatası False'a çevrilir.
+        db_rev: str | None
+        try:
+            async with engine.connect() as conn:
+                row = await conn.execute(text("SELECT version_num FROM alembic_version"))
+                db_rev = row.scalar_one_or_none()
+            if db_rev is None:
+                return False
+        except Exception:
+            return False
+        if db_rev != head:
             return False
         # Revision head ama tablolar eksik olabilir → kritik tabloları doğrula.
         return not await missing_tables()
     except Exception:
-        # alembic_version yok / DB kapalı / herhangi bir hata → eski akışa dön.
+        # alembic ini yok / DB kapalı / herhangi bir hata → eski akışa dön.
         return False
 
 
@@ -513,7 +523,13 @@ app.include_router(showroom_router, prefix="/api/v1")
 
 @app.get("/health", tags=["Health"])
 async def health_check():
-    """Sağlık kontrolü endpoint'i (DB'ye dokunmaz; Render saglik kontrolu icin)."""
+    """Sağlık kontrolü endpoint'i (DB'ye dokunmaz; Render saglik kontrolu icin).
+
+    NOT: Bu uç KASITLI olarak DB'ye DOKUNMAZ — Render'ın konteyner
+    sağlık kontrolü ve dış keep-alive ping'leri (GitHub Actions cron)
+    burada saniyelik yanıt almalıdır. DB durumunu öğrenmek isteyen
+    `/ready` ucuna baksın (ucuz değil, gerçeği söyler).
+    """
     return {"status": "ok", "service": "klup-envanter-api"}
 
 
