@@ -52,9 +52,14 @@ def test_pinned_kolonlari_team_messages_icin_de_migration_da_var():
     assert "team_messages" in fix.doc
     assert "pinned_until" in fix.doc
 
-    # Yeni head bu migration olmalı (alembic upgrade head buraya kadar gider).
-    assert revisions[0].revision == "n2o3p4q5r6s7"
-    assert len(revisions) == 22
+    # Yeni head bu migration OLMALIydı; özel sohbet (private_messages)
+    # eklendikten sonra head ilerledi: sabitleme migration'ı hâlâ zincirde
+    # ve `alembic upgrade head` ona kadar geçiyor.
+    head = revisions[0]
+    assert head.revision == "o3p4q5r6s7t8"  # private_messages (en yeni)
+    assert len(revisions) == 23
+    # n2o3p4q5r6s7 hâlâ head'e giden zincirin parçası:
+    assert any(r.revision == "n2o3p4q5r6s7" for r in revisions)
 
 
 @pytest.mark.asyncio

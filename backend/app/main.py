@@ -41,10 +41,48 @@ logger = logging.getLogger("klup.api")
 CRITICAL_TABLES = (
     "users", "categories", "items", "locations", "audit_logs",
     "teams", "team_members", "team_tasks", "team_messages",
-    "chat_messages", "notes", "stock_movements",
+    "chat_messages", "private_messages", "notes", "stock_movements",
     "equipment_assignments", "loan_requests", "announcements",
     "achievements", "code_archive", "club_plans", "showroom_models",
 )
+
+
+async def schema_up_to_date() -> bool:
+    """Sema zaten güncelse True — `alembic upgrade head` ATLANABİLİR.
+
+    NEDEN (ilk girişteki bekleme şikâyeti): Render Free konteyneri uyandığında
+    lifespan her seferinde `python -m alembic upgrade head` alt sürecini
+    başlatıyordu (Python + Alembic içe aktarma ~2-5 sn) — üstelik sema
+    zaten güncel olsa bile. `Dockerfile` CMD'si açılışta migration'ı zaten
+    çalıştırıyor; buradaki tekrar yalnızca "yedek" içindi.
+
+    Hızlı yol (subprocess YOK, iki sorgu):
+      1) `alembic_version` okunur; head ile aynıysa migration gerekmez.
+      2) Kritik tablolar tek sorguda doğrulanır ("stamped ama eksik" tuzağı:
+         revision head yazsa da tablo eksikse migration + onarım koşmalı).
+
+    False dönerse eski akış (apply_migrations → repair_schema) aynen çalışır.
+    """
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    try:
+        backend_dir = Path(__file__).resolve().parent.parent
+        cfg = Config(str(backend_dir / "alembic.ini"))
+        cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+        head = await asyncio.to_thread(
+            ScriptDirectory.from_config(cfg).get_current_head
+        )
+        async with engine.connect() as conn:
+            row = await conn.execute(text("SELECT version_num FROM alembic_version"))
+            mevcut = row.scalar_one_or_none()
+        if mevcut != head:
+            return False
+        # Revision head ama tablolar eksik olabilir → kritik tabloları doğrula.
+        return not await missing_tables()
+    except Exception:
+        # alembic_version yok / DB kapalı / herhangi bir hata → eski akışa dön.
+        return False
 
 
 async def apply_migrations(max_attempts: int = 5) -> bool:
@@ -220,7 +258,15 @@ async def lifespan(app: FastAPI):
     #    500 gosteriyordu; ama tamamen acmayi reddetmek de yanlisti —
     #    Render konteyneri surekli yeniden baslatip donguye giriyordu.
     #    Dogru yol: migration calistir -> semayi DOGRULA -> eksigi ONAR.
-    await apply_migrations()
+    #
+    #    HIZ (ilk giris beklemesi): sema zaten guncelse `alembic upgrade head`
+    #    alt sureci BASLATILMAZ (Python+Alembic ic aktarma ~2-5 sn tasarruf).
+    #    Hizli yol yalnizca iki sorgu atar; supheli her durumda (revision
+    #    farkli, alembic_version yok, tablo eksik) eski akisa duser.
+    if await schema_up_to_date():
+        logger.info("Sema guncel: migration atlandi (hizli acilis).")
+    else:
+        await apply_migrations()
 
     # 3) Sema dogrulamasi ve onarimi.
     #    `alembic upgrade head` canli DB'de BASARILI donup tablolari

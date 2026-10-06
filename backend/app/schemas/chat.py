@@ -71,6 +71,44 @@ class ChatRoomRead(BaseModel):
     is_member: bool = False
 
 
+# ── Özel sohbet (kişiler arası DM) ─────────────────────────────────────
+class PrivateMessageCreate(BaseModel):
+    """Özel mesaj gövdesi. Alıcı URL yol parametresindedir."""
+
+    content: str = Field(..., min_length=1, max_length=500)
+
+
+class PrivateMessageRead(BaseModel):
+    id: int
+    sender_id: int
+    recipient_id: int
+    content: str
+    created_at: datetime
+    # NULL => henüz okunmadı (alıcının okunmamış rozeti bu sütandan).
+    read_at: Optional[datetime] = None
+    # Mesaj benden mi? (sağ/sol hizası + silme düğmesi)
+    is_mine: bool = False
+    # Karşı tarafın adı/rolü (başlık ve satır etiketi için).
+    sender_name: str = ""
+    sender_role: str = "junior"
+
+    model_config = {"from_attributes": True}
+
+
+class PrivateConversationRead(BaseModel):
+    """Kişiyle konuşma özeti: son mesaj + okunmamış sayısı."""
+
+    user_id: int
+    user_name: str
+    user_role: str
+    avatar_url: Optional[str] = None
+    last_message: str = ""
+    last_at: Optional[datetime] = None
+    unread_count: int = 0
+    # Karşı taraf benim yazdıklarımı okudu mu? (gönderen için "✓✓").
+    last_read_at: Optional[datetime] = None
+
+
 class LoanRequestCreate(BaseModel):
     item_id: int = Field(..., ge=1)
     quantity: int = Field(1, ge=1, le=100)

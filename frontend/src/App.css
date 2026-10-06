@@ -2412,6 +2412,56 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
 }
 .chat-rooms button.selected { background: #6b8afd; border-color: transparent; color: #fff; }
 .chat-rooms button em { font-style: normal; opacity: .7; margin-left: 4px; }
+
+/* ── Sohbet türü sekmeleri: Kulüp ↔ Özel ─────────────────────────────── */
+.chat-tabs {
+  display: flex; gap: 6px; padding: 8px 10px 0; flex: none;
+}
+.chat-tabs button {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; padding: 7px 10px; font-size: .82rem; font-weight: 600;
+  border: 1px solid var(--line, rgba(120, 130, 160, .3));
+  border-radius: 999px; background: transparent; color: inherit; cursor: pointer;
+}
+.chat-tabs button.selected {
+  background: #6b8afd; border-color: transparent; color: #fff;
+}
+.chat-tabs .tab-badge, .ozel-kisi .tab-badge {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: #d4543f; color: #fff; font-size: 10px; line-height: 18px;
+  font-weight: 700; text-align: center;
+}
+
+/* ── Özel sohbet: kişi listesi ────────────────────────────────────────── */
+.ozel-kisiler {
+  flex: 1; overflow-y: auto; padding: 8px 6px; display: flex;
+  flex-direction: column; gap: 4px;
+}
+.ozel-kisi {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 8px; border: 1px solid transparent; border-radius: 10px;
+  background: transparent; color: inherit; text-align: left; cursor: pointer;
+  font: inherit;
+}
+.ozel-kisi:hover { background: rgba(107, 138, 253, .1); }
+.ozel-kisi-govde { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ozel-kisi-govde strong {
+  font-size: .86rem; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ozel-kisi-govde small {
+  font-size: .74rem; opacity: .7; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Özel sohbet: açık konuşma başlığı ────────────────────────────────── */
+.ozel-baslik {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border-bottom: 1px solid var(--line, rgba(120, 130, 160, .2));
+  flex: none;
+}
+.ozel-baslik strong { flex: 1; font-size: .88rem; }
+.ozel-baslik small { font-size: .7rem; opacity: .7; }
 .chat-log { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
 .chat-msg { display: flex; gap: 8px; align-items: flex-start; }
 .chat-msg.mine { flex-direction: row-reverse; }

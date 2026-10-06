@@ -13,15 +13,18 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    # 22: team_messages'a eksik kalan pinned_until/edited_at kolonlari eklendi.
-    #      (Bu olmadan ekip mesajlari 500 verir, ekip silme de patlar.)
-    assert len(revisions) == 22
+    # 23: private_messages — kisiler arasi ozel sohbet (DM) tablosu.
+    #      (Kulup sohbeti haftalik siliniyor; ozel mesaj gecmisi kalici.)
+    assert len(revisions) == 23
 
-    # En son revision: ekip mesaji sabitleme kolonlari.
-    assert revisions[0].revision == "n2o3p4q5r6s7"
-    pin_revision = next(r for r in revisions if r.revision == "n2o3p4q5r6s7")
-    assert "team_messages" in pin_revision.doc
-    assert "pinned_until" in pin_revision.doc
+    # En son revision: ozel sohbet tablosu.
+    assert revisions[0].revision == "o3p4q5r6s7t8"
+    ozel_revision = next(r for r in revisions if r.revision == "o3p4q5r6s7t8")
+    assert "private_messages" in ozel_revision.doc
+
+    onceki = next(r for r in revisions if r.revision == "n2o3p4q5r6s7")
+    assert "team_messages" in onceki.doc
+    assert "pinned_until" in onceki.doc
 
     # Vitrin model yukleme (showroom_models).
     vitrin_revision = next(r for r in revisions if r.revision == "m1n2o3p4q5r6")

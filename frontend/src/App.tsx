@@ -507,14 +507,16 @@ export default function App() {
   //      periyodik `/health` isteği atılır (aşağıdaki keep-alive).
   async function waitForServer(maxWaitMs = 90_000) {
     const baslangic = Date.now()
-    let bekleme = 1500
+    // İlk ping 750ms sonra: Render konteyneri 1-2 sn içinde ayağa kalkabiliyor;
+    // 1.5s'te başlamak gereksiz bir yarım saniye kaybıydı.
+    let bekleme = 750
     while (Date.now() - baslangic < maxWaitMs) {
       await new Promise((r) => setTimeout(r, bekleme))
       try {
         const r = await fetch(`${API}/api/health`, { method: 'GET' })
         if (r.ok) return true
       } catch { /* hâlâ uyuyor, tekrar dene */ }
-      // Kademeli artış: 1.5s → 3s → 4.5s… (en fazla 5s).
+      // Kademeli artış: 0.75s → 1.1s → 1.7s… (en fazla 5s).
       bekleme = Math.min(bekleme * 1.5, 5000)
     }
     return false
@@ -525,7 +527,12 @@ export default function App() {
   // bir sekmede uyku başlamasını engeller. Sekme arka plandayken (gizli)
   // tarayıcı zamanlayıcıları kısıtlar; o yüzden görünürlüğe dönüşte de
   // bir kez uyandırma isteği atılır.
+  //
+  // EK: oturum OLMADAN da (giriş ekranında) bir kez ping atılır — kullanıcı
+  // kullanıcı adı-yazarken sunucu uyanmaya başlar; "Giriş" düğmesine basınca
+  // cold-start bekleme büyük ölçüde bitmiş olur.
   useEffect(() => {
+    void fetch(`${API}/api/health`, { method: 'GET' }).catch(() => {})
     if (!token) return
     const ping = () => { void fetch(`${API}/api/health`, { method: 'GET' }).catch(() => {}) }
     const id = window.setInterval(ping, 5 * 60_000)
@@ -542,22 +549,17 @@ export default function App() {
   const loadPrivateData = useCallback(async () => {
     if (!token) return
     try {
-      const [i, c, a, m] = await Promise.all([
+      // TEK DALGA: rollerden bağımsız 9 istek paralel gider; yalnızca
+      // `/auth/users` ROL KOŞULLU olduğu için `me` yanıtını bekler. Eski düzen
+      // (4 istek → bitmesini bekle → 7 istek) cold-start'te iki uzun seri
+      // tur demekti; ilk açılış hissi burada belirgin şekilde kısalır.
+      const [i, c, a, m, ann, ach, pln, dir, low, loc] = await Promise.all([
         request('/api/v1/items'),
         request('/api/v1/categories'),
         request('/api/v1/assignments'),
         request('/api/v1/auth/me'),
-      ])
-      setItems(i)
-      setCategories(c)
-      setAssignments(a)
-      setMe(m)
-      // Kulup icerigi her rol icin acik: junior da besleme gorebilsin.
-      const canListUsers = m?.role === 'admin' || m?.role === 'senior'
-      const [ann, ach, usr, pln, dir, low, loc] = await Promise.all([
         request('/api/v1/announcements').catch(() => []),
         request('/api/v1/achievements').catch(() => []),
-        canListUsers ? request('/api/v1/auth/users').catch(() => []) : Promise.resolve([]),
         request('/api/v1/plans').catch(() => []),
         // Uye dizini herkese acik (hassas veri icermeyen minimal liste).
         request('/api/v1/auth/directory').catch(() => []),
@@ -565,6 +567,15 @@ export default function App() {
         // Konumlar (ürün ekleme formundaki "Nerede duruyor?" seçicisi için).
         request('/api/v1/locations').catch(() => []),
       ])
+      setItems(i)
+      setCategories(c)
+      setAssignments(a)
+      setMe(m)
+      // Kulup icerigi her rol icin acik: junior da besleme gorebilsin.
+      const canListUsers = m?.role === 'admin' || m?.role === 'senior'
+      const usr = canListUsers
+        ? await request('/api/v1/auth/users').catch(() => [])
+        : []
       const merged = [...(ann as Publication[]), ...(ach as Publication[])]
         .sort((x, y) => String(y.date).localeCompare(String(x.date)))
       setFeed(merged)

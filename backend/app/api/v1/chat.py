@@ -2,7 +2,8 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.orm import joinedload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
@@ -12,6 +13,7 @@ from app.models.category import Category
 from app.models.chat import (
     ChatMessage, LoanRequest, LoanStatus, MaintenanceLog, TeamMember,
 )
+from app.models.private_message import PrivateMessage
 from app.models.equipment_assignment import EquipmentAssignment
 from app.models.item import Item, ItemStatus
 from app.models.stock_movement import StockMovement
@@ -20,6 +22,7 @@ from app.schemas.chat import (
     ChatMessageCreate, ChatMessagePin, ChatMessageRead, ChatMessageUpdate,
     ChatRoomRead, LoanDecision, LoanRequestCreate, LoanRequestRead,
     MaintenanceCreate, MaintenanceRead,
+    PrivateConversationRead, PrivateMessageCreate, PrivateMessageRead,
 )
 
 # Sohbet haftalık döngüde: mesajlar her PAZARTESİ 00:00'da (UTC) silinir.
@@ -487,6 +490,187 @@ async def clear_chat(
         await db.execute(
             delete(ChatMessage).where(ChatMessage.team_id == team_id, ~korunur)
         )
+    await db.commit()
+
+
+# ── Özel sohbet (kişiler arası DM) ──────────────────────────────────────
+# Kural: yalnizca GONDEREN ve ALICI gorur (staff dahil kimse degil).
+# Kulup sohbetinin haftalik supurgesi BURAYA DOKUNMAZ: ozel mesaj
+# gecmisidir, silinmez.
+def _private_read(m, viewer: User) -> PrivateMessageRead:
+    """PrivateMessage -> API ciktisi (is_mine ve gonderen bilgisi hesaplanir)."""
+    sender = m.sender
+    return PrivateMessageRead(
+        id=m.id,
+        sender_id=m.sender_id,
+        recipient_id=m.recipient_id,
+        content=m.content,
+        created_at=_as_utc(m.created_at),
+        read_at=_as_utc(m.read_at) if m.read_at else None,
+        is_mine=m.sender_id == viewer.id,
+        sender_name=(sender.full_name or sender.username) if sender else "Üye",
+        sender_role=sender.role.value if sender else "junior",
+    )
+
+
+async def _get_dialog_partner(db: AsyncSession, other_user_id: int, current_user: User) -> User:
+    """Konuşma karşısındaki kullanıcıyı bulur; yoksa 404, kendiyse 400."""
+    if other_user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Kendinle mesajlaşamazsın")
+    other = await db.get(User, other_user_id)
+    if other is None or not other.active:
+        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    return other
+
+
+@router.get("/chat/private/conversations", response_model=list[PrivateConversationRead])
+async def list_private_conversations(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Kişilerle mevcut konuşmalar (son mesaj + okunmamış sayısı).
+
+    Hic mesajlasmamis kisiler bu ucta gorunmez; arayuz onlar icin
+    `/auth/directory` (uye dizini) listesini kullanir.
+    """
+    rows = (
+        await db.execute(
+            select(PrivateMessage)
+            .options(
+                joinedload(PrivateMessage.sender),
+                joinedload(PrivateMessage.recipient),
+            )
+            .where(
+                (PrivateMessage.sender_id == current_user.id)
+                | (PrivateMessage.recipient_id == current_user.id)
+            )
+            .order_by(PrivateMessage.created_at.desc())
+        )
+    ).scalars().all()
+
+    conversations: list[PrivateConversationRead] = []
+    seen: set[int] = set()
+    for m in rows:
+        other_id = m.recipient_id if m.sender_id == current_user.id else m.sender_id
+        if other_id in seen:
+            continue
+        seen.add(other_id)
+        other = m.sender if m.sender_id != current_user.id else m.recipient
+        # Okunmamış: karşı tarafın bana yazdıklarından `read_at` NULL olanlar.
+        unread = (
+            await db.execute(
+                select(func.count(PrivateMessage.id)).where(
+                    PrivateMessage.sender_id == other_id,
+                    PrivateMessage.recipient_id == current_user.id,
+                    PrivateMessage.read_at.is_(None),
+                )
+            )
+        ).scalar_one()
+        conversations.append(PrivateConversationRead(
+            user_id=other_id,
+            user_name=(other.full_name or other.username) if other else "Üye",
+            user_role=other.role.value if other else "junior",
+            avatar_url=other.avatar_url if other else None,
+            # `rows` en yeniden eskiye: ilk gorulen = son mesaj.
+            last_message=m.content,
+            last_at=_as_utc(m.created_at),
+            unread_count=int(unread),
+            # Karşı tarafın en son okuduğu an (benden yazdıklarım ✓✓ mi?).
+            last_read_at=(_as_utc(m.read_at) if m.read_at else None)
+            if m.sender_id == current_user.id else None,
+        ))
+    return conversations
+
+
+@router.get("/chat/private/{other_user_id}", response_model=list[PrivateMessageRead])
+async def list_private_messages(
+    other_user_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """İki kişi arasındaki mesajları döndürür ve okundu işaretler.
+
+    Okundu işareti BU uçta yapılır (alıcı mesajları görüntüleyince):
+    `sender_id = karşı taraf AND recipient_id = ben AND read_at IS NULL`
+    satırları güncellenir. Böylece rozet panel açılınca kendiliğinden düşer.
+    """
+    await _get_dialog_partner(db, other_user_id, current_user)
+
+    await db.execute(
+        update(PrivateMessage)
+        .where(
+            PrivateMessage.sender_id == other_user_id,
+            PrivateMessage.recipient_id == current_user.id,
+            PrivateMessage.read_at.is_(None),
+        )
+        .values(read_at=datetime.now(timezone.utc))
+    )
+    await db.commit()
+
+    rows = (
+        await db.execute(
+            select(PrivateMessage)
+            .options(joinedload(PrivateMessage.sender))
+            .where(
+                ((PrivateMessage.sender_id == current_user.id)
+                 & (PrivateMessage.recipient_id == other_user_id))
+                | ((PrivateMessage.sender_id == other_user_id)
+                   & (PrivateMessage.recipient_id == current_user.id))
+            )
+            .order_by(PrivateMessage.created_at)
+        )
+    ).scalars().all()
+    return [_private_read(m, current_user) for m in rows]
+
+
+@router.post(
+    "/chat/private/{other_user_id}",
+    response_model=PrivateMessageRead,
+    status_code=status.HTTP_201_CREATED,
+)
+async def send_private_message(
+    other_user_id: int,
+    payload: PrivateMessageCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Kişiler arası özel mesaj gönderir."""
+    await _get_dialog_partner(db, other_user_id, current_user)
+
+    message = PrivateMessage(
+        sender_id=current_user.id,
+        recipient_id=other_user_id,
+        content=payload.content.strip(),
+    )
+    db.add(message)
+    await db.commit()
+    await db.refresh(message)
+    # Gönderen zaten belli (ben); ilişkilendirmeyi elle kurup lazy load'ı
+    # (MissingGreenlet) engelliyoruz.
+    message.sender = current_user
+    return _private_read(message, current_user)
+
+
+@router.delete("/chat/private/{other_user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def clear_private_dialog(
+    other_user_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Benim bu kişiyle diyaloğumu siler (yalnızca bu iki kişinin mesajları).
+
+    Yetki: sorgu doğrudan `ben gonderdim VEYA bana geldi` ile sınırlıdır;
+    üçüncü bir kişinin mesajı bu filtreye hiç girmez, silinemez.
+    """
+    await _get_dialog_partner(db, other_user_id, current_user)
+    await db.execute(
+        delete(PrivateMessage).where(
+            ((PrivateMessage.sender_id == current_user.id)
+             & (PrivateMessage.recipient_id == other_user_id))
+            | ((PrivateMessage.sender_id == other_user_id)
+               & (PrivateMessage.recipient_id == current_user.id))
+        )
+    )
     await db.commit()
 
 

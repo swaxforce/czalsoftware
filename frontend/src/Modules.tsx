@@ -69,6 +69,24 @@ type ChatRoom = {
   is_member: boolean
 }
 
+/** Kişiyle konuşma özeti (GET /chat/private/conversations). */
+type PrivateConversation = {
+  user_id: number; user_name: string; user_role: string
+  avatar_url: string | null
+  last_message: string; last_at: string | null
+  unread_count: number; last_read_at: string | null
+}
+/** Özel mesaj satırı (GET/POST /chat/private/{id}). */
+type PrivateMessage = {
+  id: number; sender_id: number; recipient_id: number
+  content: string; created_at: string; read_at: string | null
+  is_mine: boolean; sender_name: string; sender_role: string
+}
+/** Üye dizininden gelen kişi satırı (yeni konuşma başlatmak için). */
+type DirectoryUser = {
+  id: number; full_name?: string; role?: string; avatar_url?: string | null
+}
+
 /**
  * Sabitleme süreleri. Kullanıcı "2 hafta / 1 ay / 2 ay" gibi hazır
  * seçenekler görür; `null` = sabitlemeyi kaldır.
@@ -115,7 +133,20 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
   // sayılıp sayaç şişmez (eskiden `setUnread(n => n + fresh.length)` ile
   // binlerce olabiliyordu). Böylece rozet gerçek sayıyı gösterir.
   const [unreadIds, setUnreadIds] = useState<number[]>([])
-  const unread = unreadIds.length
+  // ── Özel sohbet (kişiler arası DM) ──
+  // Sekme: kulüp/ekip odaları mı, kişiler arası özel konuşma mı.
+  const [sekme, setSekme] = useState<'kulup' | 'ozel'>('kulup')
+  /** Konuşma listesi: son mesaj + okunmamış sayısı (sunucudan). */
+  const [convs, setConvs] = useState<PrivateConversation[]>([])
+  /** Üye dizini: henüz mesajlaşılmamış kişilerle yeni konuşma başlatmak için. */
+  const [kisiler, setKisiler] = useState<DirectoryUser[]>([])
+  /** Açık olan karşı taraf (null => kişi listesi görünür). */
+  const [aktif, setAktif] = useState<{ id: number; name: string } | null>(null)
+  const [ozelMesajlar, setOzelMesajlar] = useState<PrivateMessage[]>([])
+  const [ozelTaslak, setOzelTaslak] = useState('')
+  /** Özel sohbet okunmamış toplamı (rozet = kulüp + özel). */
+  const ozelOkunmamis = convs.reduce((n, c) => n + c.unread_count, 0)
+  const unread = unreadIds.length + ozelOkunmamis
   // Okunmamış sayısı menüye bildirilir (menüdeki "Sohbet" rozeti için).
   useEffect(() => { onUnread?.(unread) }, [unread, onUnread])
   // İlk açılışta geçmiş mesajlar okunmuş sayılır (eskiden 0'dan başlıyordu ve
@@ -181,10 +212,106 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
 
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez yükle
   useEffect(() => { void loadRooms() }, [])
+
+  // ── Özel sohbet fonksiyonları ────────────────────────────────────────
+  async function loadConvs() {
+    try {
+      const data = await request('/api/v1/chat/private/conversations')
+      setConvs(Array.isArray(data) ? data : [])
+    } catch { /* özel sohbet kapalıysa sessiz geç */ }
+  }
+
+  /** Üye dizini (yeni konuşma başlatılacak kişiler). */
+  async function loadKisiler() {
+    try {
+      const data = await request('/api/v1/auth/directory')
+      setKisiler(Array.isArray(data) ? data : [])
+    } catch { setKisiler([]) }
+  }
+
+  /**
+   * Kişiyle konuşma penceresini açar/yeniler.
+   * `okunduIsaretle=false` iken yalnızca çeker: kapalıyken yapılan yoklamada
+   * rozet düşmez (kullanıcı mesajı AÇIP göredin düşer).
+   */
+  async function loadOzelThread(userId: number, okunduIsaretle = true) {
+    try {
+      const data = await request(`/api/v1/chat/private/${userId}`)
+      setOzelMesajlar(Array.isArray(data) ? data : [])
+      if (okunduIsaretle) void loadConvs() // okundu işareti sunucuda doldu → listeyi tazele
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Konuşma yüklenemedi.')
+    }
+  }
+
+  /** Kişi listesi + mevcut konuşmaları birleştirip sıralar. */
+  function ozelKisiler(): Array<{
+    id: number; name: string; role: string
+    conv: PrivateConversation | null
+  }> {
+    const convByUser = new Map(convs.map((c) => [c.user_id, c]))
+    const rows: Array<{ id: number; name: string; role: string; conv: PrivateConversation | null }> = []
+    // Önce mevcut konuşmalar (son mesaja göre, en yeni üstte).
+    const sirali = [...convs].sort((a, b) =>
+      String(b.last_at ?? '').localeCompare(String(a.last_at ?? '')))
+    for (const c of sirali) {
+      if (c.user_id !== me?.id) {
+        rows.push({ id: c.user_id, name: c.user_name, role: c.user_role, conv: c })
+      }
+    }
+    // Henüz mesajlaşılmamış kişiler (dizinden).
+    for (const u of kisiler) {
+      if (u.id === me?.id || convByUser.has(u.id)) continue
+      rows.push({ id: u.id, name: u.full_name || `Üye #${u.id}`, role: u.role || 'junior', conv: null })
+    }
+    return rows
+  }
+
+  function kisiAc(id: number, name: string) {
+    setAktif({ id, name })
+    setOzelMesajlar([])
+    void loadOzelThread(id)
+  }
+
+  async function ozelGonder(event: React.FormEvent) {
+    event.preventDefault()
+    const text = ozelTaslak.trim()
+    if (!text || !aktif) return
+    setBusy(true)
+    setError('')
+    try {
+      await request(`/api/v1/chat/private/${aktif.id}`, {
+        method: 'POST',
+        body: JSON.stringify({ content: text }),
+      })
+      setOzelTaslak('')
+      await loadOzelThread(aktif.id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Mesaj gönderilemedi.')
+    } finally {
+      setBusy(false)
+    }
+  }
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- roomId/open değişince yükle; loadMessages her render'da yeniden oluşur
   useEffect(() => { void loadMessages(roomId, open) }, [roomId, open])
   // Kapalıyken de 20 sn'de bir yeni mesaj var mı diye bak.
   usePolling(() => loadMessages(roomId, false), 20000, !open && !!me)
+
+  // ── Özel sohbet yükleme/yoklama ──
+  // Açılışta konuşma listesi + üye dizini bir kez çekilir (rozet için).
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez
+  useEffect(() => { void loadConvs(); void loadKisiler() }, [])
+  // Konuşma listesi her 20 sn'de bir tazelenir: kapalıyken gelen özel
+  // mesajın rozeti canlı güncellenir (okundu işareti SUNUCUDA durur,
+  // buradan çekmek okumaz).
+  usePolling(loadConvs, 20000, !!me)
+  // Açık pencere yenilenir; `okunduIsaretle=false`: yoklama mesajı
+  // kullanıcı görmeden okundu saymaz.
+  usePolling(
+    () => { if (aktif) void loadOzelThread(aktif.id, false) },
+    15000,
+    open && sekme === 'ozel' && !!aktif,
+  )
 
   // Yeni mesaj geldiğinde tarayıcı bildirimi (izin verilmişse ve panel kapalıyken).
   const { permission, notify } = useBrowserNotifications()
@@ -373,6 +500,28 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
               </div>
             </header>
 
+          {/* Sekmeler: kulüp/ekip odaları ↔ kişiler arası özel sohbet. */}
+          <div className="chat-tabs" role="tablist" aria-label="Sohbet türü">
+            <button
+              role="tab"
+              aria-selected={sekme === 'kulup'}
+              className={sekme === 'kulup' ? 'selected' : ''}
+              onClick={() => { setSekme('kulup'); setAktif(null) }}
+            >💬 Kulüp</button>
+            <button
+              role="tab"
+              aria-selected={sekme === 'ozel'}
+              className={sekme === 'ozel' ? 'selected' : ''}
+              onClick={() => setSekme('ozel')}
+            >
+              🔒 Özel
+              {ozelOkunmamis > 0 && (
+                <span className="tab-badge">{ozelOkunmamis > 9 ? '9+' : ozelOkunmamis}</span>
+              )}
+            </button>
+          </div>
+
+          {sekme === 'kulup' && (<>
           <div className="chat-rooms">
             {rooms.map((r) => (
               <button
@@ -494,6 +643,81 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
             />
             <button className="primary-button" disabled={busy || !draft.trim()}>➤</button>
           </form>
+          </>)}
+
+          {/* ── Özel sohbet: kişi listesi ↔ konuşma ─────────────────── */}
+          {sekme === 'ozel' && (
+            !aktif ? (
+              // Kişi listesi: önce mevcut konuşmalar, sonra dizindeki üyeler.
+              <div className="ozel-kisiler">
+                {ozelKisiler().length === 0 ? (
+                  <p className="hint">Henüz kimse yok. Üye eklenince burada görünür.</p>
+                ) : ozelKisiler().map((k) => (
+                  <button
+                    key={k.id}
+                    className="ozel-kisi"
+                    onClick={() => kisiAc(k.id, k.name)}
+                  >
+                    <span className="avatar tiny">{initialsOf(k.name)}</span>
+                    <span className="ozel-kisi-govde">
+                      <strong>{k.name}</strong>
+                      <small>
+                        {k.conv
+                          ? (k.conv.last_message || 'Mesaj yok')
+                          : `Yeni konuşma · ${roleName(k.role)}`}
+                      </small>
+                    </span>
+                    {k.conv && k.conv.unread_count > 0 && (
+                      <span className="tab-badge">{k.conv.unread_count > 9 ? '9+' : k.conv.unread_count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <>
+                <div className="ozel-baslik">
+                  <button
+                    className="ghost-button small"
+                    onClick={() => { setAktif(null); setOzelMesajlar([]); void loadConvs() }}
+                    aria-label="Kişi listesine dön"
+                  >←</button>
+                  <strong>{aktif.name}</strong>
+                  <small>Sadece siz ikiniz görür</small>
+                </div>
+                <div className="chat-log">
+                  {ozelMesajlar.length === 0 ? (
+                    <p className="empty chat-empty">
+                      <span className="empty-illustration" aria-hidden="true">🔒</span>
+                      Henüz mesaj yok. İlk mesajı sen yaz!
+                    </p>
+                  ) : ozelMesajlar.map((m) => (
+                    <div key={m.id} className={`chat-msg ${m.is_mine ? 'mine' : ''}`}>
+                      {!m.is_mine && <span className="avatar tiny">{initialsOf(m.sender_name)}</span>}
+                      <div className="chat-msg-body">
+                        <small>
+                          <b>{m.is_mine ? 'Sen' : m.sender_name}</b>{' '}
+                          <em className={`role-badge ${m.sender_role}`}>{roleName(m.sender_role)}</em>{' '}
+                          {new Date(m.created_at).toLocaleTimeString('tr-TR', {
+                            hour: '2-digit', minute: '2-digit',
+                          })}
+                        </small>
+                        <p>{m.content}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <form className="chat-input" onSubmit={ozelGonder}>
+                  <input
+                    value={ozelTaslak}
+                    onChange={(e) => setOzelTaslak(e.target.value)}
+                    placeholder={`${aktif.name} kişisine yaz…`}
+                    maxLength={500}
+                  />
+                  <button className="primary-button" disabled={busy || !ozelTaslak.trim()}>➤</button>
+                </form>
+              </>
+            )
+          )}
           {error && <p className="chat-error">{error}</p>}
           </div>
         </>
