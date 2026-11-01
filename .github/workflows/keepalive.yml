@@ -22,12 +22,16 @@ jobs:
   ping:
     name: Backend'i uyandırık tut
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 4
     steps:
       - name: /health ping
         run: |
-          kod=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 \
-            https://klup-envanter-api.onrender.com/health)
+          # A cold Render instance can exceed curl's timeout. Treat that as a
+          # failed health check so the retry branch can wake it up.
+          if ! kod=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 60 \
+            https://klup-envanter-api.onrender.com/health); then
+            kod=000
+          fi
           echo "health yanıt kodu: $kod"
           # 200: sıcak. 502/503/504: konteyner uyanıyor — bir kez daha bekle,
           # uyanırsa tamam (sonraki cron yine deneyecek, endişe yok).
@@ -36,8 +40,10 @@ jobs:
           else
             echo "Backend $kod döndü (uyanıyor olabilir); 60 sn sonra tekrar deneniyor…"
             sleep 60
-            kod2=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 \
-              https://klup-envanter-api.onrender.com/health)
+            if ! kod2=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 60 \
+              https://klup-envanter-api.onrender.com/health); then
+              kod2=000
+            fi
             echo "2. deneme yanıt kodu: $kod2"
             [ "$kod2" = "200" ] || echo "::warning::Backend iki denemede de 200 dönmedi ($kod2)"
           fi
