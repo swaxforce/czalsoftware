@@ -164,7 +164,16 @@ const fieldHints: Record<string, string> = {
   slots: 'Bu yerde kaç ayrı göz var? (örn. dolapta 4 göz). Boş bırakabilirsin.',
 }
 type Role = 'admin' | 'senior' | 'junior'
-const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+const API = (() => {
+    const env = import.meta.env.VITE_API_URL
+    if (env && env.startsWith('http')) return env.replace(/\/$/, '')
+    // Production'da Render'dan gelen VITE_API_URL yoksa, mevcut origin üzerinden
+    // API'i tahmin et (klup-envanter-api.onrender.com gibi).
+    const host = window.location.hostname
+    if (host.includes('onrender.com')) return `https://klup-envanter-api.onrender.com`
+    if (host.includes('workers.dev') || host.includes('pages.dev')) return `https://klup-envanter-api.onrender.com`
+    return 'http://127.0.0.1:8000'
+})()
 /* Vitrin model dosyalari da ayni API'den gelir: kullanici aginda
    GitHub'a erisim yok (ERR_CONNECTION_RESET) ve model bos kaliyor.
    `/api/v1` oneki zaten API sabitinin icinde mi diye bak. */
@@ -369,6 +378,8 @@ export default function App() {
   const [booted, setBooted] = useState(false)
   /** İlk yükleme uzun sürdüyse "sunucu uyanıyor" açıklaması göster. */
   const [slowBoot, setSlowBoot] = useState(false)
+  /** API'ye ulaşılamıyorsa açık hata mesajı göster. */
+  const [apiDown, setApiDown] = useState<string | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
   const { askText, askConfirm, dialog } = useAsk()
   // Ürün ekleme / talep / arıza kaydı gibi çok alanlı akışlar için tek pencere.
@@ -505,7 +516,7 @@ export default function App() {
   //      sunucu uyanana kadar beklenir ve sessizce tekrar denenir.
   //   2) Sık uyumasını önlemek: kullanıcı sayfayı açık bıraktığı sürece
   //      periyodik `/health` isteği atılır (aşağıdaki keep-alive).
-  async function waitForServer(maxWaitMs = 90_000) {
+  async function waitForServer(maxWaitMs = 15_000) {
     const baslangic = Date.now()
     // İlk ping 750ms sonra: Render konteyneri 1-2 sn içinde ayağa kalkabiliyor;
     // 1.5s'te başlamak gereksiz bir yarım saniye kaybıydı.
@@ -521,6 +532,22 @@ export default function App() {
     }
     return false
   }
+
+  // Başlangıçta API'ye ulaşılamıyorsa kullanıcıya açık bir hata göster (site "bozuk" sanılmasın).
+  useEffect(() => {
+    let kontrolEtti = false
+    async function kontrolEt() {
+      if (kontrolEtti) return
+      kontrolEtti = true
+      try {
+        const r = await fetch(`${API}/api/health`, { method: 'GET' })
+        if (!r.ok) setApiDown('API sunucusu yanıt vermiyor (HTTP ' + r.status + ')')
+      } catch {
+        setApiDown(`API'ye ulaşılamadı: ${API}\n\nLütfen şunları kontrol edin:\n1. Backend servisi çalışıyor mu? (https://klup-envanter-api.onrender.com/health)\n2. VITE_API_URL ortam değişkeni Render'da tanımlandı mı?\n3. CORS_ORIGINS bu frontend adresini kapsıyor mu?`)
+      }
+    }
+    void kontrolEt()
+  }, [])
 
   // Sıcak tutma: sekme açıkken 5 dakikada bir ucuz `/health` isteği.
   // Render'ın uyutma süresi ~15 dk olduğu için bu, kulüpte açık bırakılan
@@ -1363,8 +1390,30 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           onDismissError={() => setError('')}
         />
         {/* Alt Dock kaldırıldı: mobilde tek gezinme yolu MobileTabs şeridi. */}
-        {/* İlk veri gelene kadar iskelet: boş ekran yerine "yükleniyor" hissi. */}
-        {!booted ? (
+        {/* API'ye ulaşılamıyorsa açık hata göster. */}
+        {apiDown ? (
+          <div style={{
+            padding: '2rem',
+            textAlign: 'center',
+            color: '#dc2626',
+            background: '#fee2e2',
+            border: '1px solid #fecaca',
+            borderRadius: '8px',
+            maxWidth: '600px',
+            margin: '2rem auto',
+            lineHeight: '1.6',
+            whiteSpace: 'pre-wrap',
+            fontFamily: 'system-ui, sans-serif',
+          }}>
+            <h3 style={{marginTop: 0}}>⚠️ API sunucusuna ulaşılamadı</h3>
+            <pre>{apiDown}</pre>
+            <button onClick={() => window.location.reload()}
+              style={{marginTop: '1rem', padding: '0.5rem 1rem', background: '#2563eb', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer'}}
+            >
+              Sayfayı Yenile
+            </button>
+          </div>
+        ) : !booted ? (
           <ContentSkeleton slowHint={slowBoot} />
         ) : (
           <>

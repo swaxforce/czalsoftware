@@ -1,0 +1,24 @@
+çok .ok hızfeat(yonetim,uye): denetim kaydi silme, raf/ekip/gorev sekmeleri, capraz kart isareti
+
+DENETIM KAYDI (yeni): tek tek ( satir bazli, yazili onayli ) ve toplu silme.
+  Yalniz admin; senior gorur ama silemez. Backend DELETE ucu da eklendi
+  (require_admin) — once sadece GET vardi.
+
+YONETIM PANELI: "raf ti her sey silinebilsin" — 3 yeni sekme:
+  - Raflar & odalar: PUT/DELETE backend ucu YOKTU, eklendi. Urunlu raf
+    silinmez (409, "urunleri baska rafa tasiyin" mesaji ile).
+  - Ekipler: ad/aciklama panelden duzenlenebilir.
+  - Gorevler: yeni GET /teams/tasks/all tum gorevleri tek listede toplar
+    (admin-only). Silme/duzenleme satirin team_id'sinden yol kurar.
+  Sekme gruplari yeniden: Uye / Yayin / Kulup / Kurulum.
+
+KISI KARTI ISARETI: "bolume ozel isaret sabit olmasin cok capraz ve hareketli
+  olsun kaysin" — bolum basina 4 parca (kod parcalari / disli-vida / yildiz),
+  kartin koselerine dagilmis, FARKLI hiz ve yonde donuyor.
+  KOK NEDEN: `.pc-card-filigran` icin CSS HIC YAZILMAMISTI — sinif JSX'te
+  vardi, stili yoktu, bu yuzden hic gorunmuyordu.
+  Ayrica ilk parcanin gecikmesi -0 (=0s) idi; hepsi negatif yaparak parcalarin
+  dagilmis baslamasini sagladim.
+
+Test: backend 98 gecti (3 yeni yetki testi), frontend 163 gecti
+  (yeni adminCrud.test.tsx + guncellenmis ProfileCard testleri).
