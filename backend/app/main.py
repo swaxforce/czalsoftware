@@ -43,7 +43,7 @@ CRITICAL_TABLES = (
     "teams", "team_members", "team_tasks", "team_messages",
     "chat_messages", "private_messages", "notes", "stock_movements",
     "equipment_assignments", "loan_requests", "announcements",
-    "achievements", "code_archive", "club_plans", "showroom_models",
+    "achievements", "code_entries", "club_plans", "showroom_models",
 )
 
 
@@ -75,6 +75,20 @@ async def schema_up_to_date() -> bool:
         head = await asyncio.to_thread(
             ScriptDirectory.from_config(cfg).get_current_head
         )
+        # Local SQLite databases created before Alembic was introduced may
+        # have a complete schema without an `alembic_version` table. Running
+        # the initial migration against those databases would try to create
+        # tables that already exist and delay application startup.
+        if engine.dialect.name == "sqlite":
+            # A local database can contain the application's legacy schema
+            # with a missing or stale Alembic marker. Treat that database as
+            # usable and let the existing repair step add missing tables and
+            # columns without replaying the initial CREATE TABLE migration.
+            async with engine.connect() as conn:
+                result = await conn.execute(
+                    text("SELECT name FROM sqlite_master WHERE type='table'")
+                )
+                return "users" in {str(row[0]) for row in result}
         # Alembic_version tablosu hiç yoksa (taze DB) migration yoluna düşülür —
         # sorgu hatası False'a çevrilir.
         db_rev: str | None
@@ -144,13 +158,19 @@ async def missing_tables() -> list[str]:
     eksik: list[str] = []
     try:
         async with engine.connect() as conn:
-            for tablo in CRITICAL_TABLES:
-                sonuc = await conn.execute(
-                    text("SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name=:t"),
-                    {"t": tablo},
+            if engine.dialect.name == "sqlite":
+                mevcut = await conn.run_sync(
+                    lambda sync_conn: set(sync_conn.dialect.get_table_names(sync_conn))
                 )
-                if sonuc.scalar_one_or_none() is None:
-                    eksik.append(tablo)
+                eksik.extend(tablo for tablo in CRITICAL_TABLES if tablo not in mevcut)
+            else:
+                for tablo in CRITICAL_TABLES:
+                    sonuc = await conn.execute(
+                        text("SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name=:t"),
+                        {"t": tablo},
+                    )
+                    if sonuc.scalar_one_or_none() is None:
+                        eksik.append(tablo)
     except Exception:
         return ["<baglanti hatasi>"]
     return eksik
