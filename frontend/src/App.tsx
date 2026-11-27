@@ -516,7 +516,7 @@ export default function App() {
   //      sunucu uyanana kadar beklenir ve sessizce tekrar denenir.
   //   2) Sık uyumasını önlemek: kullanıcı sayfayı açık bıraktığı sürece
   //      periyodik `/health` isteği atılır (aşağıdaki keep-alive).
-  async function waitForServer(maxWaitMs = 15_000) {
+  async function waitForServer(maxWaitMs = 60_000) {
     const baslangic = Date.now()
     // İlk ping 750ms sonra: Render konteyneri 1-2 sn içinde ayağa kalkabiliyor;
     // 1.5s'te başlamak gereksiz bir yarım saniye kaybıydı.
