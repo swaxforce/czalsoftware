@@ -639,7 +639,7 @@ export default function App() {
   const [veriSurumu, setVeriSurumu] = useState(0)
   const veriDegisti = useCallback(async () => {
     setVeriSurumu((v) => v + 1)
-    await veriDegisti()
+    await loadPrivateData()
   }, [loadPrivateData])
 
   useEffect(() => {
