@@ -20,7 +20,7 @@ services:
     #
     # Migration'i elle calistirmak istersen: Render > backend servisi > Shell
     #   cd backend && alembic upgrade head && alembic current
-    # (beklenen revizyon: k7l8m9n0o1p2)
+    # (guncel migration head: o3p4q5r6s7t8)
     envVars:
       # Veritabani baglantisi: ONCELIK SIRASI
       # 1) Render dashboard > Environment'da elle girilen DATABASE_URL (Neon/Supabase)
