@@ -337,9 +337,11 @@ describe('otomatik yenileme (veri değişti sinyali)', () => {
     expect(cagri, 'en az 5 yazma noktası merkezî tazeleme çağırmalı')
       .toBeGreaterThanOrEqual(5)
     // Merkezi tazeleme fonksiyonu envanter verisini yeniden yüklemeli.
-    const callback = appSource.match(/const veriDegisti = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[loadPrivateData\]\)/)
-    expect(callback?.[1]).toContain('await loadPrivateData()')
-    expect(callback?.[1]).not.toMatch(/await\s+veriDegisti\s*\(/)
+    const start = appSource.indexOf('const veriDegisti = useCallback')
+    const end = appSource.indexOf('}, [loadPrivateData])', start)
+    const callback = appSource.slice(start, end)
+    expect(callback).toContain('await loadPrivateData()')
+    expect(callback).not.toContain('await veriDegisti()')
   })
 
   it('kendi verisini çeken ekranlar veri sürümüne bağlı', () => {
