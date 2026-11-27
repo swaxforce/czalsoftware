@@ -50,5 +50,9 @@ jobs:
         run: npm ci
       - name: Tip kontrolu + derleme
         run: npm run build
+      - name: Frontend testleri
+        run: npm test
+      - name: Frontend lint
+        run: npm run lint
       - name: Bagimlilik guvenlik taramasi (npm audit)
         run: npm audit --omit=dev || echo "::warning::npm audit bulgu raporladi, loglari inceleyin"
