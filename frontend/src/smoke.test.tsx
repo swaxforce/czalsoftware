@@ -732,6 +732,6 @@ describe('veri yenileme regresyonu', () => {
     expect(match, 'veriDegisti callback tanımı bulunamadı').not.toBeNull()
     expect(match?.[1]).toContain('setVeriSurumu((v) => v + 1)')
     expect(match?.[1]).toContain('await loadPrivateData()')
-    expect(match?.[1]).not.toMatch(/await\\s+veriDegisti\\s*\\(/)
+    expect(match?.[1]).not.toMatch(/await\s+veriDegisti\s*\(/)
   })
 })
