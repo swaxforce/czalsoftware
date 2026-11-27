@@ -339,7 +339,7 @@ describe('otomatik yenileme (veri değişti sinyali)', () => {
     // Merkezi tazeleme fonksiyonu envanter verisini yeniden yüklemeli.
     const callback = appSource.match(/const veriDegisti = useCallback\(async \(\) => \{([\s\S]*?)\n  \}, \[loadPrivateData\]\)/)
     expect(callback?.[1]).toContain('await loadPrivateData()')
-    expect(callback?.[1]).not.toMatch(/await\\s+veriDegisti\\s*\\(/)
+    expect(callback?.[1]).not.toMatch(/await\s+veriDegisti\s*\(/)
   })
 
   it('kendi verisini çeken ekranlar veri sürümüne bağlı', () => {
