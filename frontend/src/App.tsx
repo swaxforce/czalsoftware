@@ -169,7 +169,7 @@ const API = (() => {
     if (env && env.startsWith('http')) return env.replace(/\/$/, '')
     // Production'da Render'dan gelen VITE_API_URL yoksa, mevcut origin üzerinden
     // API'i tahmin et (klup-envanter-api.onrender.com gibi).
-    const host = window.location.hostname
+    const host = typeof window !== 'undefined' ? window.location.hostname : ''
     if (host.includes('onrender.com')) return `https://klup-envanter-api.onrender.com`
     if (host.includes('workers.dev') || host.includes('pages.dev')) return `https://klup-envanter-api.onrender.com`
     return 'http://127.0.0.1:8000'
