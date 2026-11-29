@@ -516,7 +516,7 @@ export default function App() {
   //      sunucu uyanana kadar beklenir ve sessizce tekrar denenir.
   //   2) Sık uyumasını önlemek: kullanıcı sayfayı açık bıraktığı sürece
   //      periyodik `/health` isteği atılır (aşağıdaki keep-alive).
-  async function waitForServer(maxWaitMs = 15_000) {
+  async function waitForServer(maxWaitMs = 60_000) {
     const baslangic = Date.now()
     // İlk ping 750ms sonra: Render konteyneri 1-2 sn içinde ayağa kalkabiliyor;
     // 1.5s'te başlamak gereksiz bir yarım saniye kaybıydı.
@@ -533,20 +533,25 @@ export default function App() {
     return false
   }
 
-  // Başlangıçta API'ye ulaşılamıyorsa kullanıcıya açık bir hata göster (site "bozuk" sanılmasın).
+  // API ilk istekte uyuyor olabilir: tek başarısız istekte hata ekranına düşme.
+  // Render Free soğuk açılışı 30-60 sn sürebildiğinden önce kontrollü yeniden dene.
   useEffect(() => {
-    let kontrolEtti = false
+    let iptal = false
     async function kontrolEt() {
-      if (kontrolEtti) return
-      kontrolEtti = true
       try {
-        const r = await fetch(`${API}/api/health`, { method: 'GET' })
-        if (!r.ok) setApiDown('API sunucusu yanıt vermiyor (HTTP ' + r.status + ')')
+        const ilkYanıt = await fetch(`${API}/api/health`, { method: 'GET' })
+        if (ilkYanıt.ok || iptal) return
       } catch {
-        setApiDown(`API'ye ulaşılamadı: ${API}\n\nLütfen şunları kontrol edin:\n1. Backend servisi çalışıyor mu? (https://klup-envanter-api.onrender.com/health)\n2. VITE_API_URL ortam değişkeni Render'da tanımlandı mı?\n3. CORS_ORIGINS bu frontend adresini kapsıyor mu?`)
+        // Sunucu uyuyor veya ağ henüz hazır değil; aşağıda yeniden denenecek.
+      }
+
+      const hazir = await waitForServer(60_000)
+      if (!hazir && !iptal) {
+        setApiDown(`API'ye 60 saniye içinde ulaşılamadı: ${API}\n\nLütfen backend servisinin çalıştığını, VITE_API_URL ve CORS_ORIGINS ayarlarını kontrol edin.`)
       }
     }
     void kontrolEt()
+    return () => { iptal = true }
   }, [])
 
   // Sıcak tutma: sekme açıkken 5 dakikada bir ucuz `/health` isteği.

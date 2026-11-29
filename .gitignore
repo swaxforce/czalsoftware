@@ -63,3 +63,9 @@ opencode.json
 .claude/
 .cursor/
 
+
+# Local editor/agent and generated diagnostic artifacts
+.brud/
+.commit-msg.txt
+backend/test_result.txt
+frontend/build_result.txt
