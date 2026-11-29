@@ -19,7 +19,8 @@ describe('özel sohbet — ChatWidget sözleşmesi', () => {
     expect(modulesSource, 'sekme çubuğu yok').toContain('chat-tabs')
     expect(modulesSource).toContain("setSekme('kulup')")
     expect(modulesSource).toContain("setSekme('ozel')")
-    expect(modulesSource).toContain('🔒 Özel')
+    // Sekme etiketi: emoji kaldırıldı, metin aynı.
+    expect(modulesSource).toMatch(/onClick=\{\(\) => setSekme\('ozel'\)\}\s*>\s*Özel/)
   })
 
   it('özel sohbet uçları doğru çağrılıyor', () => {

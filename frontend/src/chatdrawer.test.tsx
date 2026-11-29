@@ -21,7 +21,8 @@ describe('sohbet çekmecesi', () => {
 
   it('kapalıyken yalnızca yüzen buton çizilir, panel çizilmez', () => {
     expect(html).toContain('chat-fab')
-    expect(html).toContain('💬')
+    // Emoji yerine tema uyumlu SVG ikon (tasarım sistemi v2).
+    expect(html).toContain('icon-chat')
     expect(html).not.toContain('chat-panel')
     expect(html).not.toContain('chat-backdrop')
   })
@@ -45,7 +46,7 @@ describe('bildirim zili', () => {
 
   it('rozet sayaç elemanı ve zil çizilir, panel kapalıdır', () => {
     expect(html).toContain('notice-bell')
-    expect(html).toContain('🔔')
+    expect(html).toContain('icon-bell')
     expect(html).not.toContain('notice-panel')
   })
 
@@ -102,7 +103,7 @@ it('çekmece açıkken de kapatma yolu var (buton gizlenmiyor)', () => {
     // Sohbet açıkken FAB gizleniyordu: telefonda çekmeceden çıkış yolu
     // kalmıyordu ("bu yer kapatılmıyor" şikâyetinin kökü).
     // Sözleşme: aynı düğme hem açar hem kapatır.
-    expect(chat).toContain('💬')
+    expect(chat).toContain('icon-chat')
     const source = ChatWidget.toString()
     expect(source, 'toggle mantığı kayboldu').toContain('setOpen((v) => !v)')
   })

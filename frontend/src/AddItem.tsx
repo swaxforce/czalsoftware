@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Request } from './Modules'
 import { normalizeShelfCode, parseShelfCode } from './shelf'
+import { Icon, type IconName } from './ui/Icon'
 
 /**
  * Ürün ekleme paneli (aç/kapa).
@@ -23,10 +24,10 @@ type ItemType = 'pc' | 'electronics' | 'mechanical'
 
 const NEW_CATEGORY = '__new__'
 
-const ITEM_TYPES: { value: ItemType; icon: string; label: string; hint: string }[] = [
-  { value: 'pc', icon: '💻', label: 'Bilgisayar', hint: 'Kasa, laptop, monitör, klavye, mouse gibi' },
-  { value: 'electronics', icon: '⚡', label: 'Elektronik', hint: 'Arduino, sensör, motor sürücü, devre kartı gibi' },
-  { value: 'mechanical', icon: '🔧', label: 'Mekanik / alet', hint: 'Tornavida, pense, kablo, vida gibi' },
+const ITEM_TYPES: { value: ItemType; icon: IconName; label: string; hint: string }[] = [
+  { value: 'pc', icon: 'computer', label: 'Bilgisayar', hint: 'Kasa, laptop, monitör, klavye, mouse gibi' },
+  { value: 'electronics', icon: 'cpu', label: 'Elektronik', hint: 'Arduino, sensör, motor sürücü, devre kartı gibi' },
+  { value: 'mechanical', icon: 'wrench', label: 'Mekanik / alet', hint: 'Tornavida, pense, kablo, vida gibi' },
 ]
 
 const SPEC_FIELDS: Record<ItemType, { key: string; label: string; placeholder: string }[]> = {
@@ -183,7 +184,7 @@ export function AddItemPanel({ request, categories, locations, open, onToggle, o
       setNotice(
         `“${cleanName}” envantere eklendi`
         + `${qty > 0 ? ` · ${qty} adet stok girişi` : ''}`
-        + `${code ? ` · raf ${code}` : ''} ✅`,
+        + `${code ? ` · raf ${code}` : ''}`,
       )
       reset()
       onToggle(false)
@@ -233,7 +234,7 @@ export function AddItemPanel({ request, categories, locations, open, onToggle, o
                 onClick={() => setType(t.value)}
                 title={t.hint}
               >
-                <span aria-hidden="true">{t.icon}</span> {t.label}
+                <Icon name={t.icon} /> {t.label}
               </button>
             ))}
           </div>

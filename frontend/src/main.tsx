@@ -2,7 +2,6 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { useOnline } from './hooks'
-import { initPointerSpotlight } from './ui/Spotlight'
 import App from './App.tsx'
 
 /**
@@ -25,7 +24,7 @@ function OfflineBanner() {
   if (online) return null
   return (
     <div className="offline-banner" role="status" aria-live="polite">
-      📡 İnternet bağlantısı yok — veriler güncel olmayabilir. Bağlantı geri gelince otomatik yenilenir.
+      İnternet bağlantısı yok — veriler güncel olmayabilir. Bağlantı geri gelince otomatik yenilenir.
     </div>
   )
 }
@@ -41,10 +40,6 @@ createRoot(document.getElementById('root')!).render(
 
 registerServiceWorker()
 
-/**
- * Kartların üzerine gelince imlecin olduğu yeri aydınlatan global efekt.
- * Erişilebilirlik: kullanıcı "azaltılmış hareket" tercihi verdiyse kurulmaz.
- */
-if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-  initPointerSpotlight()
-}
+/* İmleç "spotlight" efekti kaldırıldı: her kartta imleci takip eden ışık
+   operasyonel ekranlarda dikkat dağıtıyordu (bkz. ui/Spotlight.tsx — modül
+   testleri için yerinde duruyor). */

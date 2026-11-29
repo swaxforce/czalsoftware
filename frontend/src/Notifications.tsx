@@ -4,10 +4,11 @@ import {
   CHAT_SEEN_EVENT, baselineChatSeen, freshMessages, markChatSeen, readChatSeenAt,
 } from './chatSeen'
 import { type Request } from './Modules'
+import { Icon, type IconName } from './ui/Icon'
 
 export type Notice = {
   id: string
-  icon: string
+  icon: IconName
   text: string
   hint?: string
   tone: 'info' | 'warn' | 'danger'
@@ -108,7 +109,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
       .slice(-6)
       .reverse()
       .forEach((m) => out.push({
-        id: `chat-${m.id}`, icon: '💬', tone: 'info',
+        id: `chat-${m.id}`, icon: 'chat', tone: 'info',
         text: `${m.user_name}: ${String(m.content).slice(0, 70)}`,
         hint: `Sohbet · ${new Date(m.created_at).toLocaleString('tr-TR', {
           day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
@@ -116,7 +117,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
       }))
     if (staff) {
       loans.forEach((l) => out.push({
-        id: `loan-${l.id}`, icon: '🎒', tone: 'info',
+        id: `loan-${l.id}`, icon: 'transfer', tone: 'info',
         text: `${l.user_name} → ${l.item_name}`,
         hint: 'Onay bekleyen ödünç talebi', to: 'loans',
       }))
@@ -125,7 +126,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
     assignments
       .filter((a) => !a.returned_at && a.due_date && a.due_date < today)
       .forEach((a) => out.push({
-        id: `late-${a.id}`, icon: '⏰', tone: 'danger',
+        id: `late-${a.id}`, icon: 'alarm', tone: 'danger',
         text: `${items.find((i) => i.id === a.item_id)?.name ?? 'Ürün'} gecikti`,
         hint: `Son iade tarihi ${a.due_date}`, to: 'inventory',
       }))
@@ -133,7 +134,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
       .filter((i) => i.quantity <= i.min_quantity)
       .slice(0, 5)
       .forEach((i) => out.push({
-        id: `low-${i.id}`, icon: '📦', tone: 'warn',
+        id: `low-${i.id}`, icon: 'package', tone: 'warn',
         text: `${i.name}: ${i.quantity} / min. ${i.min_quantity}`,
         hint: 'Stok minimumun altında', to: 'inventory',
       }))
@@ -141,7 +142,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
       .filter((m) => m.next_service_at && !m.resolved)
       .slice(0, 3)
       .forEach((m) => out.push({
-        id: `mnt-${m.id}`, icon: '🔧', tone: 'warn',
+        id: `mnt-${m.id}`, icon: 'wrench', tone: 'warn',
         text: `${m.item_name} bakımı bekliyor`,
         hint: m.description.slice(0, 60), to: 'maintenance',
       }))
@@ -157,7 +158,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
   useEffect(() => {
     const latest = freshChat[0]
     if (!latest || permission !== 'granted') return
-    notify('💬 Yeni mesaj', `${latest.user_name}: ${String(latest.content).slice(0, 80)}`, `chat-${latest.id}`)
+    notify('Yeni mesaj', `${latest.user_name}: ${String(latest.content).slice(0, 80)}`, `chat-${latest.id}`)
     // freshChat her yoklamada yeniden hesaplanır; en yeni mesaj görüldü sayılana
     // kadar tekrar bildirim gitmemesi için bağımlılık yalnızca mesaj kimliği.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -177,7 +178,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
         aria-label="Bildirimler"
         title={freshChat.length ? `${freshChat.length} yeni mesaj var` : 'Bildirimler'}
       >
-        🔔
+        <Icon name="bell" />
         {notices.length > 0 && (
           <span className={`notice-count ${warnCount ? 'warn' : ''}`}>{notices.length}</span>
         )}
@@ -205,7 +206,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
 
             {freshChat.length > 0 && (
               <div className="notice-fresh">
-                <p>💬 Sohbette senden sonra <b>{freshChat.length} mesaj</b> yazıldı. Sağ alttaki sohbet balonundan okuyabilirsin.</p>
+                <p>Sohbette senden sonra <b>{freshChat.length} mesaj</b> yazıldı. Sağ alttaki sohbet balonundan okuyabilirsin.</p>
                 <button onClick={() => setOpen(false)}>Tamam, okudum</button>
               </div>
             )}
@@ -213,7 +214,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
             {supported && permission !== 'granted' && (
               <div className="notice-perm">
                 <p>Yeni sohbet mesajlarında <b>telefona bildirim</b> gelsin mi?</p>
-                <button onClick={() => void ask()}>🔔 Bildirimleri aç</button>
+                <button onClick={() => void ask()}>Bildirimleri aç</button>
               </div>
             )}
 
@@ -224,7 +225,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
                   className={`notice-row ${n.tone}`}
                   onClick={() => { if (n.to) go(target(n.to)); setOpen(false) }}
                 >
-                  <span className="avatar tiny">{n.icon}</span>
+                  <span className={`notice-icon tone-${n.tone}`}><Icon name={n.icon} size={14} /></span>
                   <div>
                     <strong>{n.text}</strong>
                     {n.hint && <small>{n.hint}</small>}
@@ -233,7 +234,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
               ))}
               {notices.length === 0 && (
                 <p className="empty chat-empty">
-                  <span className="empty-illustration" aria-hidden="true">🎉</span>
+                  <span className="empty-illustration" aria-hidden="true"><Icon name="check" size={18} /></span>
                   Her şey yolunda! Bekleyen talep, geciken zimmet veya düşük stok yok.
                 </p>
               )}
@@ -252,9 +253,9 @@ export function LastUpdated({ stamp, onRefresh, busy }: {
   const label = useRelativeTime(stamp)
   return (
     <div className="last-updated">
-      <span title="Veri en son ne zaman çekildi">🕒 {stamp ? label : 'yükleniyor'}</span>
+      <span title="Veri en son ne zaman çekildi">{stamp ? `Güncellendi: ${label}` : 'yükleniyor'}</span>
       <button onClick={onRefresh} disabled={busy} title="Verileri yenile (R)">
-        {busy ? <><span className="spinner" aria-hidden="true" /> yenileniyor</> : '↻ Yenile'}
+        {busy ? <><span className="spinner" aria-hidden="true" /> Yenileniyor</> : <><Icon name="refresh" size={14} /> Yenile</>}
       </button>
     </div>
   )

@@ -149,10 +149,10 @@ describe('bölüme göre filigran', () => {
    * olmalı; filigran koşullu render edilmez.
    */
   it('vitrin sayfasında filigran render edilmiyor', () => {
-    expect(
-      appSource,
-      'vitrin koşulunda filigran yine de çiziliyor',
-    ).toMatch(/view !== 'showroom' && <SectionWatermark/)
+    // Kurumsal arayüz yenilemesi: filigran artık HİÇBİR sayfada çizilmiyor
+    // (içeriğin arkasındaki hareketli motif okunabilirliği bozuyordu).
+    // Vitrin kuralı bu sayede kendiliğinden sağlanır.
+    expect(appSource, 'filigran hâlâ çiziliyor').not.toContain('<SectionWatermark')
   })
 
   /**

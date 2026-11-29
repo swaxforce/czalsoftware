@@ -585,7 +585,7 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <div className="dialog-backdrop" onMouseDown={onClose} role="presentation">
       <div className="dialog shortcuts" role="dialog" aria-modal="true" aria-label="Klavye kısayolları" onMouseDown={(e) => e.stopPropagation()}>
-        <h3>⌨️ Klavye kısayolları</h3>
+        <h3>Klavye kısayolları</h3>
         <ul className="shortcut-list">
           {rows.map(([key, text]) => (
             <li key={key}><kbd>{key}</kbd><span>{text}</span></li>

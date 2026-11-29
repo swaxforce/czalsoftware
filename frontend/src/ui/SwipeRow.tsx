@@ -119,7 +119,7 @@ export default function SwipeRow({ children, actions, onAction, label = 'Satır'
             onClick={() => run(a)}
             tabIndex={open ? 0 : -1}
           >
-            <span aria-hidden="true">{a.icon ?? (i === 0 ? '🗄️' : '✕')}</span>
+            <span aria-hidden="true">{a.icon ?? (i === 0 ? '▤' : '✕')}</span>
             <small>{a.label}</small>
           </button>
         ))}

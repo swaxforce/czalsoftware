@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Icon } from './ui/Icon'
 import { groupByShelf, shelfRowLabel } from './shelf'
 
 /**
@@ -18,7 +19,7 @@ export function ShelfBoard({ items, locations, emptyHint }: {
   if (rows.length === 0) {
     return (
       <p className="empty">
-        <span className="empty-illustration" aria-hidden="true">🗄️</span>
+        <span className="empty-illustration" aria-hidden="true"><Icon name="package" size={18} /></span>
         {emptyHint ?? 'Henüz raf kodu girilmemiş. Ürün eklerken “A3” gibi bir kod yaz — satır kendiliğinden oluşur.'}
       </p>
     )

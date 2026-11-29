@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import * as THREE from 'three';
+import { Icon } from './ui/Icon';
 
 const isMeshObject = (object: THREE.Object3D): object is THREE.Mesh => {
   return 'isMesh' in object && object.isMesh === true;
@@ -194,7 +195,7 @@ const TouchZoomBar: FC<{
       onClick={() => onZoom(1)}
       disabled={uzaklik != null && uzaklik <= min}
     >
-      ➕
+      <Icon name="add" />
     </button>
     <button
       type="button"
@@ -202,7 +203,7 @@ const TouchZoomBar: FC<{
       onClick={() => onZoom(-1)}
       disabled={uzaklik != null && uzaklik >= max}
     >
-      ➖
+      <Icon name="minus" />
     </button>
     <button type="button" aria-label="Modeli sığdır" onClick={onReset}>
       ⤢
