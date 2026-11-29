@@ -11,10 +11,10 @@
  */
 export type DepartmentCode = 'yazilim' | 'mekanik' | 'karisik' | 'diger'
 export const DEPARTMENT_OPTIONS: { value: DepartmentCode; label: string; hint: string }[] = [
-  { value: 'yazilim', label: '💻 Yazılım', hint: 'Kod, web/uygulama, robotik yazılımı' },
-  { value: 'mekanik', label: '🔧 Mekanik', hint: 'Atölye, montaj, tamir, üretim' },
-  { value: 'karisik', label: '🧩 Karışık', hint: 'Hem yazılım hem mekanik işlere bakıyorum' },
-  { value: 'diger', label: '✳️ Diğer', hint: 'Tasarım, tanıtım, organizasyon vb.' },
+  { value: 'yazilim', label: 'Yazılım', hint: 'Kod, web/uygulama, robotik yazılımı' },
+  { value: 'mekanik', label: 'Mekanik', hint: 'Atölye, montaj, tamir, üretim' },
+  { value: 'karisik', label: 'Karışık', hint: 'Hem yazılım hem mekanik işlere bakıyorum' },
+  { value: 'diger', label: 'Diğer', hint: 'Tasarım, tanıtım, organizasyon vb.' },
 ]
 const LABELS: Record<DepartmentCode, string> = {
   yazilim: 'Yazılım',

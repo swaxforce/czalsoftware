@@ -3,6 +3,7 @@ import { Reveal, type Request } from './Modules'
 import { ShelfBoard } from './ShelfBoard'
 import { groupByShelf, parseShelfCode } from './shelf'
 import type { AskFormFn } from './Dialogs'
+import { Icon } from './ui/Icon'
 
 export type SpaceLocation = {
   id: number; name: string; kind: 'room' | 'cabinet' | 'shelf' | 'bin'
@@ -99,7 +100,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
   /** Kart üzerinden ödünç talebi: adet + gerekçe tek pencerede. */
   async function requestLoan(item: any) {
     const values = await askForm({
-      title: `🎒 ${item.name} için ödünç talebi`,
+      title: `${item.name} için ödünç talebi`,
       body: `Bu alanda ${item.quantity} adet var. Yetkili onaylayınca üzerine zimmetlenir.`,
       confirmText: 'Talebi gönder',
       fields: [
@@ -121,7 +122,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
         method: 'POST',
         body: JSON.stringify({ item_id: item.id, quantity, reason: values.reason.trim() }),
       })
-      setNotice('Talebin gönderildi! Yetkili onaylayınca zimmetlenir. 🎒')
+      setNotice('Talebin gönderildi! Yetkili onaylayınca zimmetlenir.')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Talep gönderilemedi.')
     }
@@ -132,7 +133,6 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
       <Reveal motion={motion}>
         <section className="club-hero">
           <div>
-            <p className="eyebrow">CZAL SOFTWARE · KULÜP ALANLARI</p>
             <h1>Alanlar</h1>
             <p className="muted">
               Kulüpte ne var, neredeydi: bilgisayar odası, elektronik rafları ve çalışmaya hazır projeler.
@@ -164,7 +164,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
               className={tab === t.key ? 'selected' : ''}
               onClick={() => { setTab(t.key); setQuery('') }}
             >
-              <span aria-hidden="true">{t.icon}</span> {t.label}
+              {t.label}
               {t.count > 0 && <em>{t.count}</em>}
             </button>
           ))}
@@ -177,7 +177,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
           <div className="panel">
             <div className="panel-head">
               <div>
-                <h2>🚀 Hazır projeler</h2>
+                <h2>Hazır projeler</h2>
                 <p className="muted">
                   Kulüpte bitmiş çalışmalar — yeni üyeler bunları kopyalayıp geliştirebilir.
                 </p>
@@ -191,7 +191,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
                       onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
                   )}
                   <div>
-                    <span className="status available">✅ Tamamlandı</span>
+                    <span className="status available">Tamamlandı</span>
                     <h3>{p.title}</h3>
                     <p>{p.summary}</p>
                     {p.content && <details><summary>Nasıl yapıldı?</summary><p>{p.content}</p></details>}
@@ -200,7 +200,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
               ))}
               {projects.filter((p) => p.status === 'done').length === 0 && (
                 <p className="empty">
-                  <span className="empty-illustration" aria-hidden="true">🚀</span>
+                  <span className="empty-illustration" aria-hidden="true"><Icon name="cube" size={18} /></span>
                   Henüz hazır proje yok. Yönetim panelinden plan ekleyebilirsin.
                 </p>
               )}
@@ -215,7 +215,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
           <div className="panel">
             <div className="panel-head">
               <div>
-                <h2>🗄️ Raf sistemi</h2>
+                <h2>Raf sistemi</h2>
                 <p className="muted">
                   {shelfRows.length} satır · ürün eklerken yazdığın raf kodlarından (A3, B2 …) otomatik oluşur.
                 </p>
@@ -235,7 +235,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
           <div className="panel">
             <div className="panel-head">
               <div>
-                <h2>{kindIcon[active.kind]} {active.name}</h2>
+                <h2>{active.name}</h2>
                 <p className="muted">
                   {active.slots > 1 ? `${active.slots} raf` : 'tek raf'} · {itemsAt(active.id).length} ekipman
                 </p>
@@ -285,7 +285,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
                     </div>
                     <div className="row-actions">
                       {item.quantity > 0 && item.status === 'available' ? (
-                        <button onClick={() => requestLoan(item)}>🎒 Ödünç iste</button>
+                        <button onClick={() => requestLoan(item)}>Ödünç iste</button>
                       ) : (
                         <small className="muted">
                           {item.quantity === 0 ? 'Stokta yok' : 'Şu an ödünç alınamaz'}
@@ -297,7 +297,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
               })}
               {inTab.length === 0 && (
                 <p className="empty">
-                  <span className="empty-illustration" aria-hidden="true">{kindIcon[active.kind]}</span>
+                  <span className="empty-illustration" aria-hidden="true"><Icon name="package" size={18} /></span>
                   {itemsAt(active.id).length === 0
                     ? (staff
                       ? 'Bu alana henüz ekipman atanmamış. Envanterdeki “Ürün ekle” panelinden raf koduyla ekleyebilirsin.'
@@ -315,7 +315,7 @@ export function ClubSpaces({ request, items, motion, askForm, staff, onAddItem, 
 
       {tab !== 'projects' && !active && (
         <p className="empty">
-          <span className="empty-illustration" aria-hidden="true">🧭</span>
+          <span className="empty-illustration" aria-hidden="true"><Icon name="location" size={18} /></span>
           Bir alan seç.
         </p>
       )}

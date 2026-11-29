@@ -4,6 +4,7 @@ import type { AskConfirmFn, AskFormFn } from './Dialogs'
 import {
   CHAT_SEEN_EVENT, baselineChatSeen, freshIds, markChatSeen, parseStamp, readChatSeenAt,
 } from './chatSeen'
+import { Icon } from './ui/Icon'
 
 /** App.tsx'ten gelen ortak istek imzası. */
 export type Request = (path: string, options?: RequestInit) => Promise<any>
@@ -362,7 +363,7 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
     if (stamp <= notifiedUntil.current) return
     notifiedUntil.current = stamp
     notify(
-      '💬 Yeni mesaj',
+      'Yeni mesaj',
       `${latest.user_name}: ${latest.content.slice(0, 80)}`,
       `chat-${latest.id}`,
     )
@@ -477,7 +478,7 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
         aria-label="Sohbet"
         title={unread ? `${unread} yeni mesaj` : 'Sohbet'}
       >
-        {open ? '✕' : '💬'}
+        {open ? <Icon name="close" size={20} /> : <Icon name="chat" size={20} />}
         {unread > 0 && !open && <span className="chat-badge">{unread > 9 ? '9+' : unread}</span>}
       </button>
 
@@ -495,14 +496,15 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
           >
             <header className="chat-head">
               <div>
-                <strong>💬 Sohbet</strong>
-                <small>⏳ Sohbet {nextRoom} sonra (pazartesi) temizlenir</small>
+                <strong>Sohbet</strong>
+                <small>Sohbet {nextRoom} sonra (pazartesi) temizlenir</small>
               </div>
               <div className="chat-head-actions">
                 {staff && (
                   <button
                     className="chat-clear"
                     title="Sohbeti temizle"
+                    aria-label="Sohbeti temizle"
                     onClick={async () => {
                       const ok = await askConfirm({
                         title: 'Sohbet temizlensin mi?',
@@ -517,7 +519,7 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                       )
                       await loadMessages(roomId)
                     }}
-                  >🧹</button>
+                  ><Icon name="eraser" /></button>
                 )}
                 <button
                     className="chat-expand"
@@ -536,7 +538,7 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                   onClick={() => setOpen(false)}
                   aria-label="Sohbeti kapat"
                   title="Kapat"
-                >✕</button>
+                ><Icon name="close" /></button>
               </div>
             </header>
 
@@ -547,14 +549,14 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
               aria-selected={sekme === 'kulup'}
               className={sekme === 'kulup' ? 'selected' : ''}
               onClick={() => { setSekme('kulup'); setAktif(null) }}
-            >💬 Kulüp</button>
+            >Kulüp</button>
             <button
               role="tab"
               aria-selected={sekme === 'ozel'}
               className={sekme === 'ozel' ? 'selected' : ''}
               onClick={() => setSekme('ozel')}
             >
-              🔒 Özel
+              Özel
               {ozelOkunmamis > 0 && (
                 <span className="tab-badge">{ozelOkunmamis > 9 ? '9+' : ozelOkunmamis}</span>
               )}
@@ -576,8 +578,8 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                 onClick={() => setRoomId(r.team_id)}
               >
                 {r.name}
-                {r.pinned_count > 0 && <span className="pin-chip" title="Sabitli mesaj">📌{r.pinned_count}</span>}
-                <em>{r.can_access ? r.message_count : '🔒'}</em>
+                {r.pinned_count > 0 && <span className="pin-chip" title="Sabitli mesaj"><Icon name="pin" size={12} />{r.pinned_count}</span>}
+                <em>{r.can_access ? r.message_count : <Icon name="lock" size={12} />}</em>
               </button>
             ))}
             {rooms.length === 0 && <p className="hint">Sohbet odası yüklenemedi.</p>}
@@ -586,7 +588,7 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
           <div className="chat-log">
             {messages.length === 0 ? (
               <p className="empty chat-empty">
-                <span className="empty-illustration" aria-hidden="true">💬</span>
+                <span className="empty-illustration" aria-hidden="true"><Icon name="chat" size={18} /></span>
                 Henüz mesaj yok. İlk mesajı sen yaz!
               </p>
             ) : messages.map((m) => (
@@ -610,7 +612,7 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                       m.pinned_until
                         ? `${new Date(m.pinned_until).toLocaleDateString('tr-TR')} tarihine kadar sabit`
                         : 'Sabitlendi'
-                    }>📌 Sabit</span>
+                    }>Sabit</span>
                   )}
 
                   {duzenlenenId === m.id ? (
@@ -648,15 +650,15 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                           setDuzenlenenId(m.id)
                           setDuzenlemeMetni(m.content)
                         }}
-                      >✏️</button>
+                      ><Icon name="edit" size={14} /></button>
                       <button
                         title="Sil"
                         aria-label="Mesajı sil"
                         onClick={() => sil(m.id)}
-                      >🗑️</button>
+                      ><Icon name="trash" size={14} /></button>
                       {m.can_pin && (
                         <details className="pin-menu">
-                          <summary title="Sabitle">{m.pinned ? '📌' : '📎'}</summary>
+                          <summary title="Sabitle" aria-label={m.pinned ? 'Sabitleme seçenekleri (sabitli)' : 'Sabitle'}><Icon name={m.pinned ? 'pin' : 'attach'} size={14} /></summary>
                           <div className="pin-options">
                             {PIN_PRESETS.map((p) => (
                               <button
@@ -681,7 +683,7 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
               placeholder={roomId === null ? 'Kulüp geneline yaz…' : 'Ekip sohbetine yaz…'}
               maxLength={500}
             />
-            <button className="primary-button" disabled={busy || !draft.trim()}>➤</button>
+            <button className="primary-button" disabled={busy || !draft.trim()} aria-label="Gönder"><Icon name="send" /></button>
           </form>
           </>)}
 
@@ -730,7 +732,7 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                 {ozelMesajlar.length >= OZEL_UYARI_ESIGI && (
                   <div className="ozel-uyari" role="status">
                     <span>
-                      ⚠️ Bu konuşmada <b>{ozelMesajlar.length}</b> mesaj var
+                      Bu konuşmada <b>{ozelMesajlar.length}</b> mesaj var
                       (sınır <b>{OZEL_SINIR}</b>). Sınır dolunca en eskiler
                       otomatik silinir — istersen şimdi temizleyebilirsin.
                     </span>
@@ -744,7 +746,7 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                 <div className="chat-log">
                   {ozelMesajlar.length === 0 ? (
                     <p className="empty chat-empty">
-                      <span className="empty-illustration" aria-hidden="true">🔒</span>
+                      <span className="empty-illustration" aria-hidden="true"><Icon name="lock" size={18} /></span>
                       Henüz mesaj yok. İlk mesajı sen yaz!
                     </p>
                   ) : ozelMesajlar.map((m) => (
@@ -770,7 +772,7 @@ export function ChatWidget({ request, me, staff, askConfirm, openSignal = 0, onU
                     placeholder={`${aktif.name} kişisine yaz…`}
                     maxLength={500}
                   />
-                  <button className="primary-button" disabled={busy || !ozelTaslak.trim()}>➤</button>
+                  <button className="primary-button" disabled={busy || !ozelTaslak.trim()} aria-label="Gönder"><Icon name="send" /></button>
                 </form>
               </>
             )
@@ -795,10 +797,10 @@ export type Loan = {
   created_at: string; decided_at: string | null
 }
 const loanStatus: Record<Loan['status'], { label: string }> = {
-  pending: { label: '⏳ Bekliyor' },
-  approved: { label: '✅ Onaylandı' },
-  rejected: { label: '⛔ Reddedildi' },
-  cancelled: { label: '↩️ İptal' },
+  pending: { label: 'Bekliyor' },
+  approved: { label: 'Onaylandı' },
+  rejected: { label: 'Reddedildi' },
+  cancelled: { label: 'İptal' },
 }
 
 export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, setNotice, setError }: {
@@ -830,7 +832,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
 
   async function act(id: number, action: 'approve' | 'reject', userName: string) {
     const values = await askForm({
-      title: action === 'approve' ? '✅ Talebi onayla' : '⛔ Talebi reddet',
+      title: action === 'approve' ? 'Talebi onayla' : 'Talebi reddet',
       body: action === 'approve'
         ? `${userName} · Onaylanınca stok düşer ve zimmet kaydı oluşur.`
         : `${userName} · Reddedilen talep stok ve zimmeti değiştirmez.`,
@@ -849,7 +851,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
       await request(`/api/v1/loans/${id}/${action}`, {
         method: 'POST', body: JSON.stringify({ note: note || null }),
       })
-      setNotice(action === 'approve' ? 'Talep onaylandı, zimmet oluşturuldu ✅' : 'Talep reddedildi.')
+      setNotice(action === 'approve' ? 'Talep onaylandı, zimmet oluşturuldu' : 'Talep reddedildi.')
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'İşlem başarısız.')
@@ -859,7 +861,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
   /** Üye stoktan talep oluşturur: adet + gerekçe tek pencerede sorulur. */
   async function requestLoan(item: any) {
     const values = await askForm({
-      title: `🎒 ${item.name} için ödünç talebi`,
+      title: `${item.name} için ödünç talebi`,
       body: `Stokta ${item.quantity} adet var. Yetkili onaylayınca üzerine zimmetlenir.`,
       confirmText: 'Talebi gönder',
       fields: [
@@ -883,7 +885,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
         method: 'POST',
         body: JSON.stringify({ item_id: item.id, quantity, reason: values.reason.trim() }),
       })
-      setNotice('Talebin gönderildi! Yetkili onayladığında zimmetlenir. 🎒')
+      setNotice('Talebin gönderildi! Yetkili onayladığında zimmetlenir.')
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Talep gönderilemedi.')
@@ -924,7 +926,6 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
       <Reveal motion={motion}>
         <section className="club-hero">
           <div>
-            <p className="eyebrow">CZAL SOFTWARE · ÖDÜNÇ AKIŞI</p>
             <h1>Ödünç talepleri</h1>
             <p className="muted">
               {staff
@@ -969,7 +970,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
                     {new Date(l.created_at).toLocaleString('tr-TR')}
                   </small>
                   {l.reason && <small className="muted">“{l.reason}”</small>}
-                  {l.decision_note && <small className="muted">↩︎ {l.decision_note}</small>}
+                  {l.decision_note && <small className="muted">{l.decision_note}</small>}
                 </div>
                 <div className="row-actions">
                   <span className={`status ${l.status === 'approved' ? 'available' : l.status === 'pending' ? 'in_use' : 'retired'}`}>
@@ -989,7 +990,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
             ))}
             {shown.length === 0 && (
               <p className="empty">
-                <span className="empty-illustration" aria-hidden="true">🎒</span>
+                <span className="empty-illustration" aria-hidden="true"><Icon name="transfer" size={18} /></span>
                 {loans.length === 0
                   ? 'Henüz ödünç talebi yok. Aşağıdan stoktaki ürünlerden isteyebilirsin.'
                   : 'Bu durumda talep yok.'}
@@ -1031,13 +1032,13 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
                   disabled={busyId === i.id}
                   onClick={() => void requestLoan(i)}
                 >
-                  {busyId === i.id ? 'Gönderiliyor…' : '🎒 Ödünç iste'}
+                  {busyId === i.id ? 'Gönderiliyor…' : 'Ödünç iste'}
                 </button>
               </article>
             ))}
             {available.length === 0 && (
               <p className="empty">
-                <span className="empty-illustration" aria-hidden="true">📦</span>
+                <span className="empty-illustration" aria-hidden="true"><Icon name="package" size={18} /></span>
                 {items.length === 0
                   ? 'Stokta henüz ürün yok. Yetkili bir arkadaşın envantere ürün eklemesi gerekiyor.'
                   : (query ? 'Aramana uyan ürün yok.' : 'Şu an talep edilebilir stokta ürün yok.')}
@@ -1057,7 +1058,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
             )}
           </div>
           <p className="hint">
-            📌 Onaylanan talep otomatik zimmete döner; stok düşer ve kayıt denetim günlüğüne işlenir.
+            Onaylanan talep otomatik zimmete döner; stok düşer ve kayıt denetim günlüğüne işlenir.
           </p>
         </div>
       </Reveal>
@@ -1078,7 +1079,7 @@ export type Maintenance = {
   created_by_name: string | null; created_at: string
 }
 const kindLabels: Record<Maintenance['kind'], string> = {
-  repair: '🔧 Onarım', preventive: '🛡️ Periyodik', inspection: '🔍 Kontrol', cleaning: '🧹 Temizlik',
+  repair: 'Onarım', preventive: 'Periyodik', inspection: 'Kontrol', cleaning: 'Temizlik',
 }
 
 export function MaintenancePanel({ request, items, staff, motion, askForm, setNotice, setError }: {
@@ -1099,7 +1100,7 @@ export function MaintenancePanel({ request, items, staff, motion, askForm, setNo
 
   async function openLog() {
     const values = await askForm({
-      title: '🔧 Arıza / bakım kaydı aç',
+      title: 'Arıza / bakım kaydı aç',
       body: 'Kayıt açıldığında ürün “bakımda” durumuna alınır ve ödünç verilemez.',
       confirmText: 'Kaydı aç',
       fields: [
@@ -1142,7 +1143,7 @@ export function MaintenancePanel({ request, items, staff, motion, askForm, setNo
           due_date: values.due_date || null,
         }),
       })
-      setNotice('Arıza kaydı açıldı; ürün “bakımda” durumuna alındı. 🔧')
+      setNotice('Arıza kaydı açıldı; ürün “bakımda” durumuna alındı.')
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Kayıt açılamadı.')
@@ -1154,7 +1155,6 @@ export function MaintenancePanel({ request, items, staff, motion, askForm, setNo
       <Reveal motion={motion}>
         <section className="club-hero">
           <div>
-            <p className="eyebrow">CZAL SOFTWARE · BAKIM GÜNLÜĞÜ</p>
             <h1>Bakım & arıza</h1>
             <p className="muted">Kimin ne zaman neyi tamir ettiği, yaklaşan bakımlar ve açık arızalar.</p>
           </div>
@@ -1192,13 +1192,13 @@ export function MaintenancePanel({ request, items, staff, motion, askForm, setNo
                   </small>
                   {l.next_service_at && (
                     <small className={!l.resolved ? 'danger-text' : 'muted'}>
-                      🗓️ Sonraki bakım: {new Date(l.next_service_at).toLocaleDateString('tr-TR')}
+                      Sonraki bakım: {new Date(l.next_service_at).toLocaleDateString('tr-TR')}
                     </small>
                   )}
                 </div>
                 <div className="row-actions">
                   <span className={`status ${l.resolved ? 'available' : 'maintenance'}`}>
-                    {l.resolved ? '✅ Çözüldü' : '🔴 Açık'}
+                    {l.resolved ? 'Çözüldü' : 'Açık'}
                   </span>
                   {!l.resolved && staff && (
                     <button onClick={async () => {
@@ -1216,7 +1216,7 @@ export function MaintenancePanel({ request, items, staff, motion, askForm, setNo
             ))}
             {logs.length === 0 && (
               <p className="empty">
-                <span className="empty-illustration" aria-hidden="true">🔧</span>
+                <span className="empty-illustration" aria-hidden="true"><Icon name="wrench" size={18} /></span>
                 Henüz bakım kaydı yok. Her şey yolunda görünüyor!
               </p>
             )}
@@ -1239,33 +1239,59 @@ export type Stats = {
   monthly_movements: { month: string; count: number }[]
 }
 
-function Bars({ rows, unit }: { rows: { label: string; value: number }[]; unit: string }) {
+function Bars({ rows, unit, label }: { rows: { label: string; value: number }[]; unit: string; label: string }) {
   const max = Math.max(1, ...rows.map((r) => r.value))
-  if (rows.length === 0) return <p className="empty chart-empty">Veri yok.</p>
+  if (rows.length === 0) return <p className="empty chart-empty">Henüz kayıt yok.</p>
+  // Değer çubuğun DIŞINDA, sağda: dar çubukta metin kesiliyordu.
   return (
-    <div className="bars">
+    <ul className="bars" aria-label={label}>
       {rows.map((r) => (
-        <div key={r.label} className="bar-row">
+        <li key={r.label} className="bar-row">
           <span className="bar-label" title={r.label}>{r.label}</span>
-          <span className="bar-track">
-            <span className="bar-fill" style={{ width: `${Math.round((r.value / max) * 100)}%` }}>
-              <em>{r.value} {unit}</em>
-            </span>
+          <span className="bar-track" aria-hidden="true">
+            <span className="bar-fill" style={{ width: `${Math.max(2, Math.round((r.value / max) * 100))}%` }} />
           </span>
-        </div>
+          <span className="bar-value">{r.value} <small>{unit}</small></span>
+        </li>
       ))}
-    </div>
+    </ul>
   )
 }
 
-export function StatsBoard({ request, motion }: { request: Request; motion: boolean }) {
-  const [stats, setStats] = useState<Stats | null>(null)
-  useEffect(() => {
-    void request('/api/v1/stats/overview').then(setStats).catch(() => setStats(null))
-  }, [request])
+export type StatsState = { stats: Stats | null; status: 'loading' | 'ready' | 'error' }
 
+/**
+ * Özet istatistikleri TEK sefer çeker. Panel özeti sayıları ve grafikleri
+ * ayrı yerlerde gösterdiği için veri yukarıda tutulur (iki istek atılmaz).
+ */
+export function useOverviewStats(request: Request, enabled: boolean, version = 0): StatsState {
+  const [state, setState] = useState<StatsState>({ stats: null, status: 'loading' })
+  useEffect(() => {
+    if (!enabled) return
+    let alive = true
+    void request('/api/v1/stats/overview')
+      .then((s: Stats) => { if (alive) setState({ stats: s, status: 'ready' }) })
+      .catch(() => { if (alive) setState((prev) => ({ stats: prev.stats, status: prev.stats ? 'ready' : 'error' })) })
+    return () => { alive = false }
+  }, [request, enabled, version])
+  return state
+}
+
+export function StatsBoard({ data, part = 'all' }: { data: StatsState; part?: 'totals' | 'charts' | 'all' }) {
+  const { stats, status } = data
+  // Eskiden veri gelene kadar "İstatistikler yüklenemedi." yazıyordu:
+  // yükleniyor durumu ile hata durumu ayırt edilmiyordu.
   if (!stats) {
-    return <p className="empty"><span className="empty-illustration" aria-hidden="true">📊</span>İstatistikler yüklenemedi.</p>
+    if (status === 'loading') {
+      return part === 'charts' ? null : (
+        <section className="stats-grid" aria-busy="true" aria-label="Özet yükleniyor">
+          {Array.from({ length: 6 }, (_, i) => <article key={i} className="stat-card skeleton-stat" />)}
+        </section>
+      )
+    }
+    return part === 'charts' ? null : (
+      <p className="empty" role="status"><span className="empty-illustration" aria-hidden="true">!</span>İstatistikler yüklenemedi. Sağ üstteki “Yenile” ile tekrar dene.</p>
+    )
   }
   const t = stats.totals
   const monthNames = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara']
@@ -1276,46 +1302,32 @@ export function StatsBoard({ request, motion }: { request: Request; motion: bool
 
   return (
     <div className="stats-board">
-      <Reveal motion={motion}>
-        <section className="stats-grid">
-          <article className="stat-card accent"><span>TOPLAM VARLIK</span><strong>{t.items}</strong><small>{t.quantity} adet</small></article>
-          <article className="stat-card"><span>AKTİF ZİMMET</span><strong>{t.active_loans}</strong><small>üyede</small></article>
-          <article className="stat-card"><span>ÜYE</span><strong>{t.members}</strong><small>aktif</small></article>
-          <article className="stat-card warning"><span>DÜŞÜK STOK</span><strong>{t.low_stock}</strong><small>minimum altı</small></article>
-          <article className="stat-card"><span>BEKLEYEN TALEP</span><strong>{t.pending_loans}</strong><small>onay bekliyor</small></article>
-          <article className="stat-card danger"><span>AÇIK ARIZA</span><strong>{t.open_maintenance}</strong><small>bakımda</small></article>
+      {part !== 'charts' && (
+        <section className="stats-grid" aria-label="Özet">
+          <article className="stat-card"><span>Toplam varlık</span><strong>{t.items}</strong><small>{t.quantity} adet</small></article>
+          <article className="stat-card"><span>Aktif zimmet</span><strong>{t.active_loans}</strong><small>üyede</small></article>
+          <article className="stat-card"><span>Üye</span><strong>{t.members}</strong><small>aktif</small></article>
+          <article className={`stat-card${t.low_stock ? ' warning' : ''}`}><span>Düşük stok</span><strong>{t.low_stock}</strong><small>minimum altı</small></article>
+          <article className={`stat-card${t.pending_loans ? ' accent' : ''}`}><span>Bekleyen talep</span><strong>{t.pending_loans}</strong><small>onay bekliyor</small></article>
+          <article className={`stat-card${t.open_maintenance ? ' danger' : ''}`}><span>Açık arıza</span><strong>{t.open_maintenance}</strong><small>bakımda</small></article>
         </section>
-      </Reveal>
-
-      <Reveal motion={motion}>
-        <div className="panel">
-          <div className="panel-head"><div><h2>Kategori dağılımı</h2><p className="muted">Hangi kategoride kaç adet var</p></div></div>
-          <Bars
-            unit="adet"
-            rows={stats.by_category.map((c) => ({ label: c.name, value: c.quantity }))}
-          />
+      )}
+      {part !== 'totals' && (
+        <div className="chart-grid">
+          <div className="panel">
+            <div className="panel-head"><div><h2>Kategori dağılımı</h2><p className="muted">Kategori başına toplam adet</p></div></div>
+            <Bars label="Kategori dağılımı" unit="adet" rows={stats.by_category.map((c) => ({ label: c.name, value: c.quantity }))} />
+          </div>
+          <div className="panel">
+            <div className="panel-head"><div><h2>En çok zimmetlenenler</h2><p className="muted">Zimmet sayısına göre</p></div></div>
+            <Bars label="En çok zimmetlenenler" unit="kez" rows={stats.most_assigned.map((a) => ({ label: a.name, value: a.count }))} />
+          </div>
+          <div className="panel">
+            <div className="panel-head"><div><h2>Aylık stok hareketi</h2><p className="muted">Giriş + çıkış sayısı</p></div></div>
+            <Bars label="Aylık stok hareketi" unit="işlem" rows={stats.monthly_movements.map((m) => ({ label: monthLabel(m.month), value: m.count }))} />
+          </div>
         </div>
-      </Reveal>
-
-      <Reveal motion={motion}>
-        <div className="panel">
-          <div className="panel-head"><div><h2>En çok zimmetlenenler</h2><p className="muted">En çok talep edilen ekipman</p></div></div>
-          <Bars
-            unit="kez"
-            rows={stats.most_assigned.map((a) => ({ label: a.name, value: a.count }))}
-          />
-        </div>
-      </Reveal>
-
-      <Reveal motion={motion}>
-        <div className="panel">
-          <div className="panel-head"><div><h2>Aylık stok hareketi</h2><p className="muted">Giriş + çıkış sayısı</p></div></div>
-          <Bars
-            unit="işlem"
-            rows={stats.monthly_movements.map((m) => ({ label: monthLabel(m.month), value: m.count }))}
-          />
-        </div>
-      </Reveal>
+      )}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { ChatWidget, LoansPanel, MaintenancePanel, Reveal, StatsBoard } from './Modules'
+import { ChatWidget, LoansPanel, MaintenancePanel, Reveal, StatsBoard, useOverviewStats } from './Modules'
 import { ClubSpaces } from './ClubSpaces'
 import { AddItemPanel } from './AddItem'
 import { NotesPanel } from './NotesPanel'
@@ -9,14 +9,12 @@ import { ShelfBoard } from './ShelfBoard'
 import { LastUpdated, NotificationCenter } from './Notifications'
 import { ContentSkeleton, ShortcutHelp, ToastStack, useAsk, useForm } from './Dialogs'
 import { useHotkeys, useLastView } from './hooks'
-import { Sidebar, type View } from './Sidebar'
+import { NAV_GROUPS, Sidebar, type View } from './Sidebar'
+import { Icon } from './ui/Icon'
+import { ModalShell } from './ui/ModalShell'
 import MobileTabs, { type MobileTabItem } from './MobileTabs'
 import ProfileCard from './ui/ProfileCard'
-import SectionWatermark from './ui/SectionWatermark'
 import AwayScreen from './ui/AwayScreen'
-import ClickSpark from './ui/ClickSpark'
-import SpecularButton from './ui/SpecularButton'
-import { BentoCard } from './ui/MagicBento'
 import SwipeRow from './ui/SwipeRow'
 import { driveThumbnailUrl } from './imageUrl'
 import type { Request } from './Modules'
@@ -27,6 +25,8 @@ import { awayUntilFromMinutes, readAwayUntil, writeAwayUntil } from './away'
 const ModelViewer = lazy(() => import('./ModelViewer'))
 
 import './App.css'
+// Tasarım sistemi App.css'ten SONRA: eski görsel kuralları tek yerden nötrler.
+import './design-system.css'
 type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
 type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number; category_id?: number | null; specs?: string | null }
 type Category = { id: number; name: string; description: string | null }
@@ -59,7 +59,7 @@ const adminTabInfo: Record<AdminTab, {
   users: {
     icon: '👥', label: 'Kullanıcılar', group: 'Üyeler',
     title: 'Kullanıcılar ve roller',
-    hint: 'Panel hesaplarını ve rollerini yönet. Tüm adminler eşit yetkilidir; yalnız 👑 kurucu hesabın rolü düşürülemez.',
+    hint: 'Panel hesaplarını ve rollerini yönet. Tüm adminler eşit yetkilidir; yalnız kurucu hesabın rolü düşürülemez.',
   },
   announcements: {
     icon: '📢', label: 'Duyurular', group: 'İçerik',
@@ -125,15 +125,15 @@ const ADMIN_TAB_GROUPS: Array<{ title: string; tabs: AdminTab[] }> = [
 ]
 /** Yayın durumu etiketleri (duyuru/başarı listelerinde). */
 const publicationStatus: Record<string, string> = {
-  draft: '📝 Taslak', published: '✅ Yayında', archived: '📦 Arşiv',
+  draft: 'Taslak', published: 'Yayında', archived: 'Arşiv',
 }
 /** Raf/oda türü etiketleri (yönetim paneli liste satırında). */
 const locationKindLabels: Record<string, string> = {
-  room: '🚪 Oda', cabinet: '🚪 Dolap', shelf: '🗄️ Raf', storage: '📦 Depo',
+  room: 'Oda', cabinet: 'Dolap', shelf: 'Raf', storage: 'Depo',
 }
 /** Görev durumu etiketleri (yönetim paneli liste satırında). */
 const taskStatusLabels: Record<string, string> = {
-  todo: '🟡 Başlanmadı', in_progress: '🔵 Sürüyor', done: '✅ Tamamlandı', blocked: '🔴 Takıldı',
+  todo: 'Başlanmadı', in_progress: 'Sürüyor', done: 'Tamamlandı', blocked: 'Takıldı',
 }
 /** Alan ipuçları: formda etiketin altında görünür (yanlış doldurmayı önler). */
 const fieldHints: Record<string, string> = {
@@ -198,21 +198,23 @@ const roleName = (role?: string | null) => roleLabels[(role ?? 'junior') as Role
 const isStaff = (role?: string | null) => role === 'admin' || role === 'senior'
 /** Sekme başlığı + tarayıcı sekmesi adı: tek kaynaktan (uzun ternary zinciri yerine). */
 export const viewTitles: Record<string, string> = {
-  overview: 'Genel görünüm',
-  resume: 'Kaldığım yer',
-  inventory: 'Envanter',
-  plans: 'Planlar',
-  notes: 'Notlarım',
-  board: 'Ekip panosu',
-  loans: 'Ödünç talepleri',
-  map: 'Kulüp alanları',
-  club: 'Kulüp akışı',
+  // Başlıklar sol menüdeki adlarla AYNI: eskiden menüde "Görevler" yazıp
+  // sayfada "Ekip panosu" görünüyordu; kullanıcı doğru yerde mi emin olamıyordu.
+  overview: 'Panel özeti',
+  resume: 'Devam et',
+  inventory: 'Stok listesi',
+  plans: 'Takvim',
+  notes: 'Notlar',
+  board: 'Görevler',
+  loans: 'Ödünç (zimmet)',
+  map: 'Yerleşim',
+  club: 'Duyurular',
   team: 'Ekip rehberi',
   members: 'Üyeler',
-  maintenance: 'Bakım & arıza',
+  maintenance: 'Bakım',
   code: 'Kod arşivi',
-  admin: 'Yönetim paneli',
-  settings: 'Ayarlar',
+  admin: 'Yönetim',
+  settings: 'Hesabım',
   showroom: 'Vitrin (3B)',
 }
 /**
@@ -238,15 +240,15 @@ const selectOptions: Record<string, Record<string, string>> = {
 /** Her alanın altında görünecek ipucu metinleri `fieldHints` sözlüğünde
  *  tanımlıdır (form render'ı oradan okur); ayrı sözlük gerekmez. */
 const planStatusLabels: Record<string, string> = {
-  planned: '📅 Planlandı', active: '▶️ Devam ediyor', done: '✅ Tamamlandı',
+  planned: 'Planlandı', active: '▶️ Devam ediyor', done: 'Tamamlandı',
 }
 /** Raf türü seçenekleri (yönetim paneli "Raflar & odalar" formu). */
 const locationKindOptions: Record<string, string> = {
-  shelf: '🗄️ Raf (A3, B2…)', cabinet: '🚪 Dolap', room: '🚪 Oda', storage: '📦 Depo',
+  shelf: 'Raf (A3, B2…)', cabinet: 'Dolap', room: 'Oda', storage: 'Depo',
 }
 /** Görev durumu seçenekleri (yönetim paneli "Görevler" formu). */
 const taskStatusOptions: Record<string, string> = {
-  todo: '🟡 Başlanmadı', in_progress: '🔵 Sürüyor', done: '✅ Tamamlandı', blocked: '🔴 Takıldı',
+  todo: 'Başlanmadı', in_progress: 'Sürüyor', done: 'Tamamlandı', blocked: 'Takıldı',
 }
 /**
  * specs JSON'undan ekipman türü etiketi.
@@ -773,19 +775,19 @@ export default function App() {
 function friendlyAuthError(e: unknown, fallback: string) {
   const raw = e instanceof Error ? e.message : fallback
   if (/503|hazır değil|migration/i.test(raw)) {
-    return '⏳ Sunucu şu anda hazırlanıyor (veritabanı açılıyor). 1-2 dakika bekleyip tekrar deneyin.'
+    return 'Sunucu şu anda hazırlanıyor (veritabanı açılıyor). 1-2 dakika bekleyip tekrar deneyin.'
   }
   if (/Failed to fetch|ulaşılamadı|NetworkError/i.test(raw)) {
-    return '📡 Sunucuya ulaşılamadı. İnternetinizi kontrol edip 30-60 sn sonra tekrar deneyin.'
+    return 'Sunucuya ulaşılamadı. İnternetinizi kontrol edip 30-60 sn sonra tekrar deneyin.'
   }
   if (/401|hatalı|Geçersiz/i.test(raw)) {
-    return '🔑 Kullanıcı adı veya şifre hatalı. Caps Lock açık olabilir mi?'
+    return 'Kullanıcı adı veya şifre hatalı. Caps Lock açık olabilir mi?'
   }
   if (/403|onay/i.test(raw)) {
-    return '⏸️ Hesabın admin onayı bekliyor. Onaylanınca giriş yapabilirsin.'
+    return 'Hesabın admin onayı bekliyor. Onaylanınca giriş yapabilirsin.'
   }
   if (/zayıf/i.test(raw)) {
-    return `🛡️ ${raw}`
+    return `${raw}`
   }
   return raw || fallback
 }
@@ -866,7 +868,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         body: JSON.stringify(qty === outstanding ? {} : { quantity: qty }),
       })
       setNotice(qty === outstanding
-        ? 'Ekipman tam olarak iade alındı ✅'
+        ? 'Ekipman tam olarak iade alındı'
         : `Kısmi iade alındı: ${qty} adet (${outstanding - qty} adet hâlâ üyede).`)
       await veriDegisti()
     } catch (e) {
@@ -881,7 +883,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
   /** Envanter/ödünç ekranından tek adımda kategori ekleme kısayolu. */
   async function addCategory() {
     const name = await askText({
-      title: '🏷️ Yeni kategori ekle',
+      title: 'Yeni kategori ekle',
       body: 'Kategori, envanterdeki ürünleri gruplar (örn. Elektronik, Mekanik Eşya). Ürün eklerken de aynı anda yeni kategori oluşturabilirsin.',
       label: 'Kategori adı',
       placeholder: 'örn. Elektronik',
@@ -892,7 +894,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     if (!clean) { setError('Kategori adı boş olamaz.'); return }
     try {
       await request('/api/v1/categories', { method: 'POST', body: JSON.stringify({ name: clean }) })
-      setNotice(`“${clean}” kategorisi eklendi ✅`)
+      setNotice(`“${clean}” kategorisi eklendi`)
       await veriDegisti()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Kategori eklenemedi.')
@@ -1066,6 +1068,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     ? lowStock
     : items.filter((i) => i.quantity <= i.min_quantity)
   const staff = isStaff(me?.role)
+  // Panel özeti istatistikleri: tek istek, veri değişince tazelenir.
+  const overviewStats = useOverviewStats(request, Boolean(token) && staff, veriSurumu)
   /**
    * Mobil sekme şeridi içeriği.
    *
@@ -1080,23 +1084,23 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
        `team` eksikti → o beş sayfa telefonda HİÇ açılamıyordu.
        Şerit yatay kaydırılabilir olduğu için hepsi burada yer alır. */
     const base: MobileTabItem[] = [
-      { id: 'overview', label: 'Panel', icon: '◈' },
-      { id: 'resume', label: 'Devam et', icon: '⏱️' },
-      { id: 'inventory', label: 'Stok', icon: '📦', badge: lowStockItems.length },
-      { id: 'loans', label: 'Zimmet', icon: '🎒' },
-      { id: 'maintenance', label: 'Bakım', icon: '🔧' },
-      { id: 'map', label: 'Yerleşim', icon: '🧭' },
-      { id: 'board', label: 'Görevler', icon: '🤝' },
-      { id: 'notes', label: 'Notlar', icon: '🗒️' },
-      { id: 'club', label: 'Duyurular', icon: '📣' },
-      { id: 'plans', label: 'Takvim', icon: '📅' },
-      { id: 'code', label: 'Kod', icon: '🗂️' },
-      { id: 'showroom', label: 'Vitrin', icon: '🏎️' },
-      { id: 'members', label: 'Üyeler', icon: '🪪' },
-      { id: 'team', label: 'Ekip', icon: '👥' },
+      { id: 'overview', label: 'Panel' },
+      { id: 'resume', label: 'Devam et' },
+      { id: 'inventory', label: 'Stok', badge: lowStockItems.length },
+      { id: 'loans', label: 'Zimmet' },
+      { id: 'maintenance', label: 'Bakım' },
+      { id: 'map', label: 'Yerleşim' },
+      { id: 'board', label: 'Görevler' },
+      { id: 'notes', label: 'Notlar' },
+      { id: 'club', label: 'Duyurular' },
+      { id: 'plans', label: 'Takvim' },
+      { id: 'code', label: 'Kod' },
+      { id: 'showroom', label: 'Vitrin' },
+      { id: 'members', label: 'Üyeler' },
+      { id: 'team', label: 'Ekip' },
     ]
-    if (staff) base.push({ id: 'admin', label: 'Yönetim', icon: '⚙️' })
-    base.push({ id: 'settings', label: 'Ayarlar', icon: '👤' })
+    if (staff) base.push({ id: 'admin', label: 'Yönetim' })
+    base.push({ id: 'settings', label: 'Ayarlar' })
     return base
   }, [staff, lowStockItems.length])
   const lastView = useLastView(view, [
@@ -1139,14 +1143,14 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       <main className="login-shell">
         <section className="login-panel">
           <div className="login-header">
-            <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
+            <span className="brand-badge"><span className="brand-mark">CZ</span><span className="brand-text">CZAL <em>Software</em></span></span>
             <button className="back-link" onClick={() => { setShowLogin(false); clearAuthForms() }}>← Ana sayfa</button>
             <button
               className="theme-toggle"
               onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
               title="Giriş yapmadan tema değiştir"
               aria-label="Tema değiştir"
-            >{theme === 'light' ? '🌙' : '☀️'}</button>
+            ><Icon name={theme === 'light' ? 'moon' : 'sun'} /></button>
           </div>
           <div className="login-copy">
             <p className="eyebrow">CZAL SOFTWARE · KULÜP İŞLETİM SİSTEMİ</p>
@@ -1207,10 +1211,10 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                       aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
                       title={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
                     >
-                      {showPassword ? '🙈' : '👁️'}
+                      <Icon name={showPassword ? 'viewOff' : 'view'} />
                     </button>
                   </span>
-                {capsLockOn && <p className="hint warning">⚠️ Caps Lock açık görünüyor — şifreni kontrol et.</p>}
+                {capsLockOn && <p className="hint warning">Caps Lock açık görünüyor — şifreni kontrol et.</p>}
               </>
             ) : (
               <>
@@ -1240,7 +1244,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                       aria-label={showRegPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
                       title={showRegPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
                     >
-                      {showRegPassword ? '🙈' : '👁️'}
+                      <Icon name={showRegPassword ? 'viewOff' : 'view'} />
                     </button>
                   </span>
                 {regPassword && pwStrength && (
@@ -1252,7 +1256,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                     </div>
                     <p className="pw-label">
                       Şifre gücü: <strong>{pwStrength.label}</strong>
-                      {pwStrength.score >= 3 ? ' 🎉' : ''}
+                      {pwStrength.score >= 3 ? '' : ''}
                     </p>
                     {pwStrength.feedback.length > 0 && pwStrength.score < 3 && (
                       <ul className="pw-tips">
@@ -1261,7 +1265,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                     )}
                   </div>
                 )}
-                {regCapsLockOn && <p className="hint warning">⚠️ Caps Lock açık görünüyor — şifreni kontrol et.</p>}
+                {regCapsLockOn && <p className="hint warning">Caps Lock açık görünüyor — şifreni kontrol et.</p>}
               </>
             )}
             {error && <p className="error">{error}</p>}
@@ -1313,11 +1317,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         onOpenChat={() => setChatSignal((n) => n + 1)}
         chatUnread={chatUnread}
       />
-      {/* Filigran: sayfaya göre motif; kişinin bölümü tanınıyorsa
-          (yazılım/mekanik/karışık/diğer) bölüm motifi önceliklidir.
-          VİTRİNDE GÖSTERİLMEZ: 3B modelin arkasında hareket eden bir
-          motif, modelin siluetini ve dokusunu bozup dikkat dağıtıyordu. */}
-      {view !== 'showroom' && <SectionWatermark view={view} dept={me?.team_role} />}
+      {/* Sayfa filigranı kaldırıldı: içeriğin ARKASINDA hareket eden motifler
+          boş durum metinlerinin ve tabloların okunmasını zorlaştırıyordu. */}
       {/* Masadan kalktım: tam ekran animasyonlu bekleme ekranı. */}
       <AwayScreen
         open={awayOpen || Boolean(awayUntil)}
@@ -1346,34 +1347,39 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             aria-label="Menüyü aç"
             aria-expanded={navOpen}
           >
-            <span /><span /><span />
+            <Icon name="menu" size={18} />
           </button>
           <div className="topbar-title">
-            <p className="eyebrow">CZAL SOFTWARE · ORDEXA STUDIOS</p>
-            <h2>{viewTitles[view] ?? 'Genel görünüm'}</h2>
+            <nav className="breadcrumb" aria-label="Konum">
+              <span>CZAL</span>
+              <Icon name="chevronRight" size={12} />
+              <span>{NAV_GROUPS.find((g) => g.items.some((i) => i.view === view))?.title ?? 'Panel'}</span>
+            </nav>
+            <h2>{viewTitles[view] ?? 'Panel özeti'}</h2>
           </div>
           <div className="topbar-actions">
             <LastUpdated stamp={lastSync} onRefresh={refreshNow} busy={syncing} />
+            <span className="topbar-sep" aria-hidden="true" />
             <button
               className="theme-toggle top help-toggle"
               aria-label="Klavye kısayolları"
               title="Klavye kısayolları (?)"
               onClick={() => setHelpOpen(true)}
-            >⌨️</button>
-            <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
+            ><Icon name="keyboard" /></button>
             <NotificationCenter
               request={request} items={items} assignments={assignments}
               staff={staff} meId={me?.id} go={go}
             />
-            {/* Masadan kalktım: uzaktayken nabız gibi atar (CSS: .away-toggle.is-away). */}
+            {/* Masadan kalktım: uzaktayken vurgulanır (CSS: .away-toggle.is-away). */}
             <button
               className={`theme-toggle top away-toggle ${awayUntil ? 'is-away' : ''}`}
               aria-label="Masadan kalktım"
               aria-pressed={Boolean(awayUntil)}
               title={awayUntil ? 'Masadan kalktım — ekranı aç' : 'Masadan kalktım (bekleme ekranı)'}
               onClick={() => setAwayOpen(true)}
-            >🧘</button>
-            <button className="theme-toggle top" aria-label="Tema değiştir" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>{theme === 'light' ? '🌙' : '☀️'}</button>
+            ><Icon name="away" /></button>
+            <button className="theme-toggle top" aria-label="Tema değiştir" title="Tema değiştir" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}><Icon name={theme === 'light' ? 'moon' : 'sun'} /></button>
+            <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
           </div>
         </header>
         {/* Mobil sayfa şeridi: masaüstünde gizli (CSS), telefonda sol menü
@@ -1392,26 +1398,13 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         {/* Alt Dock kaldırıldı: mobilde tek gezinme yolu MobileTabs şeridi. */}
         {/* API'ye ulaşılamıyorsa açık hata göster. */}
         {apiDown ? (
-          <div style={{
-            padding: '2rem',
-            textAlign: 'center',
-            color: '#dc2626',
-            background: '#fee2e2',
-            border: '1px solid #fecaca',
-            borderRadius: '8px',
-            maxWidth: '600px',
-            margin: '2rem auto',
-            lineHeight: '1.6',
-            whiteSpace: 'pre-wrap',
-            fontFamily: 'system-ui, sans-serif',
-          }}>
-            <h3 style={{marginTop: 0}}>⚠️ API sunucusuna ulaşılamadı</h3>
-            <pre>{apiDown}</pre>
-            <button onClick={() => window.location.reload()}
-              style={{marginTop: '1rem', padding: '0.5rem 1rem', background: '#2563eb', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer'}}
-            >
-              Sayfayı Yenile
-            </button>
+          <div className="api-down" role="alert">
+            <span className="api-down__icon"><Icon name="alert" size={20} /></span>
+            <div>
+              <h3>API sunucusuna ulaşılamadı</h3>
+              <pre>{apiDown}</pre>
+              <button className="primary-button small" onClick={() => window.location.reload()}>Sayfayı yenile</button>
+            </div>
           </div>
         ) : !booted ? (
           <ContentSkeleton slowHint={slowBoot} />
@@ -1474,23 +1467,18 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <>
             <div className="welcome-row">
               <div>
-                <h1>Tüm envanter.</h1>
+                <h1>Envanter</h1>
                 <p>{staff ? 'Ürün ekle, stok gir, zimmetle veya kaydı düzenle.' : 'Kulüpteki tüm ekipmanları buradan izleyebilirsin.'}</p>
               </div>
               <div className="export-buttons">
                 {staff && (
-                  <button onClick={() => openAddItem()} title="Ürün ekleme panelini aç">
-                    ＋ Ürün ekle
-                  </button>
-                )}
-                {staff && (
                   <button onClick={() => void addCategory()} title="Envanterdeki ürünleri gruplamak için yeni kategori">
-                    🏷️ Kategori ekle
+                    <Icon name="tag" size={14} /> Kategori ekle
                   </button>
                 )}
-                <button onClick={() => go('loans')}>🎒 Ödünç talepleri</button>
-                {staff && <button onClick={() => downloadCsv('inventory')}>⤓ Envanter CSV</button>}
-                {staff && <button onClick={() => downloadCsv('movements')}>⤓ Hareketler CSV</button>}
+                <button onClick={() => go('loans')}><Icon name="transfer" size={14} /> Ödünç talepleri</button>
+                {staff && <button onClick={() => downloadCsv('inventory')}><Icon name="download" size={14} /> Envanter CSV</button>}
+                {staff && <button onClick={() => downloadCsv('movements')}><Icon name="download" size={14} /> Hareketler CSV</button>}
               </div>
             </div>
             {/* Ürün ekleme: aç/kapa panel. Kapalıyken yer kaplamaz. */}
@@ -1507,9 +1495,9 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               />
             )}
             <section className="stats-grid">
-              <article className="stat-card accent"><span>TOPLAM VARLIK</span><strong>{items.length}</strong><small>{categories.length} kategori</small></article>
-              <article className="stat-card"><span>AKTİF ZİMMET</span><strong>{activeAssignments.length}</strong><small>iade bekleyen kayıt</small></article>
-              <article className="stat-card warning"><span>DÜŞÜK STOK</span><strong>{lowStockItems.length}</strong><small>minimumun altında</small></article>
+              <article className="stat-card"><span>Toplam varlık</span><strong>{items.length}</strong><small>{categories.length} kategori</small></article>
+              <article className="stat-card"><span>Aktif zimmet</span><strong>{activeAssignments.length}</strong><small>iade bekleyen kayıt</small></article>
+              <article className={`stat-card${lowStockItems.length ? ' warning' : ''}`}><span>Düşük stok</span><strong>{lowStockItems.length}</strong><small>minimumun altında</small></article>
             </section>
             <div className="panel">
               <div className="panel-head">
@@ -1525,6 +1513,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   </span>
                   <input
                   ref={searchRef}
+                  type="search"
+                  aria-label="Envanterde ara"
                   placeholder="Ürün, seri no veya kategori ara…  (/)"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -1544,9 +1534,9 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                     className="clear-filters"
                     onClick={() => { setSearch(''); setCategoryFilter('all'); setSortBy('name') }}
                     title="Arama ve filtreleri sıfırla"
-                  >✕ Filtreleri temizle</button>
+                  >Filtreleri temizle</button>
                 )}
-                <button onClick={() => setQrItem(visibleItems[0] ?? null)} disabled={visibleItems.length === 0}>▣ QR</button>
+                <button onClick={() => setQrItem(visibleItems[0] ?? null)} disabled={visibleItems.length === 0} title="Listedeki ilk ürünün QR etiketini aç"><Icon name="qr" size={14} /> QR</button>
               </div>
               </div>
               {/* Kısayollar yalnızca masaüstünde anlamlı: mobilde gizli. */}
@@ -1577,7 +1567,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                             <button onClick={() => void restock(i)}>Stok gir</button>
                             <button onClick={() => void consume(i)}>Çıkış</button>
                             <button onClick={() => openEdit(i)}>Düzenle</button>
-                            <button onClick={() => setQrItem(i)} title="QR etiket">▣</button>
+                            <button className="icon-only" onClick={() => setQrItem(i)} title="QR etiket" aria-label={`${i.name} için QR etiket`}><Icon name="qr" size={14} /></button>
                             {me?.role === 'admin' && (
                               <button className="danger-button" onClick={() => void deleteItem(i)}>Sil</button>
                             )}
@@ -1589,11 +1579,11 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                 </table>
                 {visibleItems.length === 0 && (
                   <div className="empty">
-                    <span className="empty-illustration" aria-hidden="true">🔍</span>
+                    <span className="empty-illustration" aria-hidden="true"><Icon name="search" size={18} /></span>
                     {items.length === 0
                       ? (staff
-                        ? 'Henüz ürün eklenmemiş. Yukarıdaki “Ürün ekle” panelini açıp ilk ekipmanı oluştur. 🧰'
-                        : 'Henüz ürün eklenmemiş. Ürün ekleme yetkisi senior ve admin rolünde. 🧰')
+                        ? 'Henüz ürün eklenmemiş. Yukarıdaki “Ürün ekle” panelini açıp ilk ekipmanı oluştur.'
+                        : 'Henüz ürün eklenmemiş. Ürün ekleme yetkisi senior ve admin rolünde.')
                       : (search
                         ? `“${search}” için sonuç bulunamadı. Yazımı kontrol et veya filtreleri temizle.`
                         : 'Bu kategoride ürün yok. Filtreyi değiştir ya da temizle.')}
@@ -1606,7 +1596,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                       <button
                         className="clear-filters"
                         onClick={() => { setSearch(''); setCategoryFilter('all'); setSortBy('name') }}
-                      >✕ Filtreleri temizle</button>
+                      >Filtreleri temizle</button>
                     )}
                   </div>
                 )}
@@ -1616,7 +1606,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <div className="panel">
               <div className="panel-head">
                 <div>
-                  <h2>🗄️ Raf düzeni</h2>
+                  <h2>Raf düzeni</h2>
                   <p className="muted">
                     Raf kodu yazan ürünler satır satır listelenir. Satıra tıkla: hangi gözde ne var gör.
                   </p>
@@ -1628,7 +1618,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               <div className="panel low-stock-panel">
                 <div className="panel-head">
                   <div>
-                    <h2>⚠️ Düşük stok uyarısı</h2>
+                    <h2>Düşük stok uyarısı</h2>
                     <p className="muted">Minimum stok seviyesinin altında kalan ürünler — yeni alış gerekiyor.</p>
                   </div>
                   {staff && <span className="role-badge senior">Toplam {lowStockItems.reduce((s, i) => s + (i.min_quantity - i.quantity), 0)} eksik adet</span>}
@@ -1658,7 +1648,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                       {a.returned_quantity ? `${remaining} / ${a.quantity} adet` : `${a.quantity} adet`}
                       {a.due_date && (
                         <small className={overdue ? 'danger-text' : 'muted'}>
-                          {' '}· {overdue ? '⏰ gecikti: ' : '📅 iade: '}{a.due_date}
+                          {' '}· {overdue ? 'gecikti: ' : 'iade: '}{a.due_date}
                         </small>
                       )}
                     </span>
@@ -1666,73 +1656,29 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   </article>
                 )
               })}
-              {activeAssignments.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🎒</span>Şu anda aktif zimmet yok — tüm ekipmanlar rafta. 👍</p>}
+              {activeAssignments.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true"><Icon name="transfer" size={18} /></span>Şu anda aktif zimmet yok — tüm ekipmanlar rafta.</p>}
             </div>
           </>
         ) : (
           <div className="overview-page">
             <section className="hello-strip">
               <div>
-                <p className="eyebrow">{today} · CZAL SOFTWARE</p>
-                <h1>Merhaba {(me?.full_name || me?.username || 'ekip').split(' ')[0]} 👋</h1>
-                <p className="muted">{staff ? 'Kulübün bugünkü nabzı: stok, zimmet ve son duyurular tek ekranda.' : 'Sendeki ekipmanlar ve kulüpteki son gelişmeler burada.'}</p>
+                <p className="eyebrow">{today}</p>
+                <h1>Merhaba, {(me?.full_name || me?.username || 'ekip').split(' ')[0]}</h1>
+                <p className="muted">{staff ? 'Stok, zimmet ve bekleyen işler tek ekranda.' : 'Sendeki ekipmanlar ve kulüpteki son gelişmeler.'}</p>
               </div>
-              <span className="hello-emblem" aria-hidden="true">OX</span>
             </section>
-            {/* Sayı kartları: React Bits MagicBento yüzeyi. Önce sadece
-                dört ham sayıydı; şimdi her kart "ne olduğu" cümlesini de
-                söylüyor ve imleçle kenarı aydınlanıyor. */}
-            <section className="bento-grid" aria-label="Özet">
-              {staff ? (
-                <>
-                  <BentoCard glowColor="rgba(91, 91, 246, .55)">
-                    <span className="bento-card__label">Varlık</span>
-                    <span className="bento-card__value">{items.length}</span>
-                    <p className="bento-card__desc">Envanterde kayıtlı toplam ürün.</p>
-                  </BentoCard>
-                  <BentoCard glowColor="rgba(18, 200, 224, .5)">
-                    <span className="bento-card__label">Zimmet</span>
-                    <span className="bento-card__value">{activeAssignments.length}</span>
-                    <p className="bento-card__desc">Şu an üyelerde duran ekipman.</p>
-                  </BentoCard>
-                  <BentoCard
-                    className={lowStockItems.length ? 'bento-card--accent' : ''}
-                    glowColor={lowStockItems.length ? 'rgba(224, 90, 68, .6)' : undefined}
-                  >
-                    <span className="bento-card__label">Düşük stok</span>
-                    <span className="bento-card__value">{lowStockItems.length}</span>
-                    <p className="bento-card__desc">
-                      {lowStockItems.length
-                        ? 'Minimum adedin altına inen ürünler — sipariş ver.'
-                        : 'Her ürün minimum adedinin üstünde.'}
-                    </p>
-                  </BentoCard>
-                  <BentoCard glowColor="rgba(123, 123, 255, .5)">
-                    <span className="bento-card__label">Üye</span>
-                    <span className="bento-card__value">{activeMembers.length}</span>
-                    <p className="bento-card__desc">Aktif kulüp üyesi sayısı.</p>
-                  </BentoCard>
-                </>
-              ) : (
-                <>
-                  <BentoCard glowColor="rgba(91, 91, 246, .55)">
-                    <span className="bento-card__label">Üzerimde</span>
-                    <span className="bento-card__value">{myActive.length}</span>
-                    <p className="bento-card__desc">Şu an sende duran ekipman.</p>
-                  </BentoCard>
-                  <BentoCard glowColor="rgba(18, 200, 224, .5)">
-                    <span className="bento-card__label">Kulüp ekipmanı</span>
-                    <span className="bento-card__value">{items.length}</span>
-                    <p className="bento-card__desc">Ödünç alabileceğin toplam ürün.</p>
-                  </BentoCard>
-                  <BentoCard glowColor="rgba(123, 123, 255, .5)">
-                    <span className="bento-card__label">Üye</span>
-                    <span className="bento-card__value">{activeMembers.length}</span>
-                    <p className="bento-card__desc">Kulüpte aktif olan kişi sayısı.</p>
-                  </BentoCard>
-                </>
-              )}
-            </section>
+            {/* Özet sayıları: yönetici için StatsBoard (sunucudaki /stats/overview)
+                aynı sayıları + bekleyen talep/açık arıza ile zaten veriyor.
+                Eskiden üstte aynı dört sayı BİR KEZ DAHA kart olarak çiziliyordu. */}
+            {!staff && (
+              <section className="stats-grid" aria-label="Özet">
+                <article className="stat-card accent"><span>Üzerimde</span><strong>{myActive.length}</strong><small>sende duran ekipman</small></article>
+                <article className="stat-card"><span>Kulüp ekipmanı</span><strong>{items.length}</strong><small>ödünç alınabilir ürün</small></article>
+                <article className="stat-card"><span>Üye</span><strong>{activeMembers.length}</strong><small>aktif kişi</small></article>
+              </section>
+            )}
+            {staff && <StatsBoard data={overviewStats} part="totals" />}
             {/* Hızlı işlemler: junior'da yalnızca kendi işi (ödünç + envanter). */}
             <section className="quick-actions" aria-label="Hızlı işlemler">
               <p className="quick-actions-title">Hızlı işlemler</p>
@@ -1740,31 +1686,23 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                 {/* Not: "Ürün ekle" kartı kaldırıldı — ekleme yalnızca
                     Envanter ekranındaki aç/kapa panelinden yapılır. */}
                 <button className="quick-card accent" onClick={() => go('loans')}>
-                  <span aria-hidden="true">🎒</span>
                   <strong>{staff ? 'Ödünç talepleri' : 'Ödünç iste'}</strong>
                   <small>{staff ? 'Talepleri onayla / reddet' : 'Stoktan talep oluştur'}</small>
                 </button>
                 {staff && (
                   <button className="quick-card" onClick={() => go('maintenance')}>
-                    <span aria-hidden="true">🔧</span>
-                    <strong>Arıza / bakım kaydı</strong>
+                      <strong>Arıza / bakım kaydı</strong>
                     <small>Ekipmanı bakıma al</small>
                   </button>
                 )}
                 {me?.role === 'admin' && (
                   <button className="quick-card" onClick={() => go('admin')}>
-                    <span aria-hidden="true">⚙</span>
-                    <strong>Yönetim paneli</strong>
+                      <strong>Yönetim paneli</strong>
                     <small>Başvuru, üye ve içerik</small>
                   </button>
                 )}
               </div>
             </section>
-            {staff && (
-              <Reveal motion={motion === 'on'}>
-                <StatsBoard request={request} motion={motion === 'on'} />
-              </Reveal>
-            )}
             <div className="split">
               <section className="panel">
                 <div className="panel-head">
@@ -1783,7 +1721,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                       <span className="status in_use">Sende</span>
                     </article>
                   ))}
-                  {myActive.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🎒</span>Üzerinde zimmetli ekipman yok.</p>}
+                  {myActive.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true"><Icon name="transfer" size={18} /></span>Üzerinde zimmetli ekipman yok.</p>}
                 </div>
               </section>
               <section className="panel">
@@ -1804,7 +1742,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                       <small className="muted">{p.date}</small>
                     </article>
                   ))}
-                  {feed.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">📭</span>Henüz yayınlanmış duyuru yok.</p>}
+                  {feed.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true"><Icon name="inbox" size={18} /></span>Henüz yayınlanmış duyuru yok.</p>}
                 </div>
               </section>
             </div>
@@ -1827,12 +1765,11 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                       <button onClick={() => void restock(i)}>Stok gir</button>
                     </article>
                   ))}
-                  {lowStockItems.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">✅</span>Tüm stoklar güvenli seviyede.</p>}
+                  {lowStockItems.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true"><Icon name="check" size={18} /></span>Tüm stoklar güvenli seviyede.</p>}
                 </div>
               </section>
             )}
-            {/* Aynı hedefler soldaki menüde de var: tekrar şeridi kaldırıldı
-                (arayüzü sadeleştirmek için — menü yeterli). */}
+            {staff && <StatsBoard data={overviewStats} part="charts" />}
           </div>
         )}
           </>
@@ -1842,10 +1779,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       {dialog}
       {formDialog}
       {showAssignModal && selectedItem && (
-        <div className="modal-backdrop">
-          <div className="modal">
-            <button className="modal-close" onClick={() => setShowAssignModal(false)}>×</button>
-            <h2>Zimmet oluştur</h2>
+        <ModalShell title="Zimmet oluştur" onClose={() => setShowAssignModal(false)}>
+            <p className="hint modal-sub"><strong>{selectedItem.name}</strong> · stokta {selectedItem.quantity} adet</p>
             <form onSubmit={createAssignment}>
               <label>Üye
                 <select value={assignUserId} onChange={(e) => setAssignUserId(e.target.value)} required>
@@ -1860,17 +1795,13 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               <label>Son iade tarihi (opsiyonel)
                 <input type="date" value={assignDueDate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setAssignDueDate(e.target.value)} />
               </label>
-              <p className="hint">📅 Son iade tarihi verirsen gecikme olduğunda panelde kırmızı uyarı çıkar.</p>
+              <p className="hint">Son iade tarihi verirsen gecikme olduğunda panelde kırmızı uyarı çıkar.</p>
               <button className="primary-button">Kaydet</button>
             </form>
-          </div>
-        </div>
+        </ModalShell>
       )}
       {qrItem && (
-        <div className="modal-backdrop" onClick={() => setQrItem(null)}>
-          <div className="modal qr-modal" onClick={(e) => e.stopPropagation()}>
-            <button className="modal-close" onClick={() => setQrItem(null)}>×</button>
-            <h2>QR etiket</h2>
+        <ModalShell title="QR etiket" className="qr-modal" onClose={() => setQrItem(null)} closeOnBackdrop>
             <p className="hint">Bu kodu telefondan okutarak ürün sayfasına ve hızlı zimmet ekranına ulaş.</p>
             <div className="qr-holder">
               <QRCodeSVG
@@ -1885,17 +1816,13 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <p className="qr-value"><code>{qrItem.serial_number || `KLUP-${qrItem.id}`}</code></p>
             <p className="muted"><strong>{qrItem.name}</strong> · {qrItem.quantity} adet · {statusLabels[qrItem.status]}</p>
             <div className="row-actions">
-              <button onClick={() => window.print()}>🖨️ Yazdır</button>
+              <button onClick={() => window.print()}><Icon name="printer" size={14} /> Yazdır</button>
               <button onClick={() => { setSelectedItem(qrItem); setShowAssignModal(true); setQrItem(null) }}>Zimmetle</button>
             </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
       {editItem && (
-        <div className="modal-backdrop">
-          <div className="modal">
-            <button className="modal-close" onClick={() => setEditItem(null)}>×</button>
-            <h2>Ürünü düzenle</h2>
+        <ModalShell title="Ürünü düzenle" onClose={() => setEditItem(null)}>
             <form onSubmit={saveItem}>
               <label>Ürün adı<input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required /></label>
               <label>Minimum stok<input type="number" min="0" value={editForm.min_quantity} onChange={(e) => setEditForm({ ...editForm, min_quantity: Number(e.target.value) })} required /></label>
@@ -1929,16 +1856,15 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                     </p>
                   )
                 } catch {
-                  return <p className="hint warning">⚠️ JSON geçerli değil; kaydederken boş olur.</p>
+                  return <p className="hint warning">JSON geçerli değil; kaydederken boş olur.</p>
                 }
               })()}
-              <p className="hint">💻 Bilgisayar/kamera gibi ürünler için CPU, RAM, GPU, disk gibi bilgileri JSON olarak yaz.</p>
-              <p className="hint">🖼️ Görsel internetten link olarak eklenir — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılırsa kaldırılır.</p>
-              <p className="hint">🔢 Stok sayısı bu formda <b>güncellenmez</b>: miktar yalnızca “Stok gir” / “Çıkış” hareketleriyle değişir ve her değişim kayda geçer. Şu anki miktar: <b>{editItem.quantity}</b> adet.</p>
+              <p className="hint">Bilgisayar/kamera gibi ürünler için CPU, RAM, GPU, disk gibi bilgileri JSON olarak yaz.</p>
+              <p className="hint">Görsel internetten link olarak eklenir — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılırsa kaldırılır.</p>
+              <p className="hint">Stok sayısı bu formda <b>güncellenmez</b>: miktar yalnızca “Stok gir” / “Çıkış” hareketleriyle değişir ve her değişim kayda geçer. Şu anki miktar: <b>{editItem.quantity}</b> adet.</p>
               <button className="primary-button">Kaydet</button>
             </form>
-          </div>
-        </div>
+        </ModalShell>
       )}
       {/* Yüzen sohbet: haftalık (pazartesi temizlenir), kulüp + ekipler */}
       <ChatWidget request={request} me={me} staff={staff} askConfirm={askConfirm}
@@ -1964,7 +1890,6 @@ function ClubFeed({ feed, staff }: ClubProps) {
     <div className="club-page">
       <section className="club-hero">
         <div>
-          <p className="eyebrow">CZAL SOFTWARE TOPLULUĞU</p>
           <h1>Kulüp akışı</h1>
           <p className="muted">Duyurular ve başarılar — hepsi tek akışta.</p>
         </div>
@@ -1973,7 +1898,7 @@ function ClubFeed({ feed, staff }: ClubProps) {
         </div>
       </section>
       {staff && drafts.length > 0 && (
-        <p className="draft-note">📝 {drafts.length} taslak/arşiv kaydı burada görünmez — yönetim panelinden yayınlayabilirsin.</p>
+        <p className="draft-note">{drafts.length} taslak/arşiv kaydı burada görünmez — yönetim panelinden yayınlayabilirsin.</p>
       )}
       {/* Duyuru akışı: her kart başlığına tıklanınca açılıp kapanır (akordiyon).
           Önce buton sadece `content` doluyken çıkıyordu; içeriği boş duyurularda
@@ -2012,7 +1937,7 @@ function ClubFeed({ feed, staff }: ClubProps) {
           )
         })}
         {feed.length === 0 && (
-          <p className="empty"><span className="empty-illustration" aria-hidden="true">📣</span>Henüz yayınlanmış duyuru veya başarı yok. İlk duyuru yayınlandığında burada olacak.</p>
+          <p className="empty"><span className="empty-illustration" aria-hidden="true"><Icon name="megaphone" size={18} /></span>Henüz yayınlanmış duyuru veya başarı yok. İlk duyuru yayınlandığında burada olacak.</p>
         )}
       </section>
     </div>
@@ -2050,7 +1975,6 @@ function CodeArchivePage({ request }: { request: (path: string, options?: Reques
     <div className="code-page">
       <section className="club-hero">
         <div>
-          <p className="eyebrow">CZAL SOFTWARE · KOD ARŞİVİ</p>
           <h1>Kod arşivi</h1>
           <p className="muted">
             Kulüp depoları ve projeleri — kopyalayıp kendi çalışman üzerine kur.
@@ -2113,7 +2037,7 @@ function CodeArchivePage({ request }: { request: (path: string, options?: Reques
         {loading && <p className="muted">Kod arşivi yükleniyor…</p>}
         {!loading && filtered.length === 0 && (
           <p className="empty">
-            <span className="empty-illustration" aria-hidden="true">🗂️</span>
+            <span className="empty-illustration" aria-hidden="true"><Icon name="code" size={18} /></span>
             {codes.length === 0
               ? 'Henüz kod kaydı yok. Kulüp projeleri eklendiğinde burada görünecek.'
               : 'Aramana uyan kayıt yok. Farklı bir kelime dene.'}
@@ -2303,11 +2227,10 @@ function ShowroomPage({
     <div className="showroom-page">
       <section className="club-hero">
         <div>
-          <p className="eyebrow">CZAL SOFTWARE · KULÜP VITRİNİ</p>
           <h1>Vitrin</h1>
           <p className="muted">
             Modeli sürükleyerek döndür (telefonda parmağınla). Yakınlaştırmak için
-            iki parmağını aç-kapat ya da alttaki ➕ ➖ düğmelerini kullan.
+            iki parmağını aç-kapat ya da alttaki düğmelerini kullan.
             ⤢ ile modeli sığdır.
           </p>
         </div>
@@ -2331,7 +2254,7 @@ function ShowroomPage({
       <section className="panel showroom-models">
         <div className="panel-head">
           <div>
-            <h2>🚗 Model seç</h2>
+            <h2>Model seç</h2>
             <p className="muted">{model.hint}</p>
           </div>
         </div>
@@ -2344,7 +2267,7 @@ function ShowroomPage({
               aria-pressed={m.id === model.id}
               title={m.hint}
             >
-              <span aria-hidden="true">{m.icon}</span>
+              <span aria-hidden="true"><Icon name="cube" /></span>
               {m.label}
               {/* Boyut rozeti: kullanici "gec yukleniyor" dedi; 8 MB ustu
                   modelin secildigini ANLASIN diye isaretlenir. */}
@@ -2372,7 +2295,7 @@ function ShowroomPage({
         <section className="panel showroom-upload">
           <div className="panel-head">
             <div>
-              <h2>📤 Model yükle (.glb)</h2>
+              <h2>Model yükle (.glb)</h2>
               <p className="muted">
                 Kulübünüzün robot modelini yükleyip vitrinde inceleyin.
                 En fazla 25&nbsp;MB. Dosya veritabanında saklanır, sunucu
@@ -2396,7 +2319,7 @@ function ShowroomPage({
                 const sonuc = await request('/api/v1/showroom/uploaded', {
                   method: 'POST', body: govde,
                 })
-                setUploadMsg(`✅ “${sonuc.name}” yüklendi (${Math.round(sonuc.boyut / 1024)} KB).`)
+                setUploadMsg(`“${sonuc.name}” yüklendi (${Math.round(sonuc.boyut / 1024)} KB).`)
                 setDosya(null); setAd(''); setAciklama('')
                 void yuklenenleriYenile()
               } catch (err) {
@@ -2442,7 +2365,7 @@ function ShowroomPage({
                     onClick={() => { setYuklenenMi(String(m.id)); setModelId(String(m.id)) }}
                     title={m.description ?? m.name}
                   >
-                    <span aria-hidden="true">🤖</span> {m.name}
+                    <Icon name="robot" /> {m.name}
                   </button>
                   <small className="muted">{Math.round(m.boyut / 1024)} KB</small>
                   <button
@@ -2512,7 +2435,6 @@ function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
     <div className="team-page">
       <section className="club-hero">
         <div>
-          <p className="eyebrow">CZAL SOFTWARE EKİBİ</p>
           <h1>Ekip rehberi</h1>
           <p className="muted">
             Ekipler ve ekiplerdeki üyeler. Aramak için yazmaya başla; bölüm
@@ -2568,7 +2490,7 @@ function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
       ))}
       {filtered.length === 0 && (
         <p className="empty">
-          <span className="empty-illustration" aria-hidden="true">👥</span>
+          <span className="empty-illustration" aria-hidden="true"><Icon name="team" size={18} /></span>
           {query ? `"${query}" için eşleşen üye yok.` : (me ? 'Üye kayıtları henüz oluşturulmadı — admin üyeleri eklediğinde burada görünecek.' : 'Üye listesi mevcut değil.')}
         </p>
       )}
@@ -2593,7 +2515,7 @@ function PwaInstallHint() {
   const close = () => { localStorage.setItem('pwa_hint_dismissed', '1'); setDismissed(true) }
   return (
     <div className="pwa-hint" role="status">
-      <span>📲 Siteyi telefonuna ekle — çevrimdışı da açılsın.</span>
+      <span>Siteyi telefonuna ekle — çevrimdışı da açılsın.</span>
       <button className="primary-button small" onClick={async () => {
         deferred.prompt()
         await deferred.userChoice
@@ -2617,10 +2539,10 @@ function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
   const othersOpen = assignments.filter((a) => !a.returned_at && a.user_id !== me?.id)
   const today = new Date().toISOString().slice(0, 10)
   const viewNames: Record<string, string> = {
-    inventory: '□ Envanter', plans: '📅 Planlar', board: '🤝 Ekip panosu',
-    club: '📣 Kulüp akışı', members: '🪪 Üyeler', loans: '🎒 Ödünç talepleri',
-    maintenance: '🔧 Bakım', map: '🧭 Kulüp alanları', admin: '⚙ Yönetim paneli',
-    team: '👥 Ekip rehberi', settings: '👤 Ayarlar', code: '🗂 Kod arşivi',
+    inventory: '□ Envanter', plans: 'Planlar', board: 'Ekip panosu',
+    club: 'Kulüp akışı', members: 'Üyeler', loans: 'Ödünç talepleri',
+    maintenance: 'Bakım', map: 'Kulüp alanları', admin: 'Yönetim paneli',
+    team: 'Ekip rehberi', settings: 'Ayarlar', code: 'Kod arşivi',
   }
   const lateOnes = othersOpen.filter((a) => a.due_date && a.due_date < today)
   return (
@@ -2628,7 +2550,6 @@ function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
       <Reveal motion={true}>
         <section className="club-hero">
           <div>
-            <p className="eyebrow">CZAL SOFTWARE · DEVAM ET</p>
             <h1>Kaldığın yer</h1>
             <p className="muted">Sende ne var, kulüpte ne bekliyor? Tek ekrandan devam et.</p>
           </div>
@@ -2643,7 +2564,7 @@ function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
         <Reveal motion={true}>
           <div className="panel">
             <div className="panel-head">
-              <div><h2>🎒 Sende duranlar</h2><p className="muted">{myOpen.length} zimmet</p></div>
+              <div><h2>Sende duranlar</h2><p className="muted">{myOpen.length} zimmet</p></div>
             </div>
             <div className="admin-list">
               {myOpen.map((a) => (
@@ -2665,7 +2586,7 @@ function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
         <Reveal motion={true}>
           <div className="panel">
             <div className="panel-head">
-              <div><h2>⏳ Gecikenler</h2><p className="muted">İade tarihi geçmiş zimmetler</p></div>
+              <div><h2>Gecikenler</h2><p className="muted">İade tarihi geçmiş zimmetler</p></div>
             </div>
             <div className="admin-list">
               {lateOnes.map((a) => (
@@ -2676,14 +2597,14 @@ function ResumePanel({ items, assignments, users, me, lastView, onJump }: {
                   </span>
                 </article>
               ))}
-              {lateOnes.length === 0 && <p className="empty">Geciken zimmet yok 🎉</p>}
+              {lateOnes.length === 0 && <p className="empty">Geciken zimmet yok</p>}
             </div>
           </div>
         </Reveal>
         <Reveal motion={true}>
           <div className="panel">
             <div className="panel-head">
-              <div><h2>🧭 Kaldığın yer</h2><p className="muted">Son açtığın sayfa</p></div>
+              <div><h2>Kaldığın yer</h2><p className="muted">Son açtığın sayfa</p></div>
             </div>
             <p className="hint">
               {lastView && viewNames[lastView]
@@ -2778,7 +2699,7 @@ function MembersPage({ directory, me, request, veriSurumu }: { directory: Direct
           method: 'POST', body: JSON.stringify({ user_id: userId }),
         })
         setTeamOf((h) => ({ ...h, [userId]: [...new Set([...(h[userId] ?? []), teamId])] }))
-        setFlash('✅ Ekip üyeliği eklendi.')
+        setFlash('Ekip üyeliği eklendi.')
       } else {
         await request(`/api/v1/teams/${teamId}/members/${userId}`, { method: 'DELETE' })
         setTeamOf((h) => ({ ...h, [userId]: (h[userId] ?? []).filter((x) => x !== teamId) }))
@@ -2811,7 +2732,6 @@ function MembersPage({ directory, me, request, veriSurumu }: { directory: Direct
     <div className="members-page">
       <section className="club-hero">
         <div>
-          <p className="eyebrow">CZAL SOFTWARE · KULÜP NÜFUSU</p>
           <h1>Üyeler</h1>
           <p className="muted">Kulüpteki onaylı üyeler, görevleri ve rolleri. E-posta ve telefon bilgileri gizli tutulur.</p>
         </div>
@@ -2883,7 +2803,7 @@ function MembersPage({ directory, me, request, veriSurumu }: { directory: Direct
                       onClick={() => setOpenFor(openFor === m.id ? null : m.id)}
                       aria-expanded={openFor === m.id}
                     >
-                      {(teamOf[m.id] ?? []).length > 0 ? '⚙️ Ekipleri düzenle' : '👥 Ekiplere ekle'}
+                      {(teamOf[m.id] ?? []).length > 0 ? 'Ekipleri düzenle' : 'Ekiplere ekle'}
                     </button>
                     {openFor === m.id && (
                       <div className="team-picker" role="group" aria-label="Ekip seç">
@@ -2896,7 +2816,7 @@ function MembersPage({ directory, me, request, veriSurumu }: { directory: Direct
                               disabled={busyUser === m.id}
                               onClick={() => void toggleTeam(m.id, t.id, !ekli)}
                             >
-                              {ekli ? '✓ ' : '➕ '}{t.name}
+                              {ekli ? '' : ''}{t.name}
                             </button>
                           )
                         })}
@@ -2910,7 +2830,7 @@ function MembersPage({ directory, me, request, veriSurumu }: { directory: Direct
         </div>
         {filtered.length === 0 && (
           <p className="empty">
-            <span className="empty-illustration" aria-hidden="true">🪪</span>
+            <span className="empty-illustration" aria-hidden="true"><Icon name="members" size={18} /></span>
             {directory.length === 0
               ? 'Henüz onaylı üye yok. Başvurular yönetim panelinden onaylandıkça burada görünecek.'
               : 'Aramana uyan üye yok. Farklı bir kelime dene.'}
@@ -3034,7 +2954,7 @@ function TeamBoard({ staff, me, users, request, setNotice, setError, veriSurumu 
       })
       setTeams((prev) => [...prev, team])
       setTeamId(team.id)
-      setNotice(`“${team.name}” ekibi kuruldu 🤝`)
+      setNotice(`“${team.name}” ekibi kuruldu`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ekip kurulamadı.')
     }
@@ -3053,7 +2973,7 @@ function TeamBoard({ staff, me, users, request, setNotice, setError, veriSurumu 
           due_date: taskForm.due_date || null,
         }),
       })
-      setNotice('Görev verildi ✅ Ekip panosuna düştü.')
+      setNotice('Görev verildi Ekip panosuna düştü.')
       setTaskForm({ title: '', description: '', due_date: '' })
       setShowTaskForm(false)
       await refreshBoard(teamId)
@@ -3083,7 +3003,7 @@ function TeamBoard({ staff, me, users, request, setNotice, setError, veriSurumu 
       // listesinden düşer — böylece ilerleme kaydı kaybolmaz.
       if (Number(payload.progress) >= 100) {
         setTasks((prev) => prev.filter((t) => t.id !== task.id))
-        setNotice(`🎉 “${task.title}” tamamlandı ve panodan kaldırıldı.`)
+        setNotice(`“${task.title}” tamamlandı ve panodan kaldırıldı.`)
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Görev güncellenemedi.')
@@ -3194,7 +3114,6 @@ return (
     <div className="board-page">
       <section className="club-hero">
         <div>
-          <p className="eyebrow">CZAL SOFTWARE · EKİP PANOSU</p>
           <h1>Ekip panosu</h1>
           <p className="muted">Görevi ver, ilerlemeyi paylaş, yer tanınan süreyi takip et ve ekip içinde konuş.</p>
         </div>
@@ -3207,7 +3126,7 @@ return (
       {loading && <p className="muted">Ekipler yükleniyor…</p>}
       {!loading && teams.length === 0 && (
         <p className="empty">
-          <span className="empty-illustration" aria-hidden="true">🤝</span>
+          <span className="empty-illustration" aria-hidden="true"><Icon name="tasks" size={18} /></span>
           Henüz ekip kurulmamış.
           {staff ? ' “+ Ekip kur” ile ilk ekibi oluştur; ardından görev ver ve akışı başlat.' : ''}
         </p>
@@ -3245,7 +3164,7 @@ return (
             <section className="panel team-members-panel">
               <div className="panel-head">
                 <div>
-                  <h2>👥 {selected.name} ekibi</h2>
+                  <h2>{selected.name} ekibi</h2>
                   <p className="muted">
                     Ekip sohbetini ve görevleri yalnız bu kişiler görür.
                   </p>
@@ -3296,7 +3215,7 @@ return (
           <section className="panel tasks-panel">
             <div className="panel-head">
               <div>
-                <h2>📋 Görevler</h2>
+                <h2>Görevler</h2>
                 <p className="muted">{selected.description || `${selected.name} ekibinin görevleri`}</p>
               </div>
               {staff && (
@@ -3330,17 +3249,17 @@ return (
                     <header>
                       <strong>{t.title}</strong>
                       <span className={`task-status ${t.status}`}>
-                        {t.status === 'done' ? '✅ Tamamlandı' : t.status === 'in_progress' ? '▶️ Devam ediyor' : '🆕 Açık'}
+                        {t.status === 'done' ? 'Tamamlandı' : t.status === 'in_progress' ? '▶️ Devam ediyor' : '🆕 Açık'}
                       </span>
                     </header>
                     {t.description && <p>{t.description}</p>}
                     <footer className="task-meta">
                       {t.due_date ? (
                         <small className={`due ${left != null && left < 0 ? 'overdue' : ''}`}>
-                          🗓 {t.due_date} · {left == null ? '' : left < 0 ? `${Math.abs(left)} gün gecikti ⚠️` : left === 0 ? 'son gün!' : `${left} gün kaldı`}
+                          {t.due_date} · {left == null ? '' : left < 0 ? `${Math.abs(left)} gün gecikti` : left === 0 ? 'son gün!' : `${left} gün kaldı`}
                         </small>
                       ) : (
-                        <small className="due muted">⏱ Süre belirtilmemiş</small>
+                        <small className="due muted">Süre belirtilmemiş</small>
                       )}
                       {me?.role === 'admin' && (
                         <button className="link-button" onClick={() => void removeTask(t)}>Sil</button>
@@ -3357,7 +3276,7 @@ return (
                       className="primary-button small task-done-btn"
                       onClick={() => void patchTask(t, { progress: 100, status: 'done' })}
                     >
-                      ✓ Tamamlandı
+                      Tamamlandı
                     </button>
                   </>
                 )
@@ -3369,8 +3288,8 @@ return (
                     actions={
                       canManage
                         ? [
-                            { id: 'archive', label: 'Arşiv', icon: '🗄️' },
-                            { id: 'delete', label: 'Sil', icon: '🗑️', dismiss: true },
+                            { id: 'archive', label: 'Arşiv' },
+                            { id: 'delete', label: 'Sil', icon: <Icon name="trash" />, dismiss: true },
                           ]
                         : []
                     }
@@ -3379,7 +3298,7 @@ return (
                       // kullanıcıya bildiriyoruz. Sil ise mevcut uçta.
                       if (a.id === 'archive') {
                         void patchTask(t, { status: 'done', progress: 100 })
-                        setNotice(`“${t.title}” arşivlendi 🗄️`)
+                        setNotice(`“${t.title}” arşivlendi`)
                       } else if (a.id === 'delete') {
                         void removeTask(t)
                       }
@@ -3391,7 +3310,7 @@ return (
               })}
               {tasks.length === 0 && (
                 <p className="empty">
-                  <span className="empty-illustration" aria-hidden="true">🎯</span>
+                  <span className="empty-illustration" aria-hidden="true"><Icon name="tasks" size={18} /></span>
                   {staff ? 'Bu ekibe henüz görev verilmedi. “+ Görev ver” ile başla.' : 'Ekibe henüz görev verilmedi.'}
                 </p>
               )}
@@ -3408,7 +3327,7 @@ return (
                   aria-expanded={chatPanelOpen}
                   aria-controls="team-chat-body"
                 >
-                  <h2>💬 Duyurular & konuşmalar</h2>
+                  <h2>Duyurular & konuşmalar</h2>
                   <p className="muted">
                     {chatPanelOpen
                       ? 'Ekip içi mesajlar ve ekibe özel duyurular.'
@@ -3432,14 +3351,14 @@ return (
               {messages.map((m) => (
                 <article className={`chat-item ${m.kind}`} key={m.id}>
                   <header>
-                    <strong>{m.kind === 'announcement' ? '📣 Duyuru · ' : ''}{authorName(m.user_id)}</strong>
+                    <strong>{m.kind === 'announcement' ? 'Duyuru · ' : ''}{authorName(m.user_id)}</strong>
                     <small>{new Date(m.created_at).toLocaleString('tr-TR')}</small>
                   </header>
                   <p>{m.content}</p>
                 </article>
               ))}
               {messages.length === 0 && (
-                <p className="empty"><span className="empty-illustration" aria-hidden="true">💬</span>Henüz mesaj yok — ilk mesajı sen yaz.</p>
+                <p className="empty"><span className="empty-illustration" aria-hidden="true"><Icon name="chat" size={18} /></span>Henüz mesaj yok — ilk mesajı sen yaz.</p>
               )}
             </div>
             <form className="chat-form" onSubmit={sendMessage}>
@@ -3454,7 +3373,7 @@ return (
                 {staff && (
                   <label className="check">
                     <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.currentTarget.checked)} />
-                    📣 Duyuru olarak paylaş
+                    Duyuru olarak paylaş
                   </label>
                 )}
                 <button className="primary-button" disabled={busy || !msgText.trim()}>Gönder →</button>
@@ -3504,9 +3423,9 @@ function PlansPage({ plans, staff }: { plans: Plan[]; staff: boolean }) {
   const [filter, setFilter] = useState<'all' | Plan['status']>('all')
   const shown = filter === 'all' ? plans : plans.filter((p) => p.status === filter)
   const meta: Record<Plan['status'], { label: string; cls: string }> = {
-    planned: { label: '📅 Planlandı', cls: 'planned' },
+    planned: { label: 'Planlandı', cls: 'planned' },
     active: { label: '▶️ Devam ediyor', cls: 'active' },
-    done: { label: '✅ Tamamlandı', cls: 'done' },
+    done: { label: 'Tamamlandı', cls: 'done' },
   }
   const range = (p: Plan) => {
     if (p.start_date && p.end_date) return `${p.start_date} → ${p.end_date}`
@@ -3518,7 +3437,6 @@ function PlansPage({ plans, staff }: { plans: Plan[]; staff: boolean }) {
     <div className="plans-page">
       <section className="club-hero">
         <div>
-          <p className="eyebrow">CZAL SOFTWARE · YOL HARİTASI</p>
           <h1>Planlar & etkinlikler</h1>
           <p className="muted">Bu ay ne yapıyoruz, sırada ne var? Kulübün güncel planları ve etkinlik takvimi.</p>
         </div>
@@ -3564,7 +3482,7 @@ function PlansPage({ plans, staff }: { plans: Plan[]; staff: boolean }) {
         })}
         {shown.length === 0 && (
           <p className="empty">
-            <span className="empty-illustration" aria-hidden="true">📅</span>
+            <span className="empty-illustration" aria-hidden="true"><Icon name="calendar" size={18} /></span>
             {plans.length === 0
               ? <>Henüz plan eklenmemiş.
                 {staff ? ' Yönetim panelindeki “Planlar” sekmesinden ilk planı ekleyebilirsin.' : ' Yeni planlar burada görünecek.'}</>
@@ -3598,7 +3516,7 @@ function AchievementSlider({ items, autoplay }: { items: Publication[]; autoplay
           onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
         />
         <div className="slider-caption">
-          <small>🏆 Başarı · {current.date}</small>
+          <small>Başarı · {current.date}</small>
           <h3>{current.title}</h3>
           <p>{current.summary}</p>
         </div>
@@ -3658,10 +3576,9 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
   }, [])
   return (
     <main className="public-home">
-      {/* Tıklama kıvılcımları (React Bits ClickSpark): sayfanın tamamında hissedilir. */}
-      <ClickSpark sparkColor="rgba(255, 158, 90, 0.9)" sparkCount={7} sparkRadius={16} sparkSize={9}>
+      {/* Tıklama kıvılcımı efekti kaldırıldı (dekoratif, işlevsiz). */}
       <nav className="public-nav">
-        <span className="brand-badge"><span className="brand-mark">OX</span><span className="brand-text">ORDEXA <em>Studios</em></span></span>
+        <span className="brand-badge"><span className="brand-mark">CZ</span><span className="brand-text">CZAL <em>Software</em></span></span>
         <div className="public-links">
           {/* "Planlar" ve "Projeler" bağlantıları kaldırıldı: bölümler
               yeni adlarını aldı (Başarılar / Etkinlikler). */}
@@ -3675,7 +3592,7 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
             title="Giriş yapmadan tema değiştir"
             aria-label="Tema değiştir"
           >
-            {theme === 'light' ? '🌙 Koyu tema' : '☀️ Açık tema'}
+            <Icon name={theme === 'light' ? 'moon' : 'sun'} /> {theme === 'light' ? 'Koyu tema' : 'Açık tema'}
           </button>
         )}
         {loggedIn ? (
@@ -3686,36 +3603,28 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
       </nav>
       <section className="hero-section">
         <div className="hero-copy">
-          <span className="pill">● CZAL Software için geliştirildi</span>
+          <span className="pill">Kulüp envanter ve operasyon platformu</span>
           <h1>Kulübün<br /><em>üretim alanı.</em></h1>
           <p>Ekipman, stok, zimmet ve kulüp içeriğini sade bir çalışma alanında bir araya getir.</p>
           <div className="hero-actions">
-            {/* Ana CTA: imleci takip eden specular parlama (React Bits Specular). */}
-            <SpecularButton onClick={onLogin}>
-              {loggedIn ? 'Panele dön →' : 'Sisteme giriş yap →'}
-            </SpecularButton>
+            <button className="primary-button" onClick={onLogin}>
+              {loggedIn ? 'Panele dön' : 'Sisteme giriş yap'} <Icon name="chevronRight" size={14} />
+            </button>
           </div>
           <dl className="hero-stats">
             <div><dt>{statsReady ? announcements.length : '…'}</dt><dd>duyuru</dd></div>
             <div><dt>{statsReady ? achievements.length : '…'}</dt><dd>başarı</dd></div>
             {/* Planlar üyelere özel; sayı vermek yerine kapı rozeti gösterilir. */}
-            <div><dt aria-hidden="true">🔒</dt><dd>üyelere özel takvim</dd></div>
+            <div><dt aria-hidden="true"><Icon name="lock" size={22} /></dt><dd>üyelere özel takvim</dd></div>
           </dl>
-        </div>
-        <div className="hero-art">
-          <span className="glow glow-one" />
-          <span className="glow glow-two" />
-          <span className="orbit orbit-one" />
-          <span className="orbit orbit-two" />
-          <span className="hero-mark">OX</span>
         </div>
       </section>
       <section className="feature-grid">
         {/* Kart adları sadeleştirildi: Stok / Zimmet / Üyelik / Vitrin. */}
-        <article className="feature-card"><span className="feature-icon">◈</span><h3>Stok</h3><p>Ürün, konum ve minimum stok takibini tek ekrandan yönet.</p></article>
-        <article className="feature-card"><span className="feature-icon">⇄</span><h3>Zimmet</h3><p>Üyelerin aldıkları envanterler kayıt altında.</p></article>
-        <article className="feature-card"><span className="feature-icon">✓</span><h3>Üyelik</h3><p>Üyeler adminlerin onayıyla katılabilir.</p></article>
-        <article className="feature-card"><span className="feature-icon">⌘</span><h3>Vitrin</h3><p>Duyurular, başarılar ve yaklaşan etkinlikler herkese açık.</p></article>
+        <article className="feature-card"><span className="feature-icon"><Icon name="package" size={18} /></span><h3>Stok</h3><p>Ürün, konum ve minimum stok takibini tek ekrandan yönet.</p></article>
+        <article className="feature-card"><span className="feature-icon"><Icon name="transfer" size={18} /></span><h3>Zimmet</h3><p>Üyelerin aldıkları envanterler kayıt altında.</p></article>
+        <article className="feature-card"><span className="feature-icon"><Icon name="check" size={18} /></span><h3>Üyelik</h3><p>Üyeler adminlerin onayıyla katılabilir.</p></article>
+        <article className="feature-card"><span className="feature-icon"><Icon name="megaphone" size={18} /></span><h3>Vitrin</h3><p>Duyurular, başarılar ve yaklaşan etkinlikler herkese açık.</p></article>
       </section>
       <section className="content-preview" id="basarilar">
         <h2>Başarılar</h2>
@@ -3727,7 +3636,7 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
                 <img className="card-image" src={x.image_url} alt="" loading="lazy"
                   onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
               )}
-              <small>📣 {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p>
+              <small>Duyuru · {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p>
             </article>
           ))}
           {achievements.map((x) => (
@@ -3736,7 +3645,7 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
                 <img className="card-image" src={x.image_url} alt="" loading="lazy"
                   onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
               )}
-              <small>🏆 Başarı · {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p>
+              <small>Başarı · {x.date}</small><h3>{x.title}</h3><p>{x.summary}</p>
             </article>
           ))}
           {announcements.length === 0 && achievements.length === 0 && (
@@ -3767,7 +3676,6 @@ export function PublicHome({ onLogin, onEnter, loggedIn, autoplay, theme, onTogg
         <a className="primary-button contact-button" href="mailto:ordexastudios@gmail.com?subject=Kulüp%20Envanter%20—%20İletişim">ORDEXA</a>
         <p className="muted" style={{ marginTop: 18 }}>CZAL Software için Ordexa Studios tarafından geliştirildi · © 2026</p>
       </footer>
-      </ClickSpark>
     </main>
   )
 }
@@ -3859,7 +3767,7 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
       </div>
       <div className="settings-grid">
         <form className="settings-card" onSubmit={saveProfile}>
-          <h2>👤 Profil bilgileri</h2>
+          <h2>Profil bilgileri</h2>
           <p className="muted">Kullanıcı adın ve rolün değişmez. Diğer alanları güncelleyebilirsin.</p>
           <label>Kullanıcı adı<input value={me?.username ?? ''} disabled /></label>
           <label>Rol<input value={roleName(me?.role)} disabled /></label>
@@ -3887,7 +3795,7 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
           <button className="primary-button">Kaydet</button>
         </form>
         <form className="settings-card" onSubmit={changePassword}>
-          <h2>🔑 Şifre değiştir</h2>
+          <h2>Şifre değiştir</h2>
           <label className="pw-label" htmlFor="settings-new-password">Yeni şifre (en az 8 karakter)</label>
           <span className="password-wrap">
             <input
@@ -3908,17 +3816,17 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
               aria-label={showPw ? 'Şifreyi gizle' : 'Şifreyi göster'}
               title={showPw ? 'Şifreyi gizle' : 'Şifreyi göster'}
             >
-              {showPw ? '🙈' : '👁️'}
+              <Icon name={showPw ? 'viewOff' : 'view'} />
             </button>
           </span>
           <button className="primary-button">Şifreyi güncelle</button>
         </form>
         <div className="settings-card">
-          <h2>🎨 Görünüm & hareket</h2>
+          <h2>Görünüm & hareket</h2>
           <p className="muted">Arayüz tercihlerin tarayıcıda saklanır.</p>
           <div className="theme-row">
-            <button className={theme === 'light' ? 'selected' : ''} onClick={() => setTheme('light')}>☀️ Açık</button>
-            <button className={theme === 'dark' ? 'selected' : ''} onClick={() => setTheme('dark')}>🌙 Koyu</button>
+            <button className={theme === 'light' ? 'selected' : ''} onClick={() => setTheme('light')}>Açık</button>
+            <button className={theme === 'dark' ? 'selected' : ''} onClick={() => setTheme('dark')}>Koyu</button>
           </div>
           <div className="pref-row">
             <span>Animasyonlar</span>
@@ -3937,7 +3845,7 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
         </div>
         {me?.role === 'admin' && (
           <form className="settings-card" onSubmit={sendMailTest}>
-            <h2>📧 E-posta gönderim testi</h2>
+            <h2>E-posta gönderim testi</h2>
             <p className="muted">
               Sistem e-postası gönderilemiyorsa gerçek SMTP/API hatası burada görünür.
               Yalnızca yöneticiler kullanabilir.
@@ -3982,8 +3890,8 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
             {mailResult && (
               <p className={mailResult.ok ? 'hint' : 'hint warning'}>
                 {mailResult.ok
-                  ? `✅ Gönderildi: ${mailResult.to}`
-                  : `❌ ${mailResult.detail ?? 'Gönderilemedi.'}`}
+                  ? `Gönderildi: ${mailResult.to}`
+                  : `${mailResult.detail ?? 'Gönderilemedi.'}`}
               </p>
             )}
           </form>
@@ -4009,21 +3917,21 @@ type AdminProps = {
   onVeriDegisti?: () => void | Promise<void>
 }
 const auditActionLabels: Record<string, string> = {
-  'user.approved': '✅ Üye onaylandı',
-  'user.rejected': '⛔ Başvuru reddedildi',
-  'user.role_changed': '🛡️ Rol değişti',
-  'user.deactivated': '🔒 Hesap pasifleştirildi',
-  'item.created': '➕ Ürün eklendi',
-  'item.updated': '✏️ Ürün güncellendi',
-  'item.deleted': '🗑️ Ürün silindi',
-  'stock.in': '📥 Stok girişi',
-  'stock.out': '📤 Stok çıkışı',
-  'stock.adjustment': '🔧 Stok düzeltme',
-  'assignment.created': '🎒 Zimmet oluşturuldu',
-  'assignment.returned': '↩️ İade alındı',
-  'category.created': '🗂️ Kategori eklendi',
-  'category.updated': '🗂️ Kategori güncellendi',
-  'category.deleted': '🗂️ Kategori silindi',
+  'user.approved': 'Üye onaylandı',
+  'user.rejected': 'Başvuru reddedildi',
+  'user.role_changed': 'Rol değişti',
+  'user.deactivated': 'Hesap pasifleştirildi',
+  'item.created': 'Ürün eklendi',
+  'item.updated': 'Ürün güncellendi',
+  'item.deleted': 'Ürün silindi',
+  'stock.in': 'Stok girişi',
+  'stock.out': 'Stok çıkışı',
+  'stock.adjustment': 'Stok düzeltme',
+  'assignment.created': 'Zimmet oluşturuldu',
+  'assignment.returned': 'İade alındı',
+  'category.created': 'Kategori eklendi',
+  'category.updated': 'Kategori güncellendi',
+  'category.deleted': 'Kategori silindi',
 }
 /** Denetim kaydi ekrani: kim, ne zaman, ne yapti (staff-only). */
 function AuditLogView({ rows, request, canManage, onChanged }: {
@@ -4087,7 +3995,7 @@ function AuditLogView({ rows, request, canManage, onChanged }: {
   const [feedback, setFeedback] = useState('')
   return (
     <div className="audit-view">
-      <p className="hint">🧾 Kim, ne zaman, ne yaptı? Stok hareketleri, zimmet/iade, üye onayları ve rol değişiklikleri burada izlenir. Kayıtları yalnız admin silebilir.</p>
+      <p className="hint">Kim, ne zaman, ne yaptı? Stok hareketleri, zimmet/iade, üye onayları ve rol değişiklikleri burada izlenir. Kayıtları yalnız admin silebilir.</p>
       {feedback && (
         <p className={`admin-feedback ${feedback.startsWith('⚠️') ? 'danger' : 'success'}`} role="status" aria-live="polite">
           {feedback}<button onClick={() => setFeedback('')}>×</button>
@@ -4107,7 +4015,7 @@ function AuditLogView({ rows, request, canManage, onChanged }: {
           {/* Toplu silme: kullanıcı "DENETİM KAYDI ... toplu silinebilsin" dedi. */}
           {canManage && rows.length > 0 && (
             <button className="danger-button" disabled={busy} onClick={() => void removeAll()}>
-              {busy ? 'Siliniyor…' : `🗑️ Tümünü temizle (${rows.length})`}
+              {busy ? 'Siliniyor…' : `Tümünü temizle (${rows.length})`}
             </button>
           )}
         </div>
@@ -4127,14 +4035,14 @@ function AuditLogView({ rows, request, canManage, onChanged }: {
                 {canManage && (
                   <td data-label="Sil">
                     <button className="danger-button" disabled={busy}
-                      onClick={() => void removeOne(r.id)} aria-label="Bu kaydı sil">🗑️</button>
+                      onClick={() => void removeOne(r.id)} aria-label="Bu kaydı sil" title="Bu kaydı sil"><Icon name="trash" size={14} /></button>
                   </td>
                 )}
               </tr>
             ))}
           </tbody>
         </table>
-        {filtered.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true">🧾</span>Filtreye uyan denetim kaydı yok.</p>}
+        {filtered.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true"><Icon name="archive" size={18} /></span>Filtreye uyan denetim kaydı yok.</p>}
       </div>
       {dialog}
     </div>
@@ -4196,7 +4104,7 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
     try {
       if (role) await request(`/api/v1/auth/users/${id}`, { method: 'PUT', body: JSON.stringify({ role }) })
       await request(`/api/v1/auth/users/${id}/approve`, { method: 'POST' })
-      setFeedback('Başvuru onaylandı ✅')
+      setFeedback('Başvuru onaylandı')
       setRows(await request('/api/v1/auth/users/pending'))
     } catch (err) {
       setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Başvuru onaylanamadı.'}`)
@@ -4284,7 +4192,7 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
           body: JSON.stringify(payload),
         })
       }
-      setFeedback(editing ? 'Kayıt güncellendi ✅' : 'Kayıt eklendi ✅')
+      setFeedback(editing ? 'Kayıt güncellendi' : 'Kayıt eklendi')
       setEditing(null)
       setForm(defaults())
       setRows(await request(tabPath(tab)))
@@ -4306,7 +4214,7 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
         method: 'POST',
         body: JSON.stringify({ target_location_id: Number(moveTarget) }),
       })
-      setFeedback(`${sonuc.moved} ürün “${sonuc.to}” rafına taşındı ✅`)
+      setFeedback(`${sonuc.moved} ürün “${sonuc.to}” rafına taşındı`)
       setMoveSource(null)
       setMoveTarget('')
       setRows(await request('/api/v1/locations'))
@@ -4341,8 +4249,8 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
       // yapıyor (eskiden sadece pasifleştirip "silindi" diyordu).
       setFeedback(
         tab === 'users'
-          ? 'Kullanıcı kalıcı olarak silindi 🗑️'
-          : 'Kayıt silindi 🗑️',
+          ? 'Kullanıcı kalıcı olarak silindi'
+          : 'Kayıt silindi',
       )
       setRows(await request(tabPath(tab)))
       // Diğer ekranlar da tazelensin (ürün listesi, konum panosu…).
@@ -4381,7 +4289,7 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
                 onClick={() => { setTab(key); setEditing(null); setRowFilter('') }}
                 title={adminTabInfo[key].hint}
               >
-                <span aria-hidden="true">{adminTabInfo[key].icon}</span> {adminTabInfo[key].label}
+                {adminTabInfo[key].label}
               </button>
             ))}
           </div>
@@ -4389,7 +4297,7 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
       </div>
       {/* Seçili başlığın ne yaptığını söyleyen tek satırlık not. */}
       <div className="admin-tab-intro">
-        <h2>{adminTabInfo[tab].icon} {adminTabInfo[tab].title}</h2>
+        <h2>{adminTabInfo[tab].title}</h2>
         <p className="muted">{adminTabInfo[tab].hint}</p>
       </div>
       {feedback && (
@@ -4407,7 +4315,7 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
         />
       ) : tab === 'approvals' ? (
         <div className="admin-list">
-          {rows.length === 0 && <p className="empty">Onay bekleyen başvuru yok. 🎉</p>}
+          {rows.length === 0 && <p className="empty">Onay bekleyen başvuru yok.</p>}
           {rows.map((row: any) => (
             <article key={row.id} className="approval-card">
               <span className="avatar">{initials(row.full_name || row.username)}</span>
@@ -4439,7 +4347,7 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
       </div>
       {tab === 'locations' && (
           <section className="panel move-panel">
-            <h2>📦 Ürünleri başka rafa taşı</h2>
+            <h2>Ürünleri başka rafa taşı</h2>
             {!moveSource ? (
               <p className="hint">Listeden bir rafın <b>“Ürünleri taşı”</b> düğmesine bas.</p>
             ) : (
@@ -4472,13 +4380,13 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
       <form className="admin-editor" onSubmit={save}>
         <h2>{editing ? 'Kaydı düzenle' : 'Yeni kayıt'}</h2>
         {tab === 'categories' && (
-          <p className="hint">🗂️ Kategoriler yalnızca <b>envanterdeki ürünleri gruplar</b> (örn. Elektronik, Mekanik Eşya). Üyelik formundaki “Üyelik tipi” ile bir ilişkileri yoktur.</p>
+          <p className="hint">Kategoriler yalnızca <b>envanterdeki ürünleri gruplar</b> (örn. Elektronik, Mekanik Eşya). Üyelik formundaki “Üyelik tipi” ile bir ilişkileri yoktur.</p>
         )}
         {(tab === 'announcements' || tab === 'achievements' || tab === 'plans') && (
-          <p className="hint">🖼️ Görsel alanı internetten bağlantı (URL) ister — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılabilir.</p>
+          <p className="hint">Görsel alanı internetten bağlantı (URL) ister — dosya yüklenmez, depolama alanına yazılmaz. Boş bırakılabilir.</p>
         )}
         {tab === 'users' && editing?.is_owner && (
-          <p className="hint">👑 Kurucu hesap: rol ve aktiflik kilitli (kurucu hiçbir yönetici tarafından düşürülemez). Diğer alanları güncelleyebilirsin.</p>
+          <p className="hint">Kurucu hesap: rol ve aktiflik kilitli (kurucu hiçbir yönetici tarafından düşürülemez). Diğer alanları güncelleyebilirsin.</p>
         )}
         {fields.map((f) => {
           // Kurucu hesapta rol/aktiflik değiştirilemez: alanlar kilitlenir.
@@ -4594,7 +4502,7 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
             <div className="row-actions">
               {tab === 'users' && <span className={`role-badge ${row.role}`}>{roleName(row.role)}</span>}
               {tab === 'users' && row.is_owner && (
-                <span className="owner-badge" title="Kurucu hesap: başka bir yönetici düşüremez">👑 Kurucu</span>
+                <span className="owner-badge" title="Kurucu hesap: başka bir yönetici düşüremez">Kurucu</span>
               )}
               {/* Tüm adminler eşit yetkili; tek istisna kurucu hesap: başka bir
                   yönetici onu düzenleyemez. Kendi hesabını düzenleyebilir. */}
@@ -4608,7 +4516,7 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
                   doğrudan hedef raf seçip ürünleri taşıyabilir, sonra siler. */}
               {tab === 'locations' && (
                 <button onClick={() => { setEditing(null); setForm({}); setMoveSource(row) }}>
-                  📦 Ürünleri taşı
+                  Ürünleri taşı
                 </button>
               )}
             </div>

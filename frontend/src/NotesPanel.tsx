@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Request } from './Modules'
 import { Reveal } from './Modules'
 import SpringCheck from './ui/SpringCheck'
+import { Icon } from './ui/Icon'
 
 /**
  * Kullanıcıya özel notlar / kişisel plan maddeleri.
@@ -19,7 +20,7 @@ export type NoteItem = {
   updated_at: string
 }
 
-const kindLabel: Record<NoteItem['kind'], string> = { note: '📝 Not', plan: '✅ Plan' }
+const kindLabel: Record<NoteItem['kind'], string> = { note: 'Not', plan: 'Plan' }
 
 export function NotesPanel({ request, motion, setNotice, setError }: {
   request: Request
@@ -119,8 +120,8 @@ export function NotesPanel({ request, motion, setNotice, setError }: {
               <label className="field">
                 Tür
                 <select value={kind} onChange={(e) => setKind(e.target.value as NoteItem['kind'])}>
-                  <option value="note">📝 Not</option>
-                  <option value="plan">✅ Plan maddesi</option>
+                  <option value="note">Not</option>
+                  <option value="plan">Plan maddesi</option>
                 </select>
               </label>
               <label className="field wide">
@@ -203,15 +204,15 @@ export function NotesPanel({ request, motion, setNotice, setError }: {
                       onChange={() => void toggleDone(n)}
                     />
                   )}
-                  <button className="danger-text" onClick={() => void removeNote(n)} title="Notu sil">
-                    🗑
+                  <button className="danger-text icon-button" onClick={() => void removeNote(n)} title="Notu sil" aria-label="Notu sil">
+                    <Icon name="trash" />
                   </button>
                 </div>
               </article>
             ))}
             {loaded && notes.length === 0 && (
               <p className="empty">
-                <span className="empty-illustration" aria-hidden="true">🗒️</span>
+                <span className="empty-illustration" aria-hidden="true"><Icon name="note" size={18} /></span>
                 Henüz notun yok. Yukarıdan ilk notunu ekle.
               </p>
             )}
