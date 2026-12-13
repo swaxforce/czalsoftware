@@ -292,6 +292,48 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
           )
         })}
 
+        {/* Hesap işlemleri artık sabit alt blokta değil, Ayarlar grubunun
+            hemen altında kaydırılabilir menü akışında yer alır. */}
+        {(() => {
+          const shut = rail ? false : isCollapsed('Hesap')
+          return (
+            <div className={`nav-group${rail ? ' rail-group' : ''}`}>
+              <button
+                type="button"
+                className="nav-label nav-label-toggle"
+                onClick={() => toggleGroup('Hesap')}
+                aria-expanded={!shut}
+                aria-hidden={rail}
+                tabIndex={rail ? -1 : 0}
+                title="Hesap: Görünüm, vitrin ve oturum işlemleri"
+              >
+                <span className="nav-label-text"><span>Hesap</span></span>
+                {shut && !rail ? <em className="nav-count">3</em> : null}
+                <span className={`nav-caret${shut ? ' shut' : ''}`} aria-hidden="true"><Icon name="chevronDown" size={12} /></span>
+              </button>
+              {!shut && (
+                <>
+                  <button className="nav-item" onClick={onShowPublic} title="Herkese açık vitrine dön">
+                    <span className="nav-icon"><Icon name="globe" /></span>
+                    <span className="nav-text"><strong>Siteyi gör</strong><small>Herkese açık vitrine dön</small></span>
+                  </button>
+                  <button className="nav-item" onClick={onToggleTheme} title="Görünümü değiştir">
+                    <span className="nav-icon"><Icon name={theme === 'light' ? 'moon' : 'sun'} /></span>
+                    <span className="nav-text">
+                      <strong>{theme === 'light' ? 'Koyu tema' : 'Açık tema'}</strong>
+                      <small>Görünümü değiştir</small>
+                    </span>
+                  </button>
+                  <button className="nav-item" onClick={onLogout} title="Oturumu kapat">
+                    <span className="nav-icon"><Icon name="logout" /></span>
+                    <span className="nav-text"><strong>Çıkış yap</strong><small>Oturumu kapat</small></span>
+                  </button>
+                </>
+              )}
+            </div>
+          )
+        })()}
+
         {/* EKSTRA GİRDİ: sohbet bir GÖRÜNÜM değil, yüzen bir eylem. Menüde de
             bulunması telefonda yüzen butonu kaçıranlar için erişim yolu bırakır. */}
         {onOpenChat && (
@@ -310,25 +352,6 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
             </button>
           </div>
         )}
-      </div>
-
-      <div className="nav-group bottom">
-        <p className="nav-label">Hesap</p>
-        <button className="nav-item" onClick={onShowPublic} title="Herkese açık vitrine dön">
-          <span className="nav-icon"><Icon name="globe" /></span>
-          <span className="nav-text"><strong>Siteyi gör</strong><small>Herkese açık vitrine dön</small></span>
-        </button>
-        <button className="nav-item" onClick={onToggleTheme} title="Görünümü değiştir">
-          <span className="nav-icon"><Icon name={theme === 'light' ? 'moon' : 'sun'} /></span>
-          <span className="nav-text">
-            <strong>{theme === 'light' ? 'Koyu tema' : 'Açık tema'}</strong>
-            <small>Görünümü değiştir</small>
-          </span>
-        </button>
-        <button className="nav-item" onClick={onLogout} title="Oturumu kapat">
-          <span className="nav-icon"><Icon name="logout" /></span>
-          <span className="nav-text"><strong>Çıkış yap</strong><small>Oturumu kapat</small></span>
-        </button>
       </div>
 
       {me && (
