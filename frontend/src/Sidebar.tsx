@@ -55,7 +55,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { view: 'overview', icon: 'dashboard', label: 'Panel özeti', hint: 'Bugünün durumu: stok, bekleyen onay, son hareketler' },
       { view: 'resume', icon: 'clock', label: 'Devam et', hint: 'Yarım kalan işin ve son açtığın sayfa' },
-      { view: 'notes', icon: 'note', label: 'Notlar', hint: 'Kendine not bırak, yapılacakları listele' },
+      { view: 'notes', icon: 'note', label: 'CZAL Defter', hint: 'Notion tarzı sayfalar, yapılacaklar ve kulüp takvimi' },
     ],
   },
   {
@@ -74,7 +74,6 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { view: 'club', icon: 'megaphone', label: 'Duyurular', hint: 'Kulüp akışı: duyurular, başarılar ve taslaklar' },
       { view: 'board', icon: 'tasks', label: 'Görevler', hint: 'Ekip görevleri: sorumlu, durum, ilerleme' },
-      { view: 'plans', icon: 'calendar', label: 'Takvim', hint: 'Yaklaşan etkinlik ve hedef tarihler' },
     ],
   },
   {
@@ -243,12 +242,14 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
                 {shut && !rail ? <em className="nav-count">{group.items.length + group.externals.length}</em> : null}
                 <span className={`nav-caret${shut ? ' shut' : ''}`} aria-hidden="true"><Icon name="chevronDown" size={12} /></span>
               </button>
-              {!shut && group.items.map((item) => (
+              {!shut && group.items.map((item) => {
+                const isActive = view === item.view || (item.view === 'notes' && view === 'plans')
+                return (
                 <button
                   key={item.view}
-                  className={view === item.view ? 'active nav-item' : 'nav-item'}
+                  className={isActive ? 'active nav-item' : 'nav-item'}
                   onClick={() => go(item.view)}
-                  aria-current={view === item.view ? 'page' : undefined}
+                  aria-current={isActive ? 'page' : undefined}
                   // Açıklama artık tooltip: menü taranırken her satırda ikinci
                   // bir metin satırı göz yoruyordu.
                   title={rail ? `${item.label} — ${item.hint}` : item.hint}
@@ -264,7 +265,8 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
                     </em>
                   )}
                 </button>
-              ))}
+                )
+              })}
               {!shut && group.externals.map((ext) => (
                 <a
                   key={ext.id}

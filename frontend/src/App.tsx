@@ -203,8 +203,8 @@ export const viewTitles: Record<string, string> = {
   overview: 'Panel özeti',
   resume: 'Devam et',
   inventory: 'Stok listesi',
-  plans: 'Takvim',
-  notes: 'Notlar',
+  plans: 'CZAL Defter · Takvim',
+  notes: 'CZAL Defter',
   board: 'Görevler',
   loans: 'Ödünç (zimmet)',
   map: 'Yerleşim',
@@ -1458,12 +1458,16 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             setNotice={setNotice} setError={setError}
             veriSurumu={veriSurumu}
           />
-        ) : view === 'plans' ? (
-          <PlansPage plans={plans} staff={staff} />
-        ) : view === 'notes' ? (
+        ) : view === 'plans' || view === 'notes' ? (
           <NotesPanel
-            request={request} motion={motion === 'on'}
-            setNotice={setNotice} setError={setError}
+            request={request}
+            motion={motion === 'on'}
+            setNotice={setNotice}
+            setError={setError}
+            plans={plans}
+            staff={staff}
+            initialTab={view === 'plans' ? 'calendar' : 'pages'}
+            onDownloadIcs={() => downloadIcs(plans)}
           />
         ) : view === 'board' ? (
           <TeamBoard staff={staff} me={me} users={users} request={request} setNotice={setNotice} setError={setError} veriSurumu={veriSurumu} />
@@ -3500,80 +3504,6 @@ function downloadIcs(plans: Plan[]) {
   link.download = 'kulup-planlari.ics'
   link.click()
   URL.revokeObjectURL(url)
-}
-function PlansPage({ plans, staff }: { plans: Plan[]; staff: boolean }) {
-  const [filter, setFilter] = useState<'all' | Plan['status']>('all')
-  const shown = filter === 'all' ? plans : plans.filter((p) => p.status === filter)
-  const meta: Record<Plan['status'], { label: string; cls: string }> = {
-    planned: { label: 'Planlandı', cls: 'planned' },
-    active: { label: '▶️ Devam ediyor', cls: 'active' },
-    done: { label: 'Tamamlandı', cls: 'done' },
-  }
-  const range = (p: Plan) => {
-    if (p.start_date && p.end_date) return `${p.start_date} → ${p.end_date}`
-    if (p.start_date) return `${p.start_date}’den itibaren`
-    if (p.end_date) return `${p.end_date}’e kadar`
-    return 'Tarih belirtilmedi'
-  }
-  return (
-    <div className="plans-page">
-      <section className="club-hero">
-        <div>
-          <h1>Planlar & etkinlikler</h1>
-          <p className="muted">Bu ay ne yapıyoruz, sırada ne var? Kulübün güncel planları ve etkinlik takvimi.</p>
-        </div>
-        <div className="club-counts">
-          <span><b>{plans.length}</b> plan</span>
-          <div className="export-buttons">
-            <div className="plans-filter">
-              {(['all', 'planned', 'active', 'done'] as const).map((s) => (
-                <button key={s} className={filter === s ? 'selected' : ''} onClick={() => setFilter(s)}>
-                  {s === 'all' ? 'Tümü' : planStatusLabels[s].replace(/^\S+\s/, '')}
-                </button>
-              ))}
-            </div>
-            <button onClick={() => downloadIcs(plans)} disabled={plans.length === 0}>⤓ Takvime ekle (.ics)</button>
-          </div>
-        </div>
-      </section>
-      <div className="plans-grid">
-        {shown.map((p) => {
-          const m = meta[p.status] ?? meta.planned
-          return (
-            <article className={`plan-card ${p.status}`} key={p.id}>
-              {p.image_url && (
-                <img
-                  className="plan-image"
-                  src={p.image_url}
-                  alt=""
-                  loading="lazy"
-                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-                />
-              )}
-              <div className="plan-body">
-                <header>
-                  <span className={`plan-status ${m.cls}`}>{m.label}</span>
-                  <small className="plan-range">{range(p)}</small>
-                </header>
-                <h3>{p.title}</h3>
-                <p>{p.summary}</p>
-                {p.content && <p className="plan-content">{p.content}</p>}
-              </div>
-            </article>
-          )
-        })}
-        {shown.length === 0 && (
-          <p className="empty">
-            <span className="empty-illustration" aria-hidden="true"><Icon name="calendar" size={18} /></span>
-            {plans.length === 0
-              ? <>Henüz plan eklenmemiş.
-                {staff ? ' Yönetim panelindeki “Planlar” sekmesinden ilk planı ekleyebilirsin.' : ' Yeni planlar burada görünecek.'}</>
-              : 'Bu durumda plan yok. Filtreyi değiştirip tüm planlara bakabilirsin.'}
-          </p>
-        )}
-      </div>
-    </div>
-  )
 }
 /** Resimli başarılar slaytı: görselli başarıları otomatik döndürür. */
 function AchievementSlider({ items, autoplay }: { items: Publication[]; autoplay?: boolean }) {
