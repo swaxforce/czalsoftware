@@ -234,7 +234,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--c-surface
 input[type='checkbox'], input[type='radio'] { min-height: 0; width: auto; box-shadow: none; accent-color: var(--c-primary); }
 input[type='range'] { box-shadow: none; border: 0; padding: 0; accent-color: var(--c-primary); }
 select {
-  appearance: none; -webkit-appearance: none;
+  appearance: none !important; -webkit-appearance: none !important; -moz-appearance: none !important;
   padding-right: 32px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23667085' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -987,13 +987,21 @@ th:not(:last-child) { text-align: left; }
 }
 .auth-switch button {
   min-height: 30px !important; padding: 0 14px !important; border: 0 !important; border-radius: 4px !important;
-  background: transparent !important; color: var(--c-muted) !important; font-size: var(--fs-sm) !important; font-weight: 500 !important; box-shadow: none !important;
+  background: transparent !important; color: var(--c-ink-2) !important; font-size: var(--fs-sm) !important; font-weight: 500 !important; box-shadow: none !important;
 }
 .auth-switch button.active, .auth-switch button.selected, .auth-switch button[aria-pressed='true'], .auth-switch button[aria-selected='true'] {
   background: var(--c-surface) !important; color: var(--c-ink) !important; box-shadow: var(--shadow-xs) !important;
 }
 .login-panel form .primary-button, .login-copy form .primary-button { width: 100%; min-height: 40px; }
-.password-toggle { color: var(--c-muted) !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.login-panel .back-link { color: var(--c-primary); font-weight: 500; }
+.login-panel .back-link:hover { text-decoration: underline; }
+.password-toggle {
+  top: 0 !important; bottom: 0 !important; right: 6px !important; margin: auto 0 !important;
+  width: 32px !important; height: 32px !important; min-width: 32px !important; min-height: 32px !important;
+  padding: 0 !important; display: inline-grid !important; place-items: center !important;
+  transform: none !important; color: var(--c-muted) !important; background: transparent !important;
+  border: 0 !important; box-shadow: none !important;
+}
 
 .public-home { background: var(--c-bg) !important; }
 .public-nav { border-bottom: 1px solid var(--c-line); background: color-mix(in srgb, var(--c-bg) 90%, transparent) !important; backdrop-filter: blur(8px); box-shadow: none !important; }
@@ -1027,6 +1035,9 @@ th:not(:last-child) { text-align: left; }
   background: var(--c-primary-soft) !important; color: var(--c-primary) !important;
   border: 0 !important; box-shadow: none !important; font-size: 0 !important;
 }
+.content-preview, .contact-section { scroll-margin-top: 84px; }
+.public-card-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.public-card-cta { max-width: 560px; }
 .content-preview h2, .contact-section h2 {
   font-family: var(--font-sans) !important; font-size: var(--fs-2xl) !important; font-weight: 600 !important; letter-spacing: -.02em !important;
 }
@@ -1037,6 +1048,8 @@ th:not(:last-child) { text-align: left; }
    ===================================================================== */
 @media (max-width: 1080px) {
   :root { --page-pad-x: 24px; }
+  .login-shell { justify-items: center; }
+  .login-panel { margin-inline: auto; width: min(100%, 480px); }
 }
 @media (max-width: 900px) {
   :root { --page-pad-x: 16px; }
@@ -1069,7 +1082,16 @@ th:not(:last-child) { text-align: left; }
   th { position: static; }
   .modal, .dialog { width: 100%; max-height: 92vh; }
 }
+@media (max-width: 640px) {
+  .public-nav { gap: 8px; padding-inline: 14px; }
+  .public-nav .brand-text,
+  .public-nav .primary-button,
+  .public-nav .theme-toggle { white-space: nowrap; }
+  .public-nav .primary-button { min-height: 34px; padding: 0 12px; font-size: 13px; }
+  .public-nav .theme-toggle { min-height: 34px; padding: 0 10px; font-size: 12.5px; }
+}
 @media (max-width: 480px) {
+  .public-nav .brand-text em { display: none; }
   .export-buttons { width: 100%; }
   .export-buttons button { flex: 1 1 auto; }
   .club-counts { gap: 16px; }

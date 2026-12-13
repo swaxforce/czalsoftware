@@ -432,8 +432,14 @@ export default function App() {
   }, [lastSync, token])
   // Tarayıcı sekme adı hangi sayfada olduğunu söylesin.
   useEffect(() => {
+    if (!token || showPublic) {
+      document.title = !token && showLogin
+        ? `${authMode === 'register' ? 'Kayıt ol' : 'Giriş yap'} · CZAL Software`
+        : 'CZAL Software · Kulüp Portalı'
+      return
+    }
     document.title = `${viewTitles[view] ?? 'Panel'} · CZAL Kulüp`
-  }, [view])
+  }, [token, showPublic, showLogin, authMode, view])
   // İlk yükleme uzarsa açıklama göster (kullanıcı "site bozuk" sanmasın).
   useEffect(() => {
     if (booted) { setSlowBoot(false); return }
@@ -1305,8 +1311,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
           <strong>Fikirden ürüne,<br />birlikte üretiriz.</strong>
           <ul className="aside-list">
             <li><b>Onaylı üyelik</b> Başvurun admin onayından sonra aktifleşir.</li>
-            <li><b>Rol tabanlı yetki</b> junior, senior ve admin seviyeleri.</li>
-            <li><b>Canlı stok</b> zimmet ve stok hareketleri anında kayıtta.</li>
+            <li><b>Rol tabanlı yetki</b> Junior, senior ve admin seviyeleri.</li>
+            <li><b>Canlı stok</b> Zimmet ve stok hareketleri anında kayıtta.</li>
           </ul>
         </aside>
       </main>
