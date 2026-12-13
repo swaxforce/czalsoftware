@@ -256,7 +256,7 @@ export function AddItemPanel({ request, categories, locations, open, onToggle, o
               </select>
             </label>
             <label className="field">Nerede duruyor? <span className="field-help">
-              Ürünün bulunduğu yer. Kod yazman yeterli, örn. A3.
+              Ürünün bulunduğu yer. Kod yazman yeterli, örn. A3.{' '}
               <b>A</b> = saha (A, B, C…), <b>3</b> = o sahanın 3. rafı.
             </span>
               <input

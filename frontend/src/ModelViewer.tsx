@@ -564,6 +564,7 @@ const ModelInner: FC<ModelInnerProps> = ({
   }, [enableMouseParallax, enableHoverRotation]);
 
   useFrame((_, dt) => {
+    if (!outer.current) return;
     let need = false;
     cPar.current.x += (tPar.current.x - cPar.current.x) * PARALLAX_EASE;
     cPar.current.y += (tPar.current.y - cPar.current.y) * PARALLAX_EASE;

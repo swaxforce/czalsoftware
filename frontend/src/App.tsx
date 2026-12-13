@@ -229,7 +229,7 @@ const fieldLabels: Record<string, string> = {
   name: 'Adı', description: 'Kısa açıklama', grade: 'Sınıf / Bölüm', title: 'Başlığı',
   summary: 'Özet', content: 'İçerik', date: 'Tarih', status: 'Durumu',
   repository_url: 'Depo adresi', language: 'Programlama dili', version: 'Sürüm', published: 'Yayında',
-  image_url: 'Fotoğraf adresi', start_date: 'Başlangıç tarihi', end_date: 'Bitiş tarihi',
+  image_url: 'Fotoğraf adresi', avatar_url: 'Profil fotoğrafı (URL)', start_date: 'Başlangıç tarihi', end_date: 'Bitiş tarihi',
   // Raf/oda formu: teknik "kind" ve "slots" terimleri açıklanıyor.
   kind: 'Burası ne?', slots: 'Kaç göz var?',
 }
@@ -2504,7 +2504,11 @@ function TeamDirectory({ members, me }: { members: any[]; me: any | null }) {
                 </span>
                 <strong>{m.name || m.full_name || 'İsimsiz'}</strong>
                 <small>{m.team_role || m.role || 'Üye'}</small>
-                <span className="team-meta">{m.grade ? `${m.grade}` : m.category === 'student' ? 'Öğrenci' : (m.category ?? '')}</span>
+                <span className="team-meta">
+                  {m.grade
+                    ? `${m.grade}`
+                    : (selectOptions.category[(m.category || '').toLowerCase()] ?? m.category ?? '')}
+                </span>
               </article>
             ))}
           </div>

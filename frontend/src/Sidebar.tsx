@@ -64,7 +64,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { view: 'inventory', icon: 'package', label: 'Stok listesi', hint: 'Ürün ekle; adet, durum ve raf kodunu düzenle' },
       { view: 'loans', icon: 'transfer', label: 'Ödünç (zimmet)', hint: 'Ödünç al, onayla, iade et — kayıt altında' },
-      { view: 'maintenance', icon: 'wrench', label: 'Bakım', hint: 'Bozalanı bildir, bakım tarihini takip et' },
+      { view: 'maintenance', icon: 'wrench', label: 'Bakım', hint: 'Bozulanı bildir, bakım tarihini takip et' },
       { view: 'map', icon: 'location', label: 'Yerleşim', hint: 'Hangi ürün hangi rafta: görsel oda haritası' },
     ],
   },
