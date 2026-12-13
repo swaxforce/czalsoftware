@@ -1032,11 +1032,27 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
       setError(e instanceof Error ? e.message : 'Stok çıkışı yapılamadı.')
     }
   }
-  function downloadCsv(kind: 'inventory' | 'movements' | 'members' | 'categories') {
-    const link = document.createElement('a')
-    link.href = `${API}/api/v1/exports/${kind}.csv`
-    link.download = `${kind}.csv`
-    link.click()
+  async function downloadCsv(kind: 'inventory' | 'movements' | 'members' | 'categories') {
+    try {
+      const response = await fetch(`${API}/api/v1/exports/${kind}.csv`, {
+        headers: headers(false),
+      })
+      if (!response.ok) {
+        const body = await response.json().catch(() => null)
+        throw new Error(typeof body?.detail === 'string' ? body.detail : 'Dışa aktarma başarısız.')
+      }
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${kind}.csv`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Dışa aktarma başarısız.')
+    }
   }
   // Envanter arama: ad, seri no ve kategori; sıralama seçenekleri.
   const [categoryFilter, setCategoryFilter] = useState('all')

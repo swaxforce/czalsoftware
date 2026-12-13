@@ -541,12 +541,14 @@ const ProfileCardComponent = ({
                 <div className="pc-user-info">
                   <div className="pc-user-details">
                     <div className="pc-mini-avatar">
-                      <img
-                        src={miniAvatarUrl || imgSrc}
-                        alt={`${name || 'Üye'} mini avatar`}
-                        loading="lazy"
-                        onError={handleAvatarError}
-                      />
+                      {(miniAvatarUrl || imgSrc) ? (
+                        <img
+                          src={miniAvatarUrl || imgSrc}
+                          alt={`${name || 'Üye'} mini avatar`}
+                          loading="lazy"
+                          onError={handleAvatarError}
+                        />
+                      ) : null}
                     </div>
                     <div className="pc-user-text">
                       <div className="pc-handle">@{handle}</div>

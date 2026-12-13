@@ -907,7 +907,12 @@ async def create_maintenance(
     due = payload.next_service_at or payload.due_date
     next_service = None
     if due:
-        next_service = datetime.fromisoformat(due.replace("Z", "+00:00"))
+        try:
+            next_service = datetime.fromisoformat(due.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400, detail="Geçersiz tarih biçimi (ISO 8601 bekleniyor)"
+            ) from exc
         if next_service.tzinfo is None:
             next_service = next_service.replace(tzinfo=timezone.utc)
     log = MaintenanceLog(

@@ -37,7 +37,7 @@ def publication_router(model: Type[Announcement] | Type[Achievement], prefix: st
     @router.get("/manage", response_model=list[PublicationRead])
     async def list_all_publications(
         db: AsyncSession = Depends(get_db),
-        _: User = Depends(get_current_active_user),
+        _: User = Depends(require_admin_or_yetkili),
     ):
         result = await db.execute(select(model).order_by(model.date.desc(), model.id.desc()))
         return result.scalars().all()
@@ -191,7 +191,7 @@ async def list_published_code(
 @code_router.get("/manage", response_model=list[CodeEntryRead])
 async def list_all_code(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_active_user),
+    _: User = Depends(require_admin_or_yetkili),
 ):
     result = await db.execute(select(CodeEntry).order_by(CodeEntry.id.desc()))
     return result.scalars().all()

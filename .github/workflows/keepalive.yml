@@ -2,20 +2,18 @@ name: Keep-alive (Render uyutmasın)
 
 # AMAÇ: Render Free ~15 dk isteksizlikte konteyneri UYUTUR; ilk ziyaretçi
 # 30-60 sn bekler (cold start → "ilk girişteki bekleme" şikâyeti).
-# Bu workflow 10 dakikada bir /health'e ucuz bir istek atar; konteyner
+# Bu workflow 5 dakikada bir /healthz'e ucuz bir istek atar; konteyner
 # sıcak kalır, herkes hızlı girer. Maliyet $0 (Actions public repo'da ücretsiz).
 #
-# Neden /ready DEĞİL /health: /health DB'ye bilerek dokunmaz (ucuz);
-# /ready DB sorgular ve log şişirir. `/health` 200 dönüyorsa konteyner
-# ayaktadır — amaç da tam olarak budur.
+# Neden /ready DEĞİL /healthz: /healthz DB'ye hiç dokunmaz ve yalnızca
+# "OK" metni döner (en hafif uç). /ready DB sorgular ve log şişirir.
 #
-# Sınır: cron ~5 dk gecikmeyle çalışabilir; 10 dk + Render'ın ~15 dk eşiği
-# hâlâ güvenli pay bırakır. Private repo'da dakikalar ücretli olur — bu
-# repo public olduğu sürece sorun yok.
+# Sınır: GitHub Actions cron zamanlaması yoğunlukta gecikebilir; tam
+# kesintisiz garanti için cron-job.org veya Cloudflare Worker eklenebilir.
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch: {}  # Elle tetikleme (Actions sekmesinden "Run workflow")
 
 jobs:
@@ -24,15 +22,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - name: /health ping
+      - name: /healthz ping
         run: |
           # A cold Render instance can exceed curl's timeout. Treat that as a
           # failed health check so the retry branch can wake it up.
           if ! kod=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 60 \
-            https://klup-envanter-api.onrender.com/health); then
+            https://klup-envanter-api.onrender.com/healthz); then
             kod=000
           fi
-          echo "health yanıt kodu: $kod"
+          echo "healthz yanıt kodu: $kod"
           # 200: sıcak. 502/503/504: konteyner uyanıyor — bir kez daha bekle,
           # uyanırsa tamam (sonraki cron yine deneyecek, endişe yok).
           if [ "$kod" = "200" ]; then
@@ -41,7 +39,7 @@ jobs:
             echo "Backend $kod döndü (uyanıyor olabilir); 60 sn sonra tekrar deneniyor…"
             sleep 60
             if ! kod2=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 60 \
-              https://klup-envanter-api.onrender.com/health); then
+              https://klup-envanter-api.onrender.com/healthz); then
               kod2=000
             fi
             echo "2. deneme yanıt kodu: $kod2"

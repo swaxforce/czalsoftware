@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 
 from app.core import bootstrap
 from app.core.config import get_settings
@@ -389,20 +389,16 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "same-origin")
     response.headers.setdefault(
         "Content-Security-Policy",
-        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     )
     response.headers.setdefault(
         "Permissions-Policy", "camera=(), microphone=(), geolocation=()",
     )
-    # HSTS: yalnizca HTTPS uzerinden gelindiyse gonder (HTTP'de zararsiz/hatali olur).
-    if request.url.scheme == "https":
+    # HSTS: yalnizca HTTPS uzerinden gelindiyse gonder (reverse-proxy dahil).
+    if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":
         response.headers.setdefault(
             "Strict-Transport-Security", "max-age=31536000; includeSubDomains",
         )
-    response.headers.setdefault(
-        "Content-Security-Policy",
-        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-    )
     return response
 
 
@@ -539,6 +535,12 @@ app.include_router(notes_router, prefix="/api/v1")
 # Vitrin modelleri: kullanici aginda GitHub'a erisilemiyorsa model
 # sunucudan gelir (bkz. app/api/v1/showroom.py).
 app.include_router(showroom_router, prefix="/api/v1")
+
+
+@app.get("/healthz", tags=["Health"], response_class=PlainTextResponse)
+async def healthz():
+    """Cron job ve keep-alive için veritabanına dokunmayan hafif sağlık ucu."""
+    return PlainTextResponse("OK", status_code=200)
 
 
 @app.get("/health", tags=["Health"])

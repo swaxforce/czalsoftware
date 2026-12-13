@@ -98,13 +98,18 @@ async def assign_item_alias(
 async def item_assignment_history(
     item_id: int,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_active_user),
 ):
-    return (await db.execute(
+    from app.models.user import UserRole
+
+    query = (
         select(EquipmentAssignment)
         .where(EquipmentAssignment.item_id == item_id)
         .order_by(EquipmentAssignment.assigned_at.desc())
-    )).scalars().all()
+    )
+    if current_user.role not in (UserRole.ADMIN, UserRole.SENIOR):
+        query = query.where(EquipmentAssignment.user_id == current_user.id)
+    return (await db.execute(query)).scalars().all()
 
 
 @router.post("/{assignment_id}/return", response_model=AssignmentRead)

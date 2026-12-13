@@ -4,7 +4,7 @@
 .spotlight {
   --spot-x: 50%;
   --spot-y: 50%;
-  --spot-color: rgb(var(--duo-glow) / .3);
+  --spot-color: rgb(var(--duo-glow) / .10);
   --spot-size: 260px;
   --spot-intensity: 1;
 
@@ -17,8 +17,8 @@
 
 /* İmleç üzerindeyken hafif büyüme + yükselen gölge: yüzey "geliyor" hissi. */
 .spotlight:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 22px 46px -28px rgba(30, 34, 70, .6);
+  transform: translateY(-1px);
+  box-shadow: 0 14px 32px -22px rgba(30, 34, 70, .35);
 }
 
 .spotlight__light {
@@ -110,7 +110,7 @@
   transition: opacity .3s ease;
   background: radial-gradient(
     circle var(--spot-size, 260px) at var(--spot-x, 50%) var(--spot-y, 50%),
-    rgb(var(--duo-glow) / .22),
+    rgb(var(--duo-glow) / .08),
     transparent 70%
   );
 }
@@ -123,7 +123,7 @@
 :root[data-theme='dark'] .spot-surface::after {
   background: radial-gradient(
     circle var(--spot-size, 260px) at var(--spot-x, 50%) var(--spot-y, 50%),
-    rgb(var(--duo-glow-2) / .18),
+    rgb(var(--duo-glow-2) / .09),
     transparent 70%
   );
 }

@@ -2,6 +2,7 @@ from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
@@ -89,8 +90,12 @@ async def update_category(
     for key, value in update_data.items():
         setattr(category, key, value)
 
-    await db.commit()
-    await db.refresh(category)
+    try:
+        await db.commit()
+        await db.refresh(category)
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail="Bu kategori adı zaten mevcut")
     return category
 
 

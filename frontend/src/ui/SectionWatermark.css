@@ -40,7 +40,7 @@
 
   /* Once .11, sonra .22 idi; uye sayfasinda kartlar filigrani tamamen
      ortuyordu. Icerigin USTUNDE, yine de okunabilir kalsin diye artirildi. */
-  opacity: .38;
+  opacity: .06;
 
   stroke: var(--duo-1);
 
@@ -140,7 +140,7 @@
 
 /* Karanlık temada filigran biraz daha görünür olsun (zemin zaten koyu). */
 
-:root[data-theme='dark'] .section-watermark__art { opacity: .5; }
+:root[data-theme='dark'] .section-watermark__art { opacity: .08; }
 
 
 
@@ -164,6 +164,6 @@
 
 @media (max-width: 900px) {
 
-  .section-watermark__art { width: min(58vh, 380px); height: min(58vh, 380px); opacity: .3; }
+  .section-watermark__art { width: min(58vh, 380px); height: min(58vh, 380px); opacity: .05; }
 
 }

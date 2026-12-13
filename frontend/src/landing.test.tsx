@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { PublicHome, viewTitles } from './App'
 import { driveThumbnailUrl } from './imageUrl'
-import { NAV_GROUPS, matchesNav } from './Sidebar'
+import { KOD_ARENA_URL, NAV_GROUPS, Sidebar, matchesNav } from './Sidebar'
 import ProfileCard from './ui/ProfileCard'
 import SectionWatermark, { watermarkGlyphs } from './ui/SectionWatermark'
 
@@ -69,6 +69,27 @@ describe('kod arşivi sidebar kategorisi', () => {
     expect(sidebarSource, 'Sidebar sohbet girdisi yok').toContain('nav-chat')
     expect(sidebarSource).toContain('onOpenChat')
     expect(sidebarSource).toContain('chatUnread')
+  })
+
+  it('Kod Arena yan menüde güvenli harici bağlantı olarak yer alır', () => {
+    const html = renderToStaticMarkup(
+      <Sidebar
+        view="overview"
+        go={() => {}}
+        me={{ full_name: 'Test Üye', role: 'junior' }}
+        lowStockCount={0}
+        navOpen={false}
+        onClose={() => {}}
+        theme="dark"
+        onToggleTheme={() => {}}
+        onShowPublic={() => {}}
+        onLogout={() => {}}
+      />,
+    )
+    expect(html).toContain('Kod Arena')
+    expect(html).toContain(`href="${KOD_ARENA_URL}"`)
+    expect(html).toContain('target="_blank"')
+    expect(html).toContain('rel="noopener noreferrer"')
   })
 })
 

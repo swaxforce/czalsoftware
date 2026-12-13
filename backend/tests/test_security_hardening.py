@@ -328,3 +328,75 @@ async def test_role_permission_matrix():
                 assert r.status_code == kod, (
                     f"{ad} [{rol}]: beklenen {kod}, gelen {r.status_code} — {r.text[:120]}"
                 )
+
+
+@pytest.mark.asyncio
+async def test_avatar_url_rejects_javascript_scheme():
+    """avatar_url yalnizca http/https kabul eder; javascript: gibi XSS protokollere 422 doner."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        junior, _ = await register(client, "avatarjunior", "junior")
+        bad_update = await client.put(
+            "/api/v1/auth/me",
+            json={"avatar_url": "javascript:alert(1)"},
+            headers=junior,
+        )
+        assert bad_update.status_code == 422, bad_update.text
+
+        bad_reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "username": "avatarbadreg",
+                "email": "avatarbadreg@example.com",
+                "password": "StrongPass123",
+                "avatar_url": "data:text/html,<script>alert(1)</script>",
+            },
+        )
+        assert bad_reg.status_code == 422, bad_reg.text
+
+
+@pytest.mark.asyncio
+async def test_manage_endpoints_and_item_assignments_enforce_permissions():
+    """/manage uclari junior'a 403 doner; /items/{id}/assignments junior'a yalnizca kendi zimmetini gosterir."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        senior, _ = await register(client, "idorsenior", "senior")
+        junior1, j1_id = await register(client, "idorjunior1", "junior")
+        junior2, j2_id = await register(client, "idorjunior2", "junior")
+
+        # 1) Junior /manage uclarina erisemez
+        assert (await client.get("/api/v1/announcements/manage", headers=junior1)).status_code == 403
+        assert (await client.get("/api/v1/achievements/manage", headers=junior1)).status_code == 403
+        assert (await client.get("/api/v1/code-archive/manage", headers=junior1)).status_code == 403
+        assert (await client.get("/api/v1/code-archive/manage", headers=senior)).status_code == 200
+
+        # 2) /items/{id}/assignments IDOR engeli
+        item = await client.post(
+            "/api/v1/items",
+            json={"name": "Osiloskop", "quantity": 5},
+            headers=senior,
+        )
+        assert item.status_code == 201, item.text
+        item_id = item.json()["id"]
+
+        a1 = await client.post(
+            f"/api/v1/assignments/items/{item_id}",
+            json={"user_id": j1_id, "quantity": 1},
+            headers=senior,
+        )
+        assert a1.status_code == 201
+        a2 = await client.post(
+            f"/api/v1/assignments/items/{item_id}",
+            json={"user_id": j2_id, "quantity": 1},
+            headers=senior,
+        )
+        assert a2.status_code == 201
+
+        j1_hist = await client.get(f"/api/v1/items/{item_id}/assignments", headers=junior1)
+        assert j1_hist.status_code == 200
+        assert all(row["user_id"] == j1_id for row in j1_hist.json())
+        assert len(j1_hist.json()) == 1
+
+        senior_hist = await client.get(f"/api/v1/items/{item_id}/assignments", headers=senior)
+        assert senior_hist.status_code == 200
+        assert {row["user_id"] for row in senior_hist.json()} >= {j1_id, j2_id}

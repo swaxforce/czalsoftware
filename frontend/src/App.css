@@ -695,6 +695,7 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
   gap: 10px;
   width: 100%;
   text-align: left;
+  text-decoration: none;
   border: 1px solid transparent;
   background: transparent;
   color: var(--nav-muted);
@@ -793,6 +794,17 @@ img.avatar { object-fit: cover; padding: 0; border: 0; background: var(--bg-soft
 }
 .nav-badge.warn { background: var(--red); color: #fff; }
 .nav-item.active .nav-badge { background: rgb(255 255 255 / .22); color: var(--lime-ink); }
+.nav-ext {
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 1;
+  opacity: .55;
+  transition: opacity .15s ease, transform .15s ease;
+}
+.nav-item:hover .nav-ext {
+  opacity: 1;
+  transform: translate(1px, -1px);
+}
 /* ── Mobil kayan menü (hamburger) ─────────────────────────────────────── */
 /* iPhone home bar'ının üstünde kalmak için güvenli alan payı */
 :root { --safe-b: env(safe-area-inset-bottom, 0px); }
@@ -3464,6 +3476,7 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   padding: 11px 0;
 }
 .sidebar.rail .nav-text { display: none; }
+.sidebar.rail .nav-ext { display: none !important; }
 .sidebar.rail .nav-icon { font-size: 18px; }
 .sidebar.rail .nav-badge {
   position: absolute;
@@ -3496,6 +3509,7 @@ html[data-motion="off"] .reveal { opacity: 1 !important; transform: none !import
   .sidebar.rail .sidebar-head { flex-direction: row; }
   .sidebar.rail .nav-rail-toggle { margin-left: auto; }
   .sidebar.rail .nav-close { display: inline-grid; }
+  .sidebar.rail .nav-ext { display: inline !important; }
   .sidebar.rail .nav-badge { position: static; min-width: 20px; padding: 2px 7px; font-size: .72rem; }
   .sidebar.rail .user-chip { justify-content: flex-start; padding: 10px 12px; }
   .sidebar.rail .nav-search { padding: 0 10px 10px; }

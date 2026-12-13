@@ -10,11 +10,12 @@ kaldırılabilir.
 ## Çözüm (ücretsiz)
 
 Cloudflare Worker'ın ücretsiz **cron trigger**'ı 5 dakikada bir backend'in
-`/health` ucuna çok ucuz bir GET atar. Render bunu trafik sayar, konteyner
-sıcak kalır, cold start gerçekleşmez.
+`/healthz` ucuna çok ucuz bir GET atar (yalnızca `200 OK` / `"OK"` döner,
+DB'ye dokunmaz). Render bunu trafik sayar, konteyner sıcak kalır, cold
+start gerçekleşmez.
 
 ```
-*/5 * * * *   →   GET https://klup-envanter-api.onrender.com/health
+*/5 * * * *   →   GET https://klup-envanter-api.onrender.com/healthz
 ```
 
 Maliyet: **$0** (Cloudflare Workers free plan).
@@ -32,9 +33,12 @@ Triggers) cron'un aktif olduğunu görürsün.
 
 ## Alternatif (kod çalıştırmadan)
 
-[UptimeRobot](https://uptimerobot.com) → **Add Monitor** → HTTP(s),
-URL `https://klup-envanter-api.onrender.com/health`, interval **5 dakika**.
-Ücretsiz plan 50 monitör destekler; aynı işi panelden yapar.
+- **[cron-job.org](https://cron-job.org)** → **Create cronjob** → URL:
+  `https://klup-envanter-api.onrender.com/healthz`, Execution schedule:
+  **Every 5 minutes**, Method: **GET**.
+- **[UptimeRobot](https://uptimerobot.com)** → **Add Monitor** → HTTP(s),
+  URL `https://klup-envanter-api.onrender.com/healthz`, interval **5 dakika**.
+  Ücretsiz plan 50 monitör destekler; aynı işi panelden yapar.
 
 ## Sınır ve güvenlik notları
 

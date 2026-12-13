@@ -242,7 +242,7 @@ describe('vitrin (3B) görünüm sözleşmesi', () => {
       .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
       .replace(/^\s*\/\/.*$/gm, '')
     expect(kod, 'URL uzantısı naif split ile çıkarılıyor').not.toMatch(
-      /url\.split\('\.['\"]?\.?['\"]?\)\.pop\(\)/,
+      /url\.split\('\.['"]?\.?['"]?\)\.pop\(\)/,
     )
     expect(kod, 'son segment ayrıştırılmalı').toContain('lastIndexOf')
   })

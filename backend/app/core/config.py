@@ -70,12 +70,14 @@ class Settings(BaseSettings):
     # Yalnızca kulübün kendi Cloudflare adresi kabul edilir; herkese açık
     # *.workers.dev / *.github.io kalıpları bilinçli olarak kaldırıldı.
     CORS_ORIGIN_REGEX: str = (
+        r"^(?:"
         r"https://klup-frontend\.keremberkboy2\.workers\.dev"
         r"|https://klup-frontend\.onrender\.com"
         # Yeni alan adi (Render servis adi degistirildiginde kullanilir).
         r"|https://czal-software\.onrender\.com"
         r"|https://czalsoftware\.pages\.dev"
         r"|http://(localhost|127\.0\.0\.1)(:\d+)?"
+        r")$"
     )
     # Giris/kayit bruteforce denemelerine karsi IP basina sinir (slowapi).
     # Lokal SQLite gelistirmesinde otomatik kapatilir (asagidaki validator).

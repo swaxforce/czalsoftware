@@ -28,6 +28,26 @@ export type NavItem = {
 
 export type NavGroup = { title: string; blurb: string; items: NavItem[] }
 
+export const KOD_ARENA_URL = 'https://kodarena-wk2j.onrender.com'
+
+export type ExternalNavItem = {
+  id: string
+  group: string
+  href: string
+  label: string
+  hint: string
+}
+
+export const EXTERNAL_NAV_ITEMS: ExternalNavItem[] = [
+  {
+    id: 'kod-arena',
+    group: 'Kod',
+    href: KOD_ARENA_URL,
+    label: 'Kod Arena',
+    hint: 'Kodlama yarışmaları ve pratik platformu',
+  },
+]
+
 export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Bugün',
@@ -95,7 +115,7 @@ export const NAV_GROUPS: NavGroup[] = [
 ]
 
 /** Menü arama: ad veya açıklamada geçiyorsa eşleşir (Türkçe küçük harf duyarlı). */
-export function matchesNav(query: string, item: NavItem): boolean {
+export function matchesNav(query: string, item: Pick<NavItem, 'label' | 'hint'>): boolean {
   const q = query.trim().toLocaleLowerCase('tr')
   if (!q) return true
   return `${item.label} ${item.hint}`.toLocaleLowerCase('tr').includes(q)
@@ -134,7 +154,13 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   // Ray modu: menü yalnızca ikona daralır. Tercih localStorage'da tutulur,
   // çünkü "ekranı boşuna yer kaplıyor" hissi kişiseldir.
-  const [rail, setRail] = useState(() => localStorage.getItem('nav_rail') === '1')
+  const [rail, setRail] = useState(() => {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem('nav_rail') === '1'
+    } catch {
+      return false
+    }
+  })
   const toggleRail = () => {
     setRail((prev) => {
       const next = !prev
@@ -156,8 +182,9 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
     .map((group) => ({
       ...group,
       items: group.items.filter((i) => (!i.staffOnly || isStaff) && matchesNav(query, i)),
+      externals: EXTERNAL_NAV_ITEMS.filter((e) => e.group === group.title && matchesNav(query, e)),
     }))
-    .filter((group) => group.items.length > 0)
+    .filter((group) => group.items.length > 0 || group.externals.length > 0)
 
   return (
     <nav className={`${navOpen ? 'sidebar open' : 'sidebar'}${rail ? ' rail' : ''}`} aria-label="Ana menü">
@@ -213,7 +240,7 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
               >
                 <span className="nav-label-text"><span>{group.title}</span></span>
                 {/* Kapalıyken kaç sayfa saklandığı rozetle belli olsun. */}
-                {shut && !rail ? <em className="nav-count">{group.items.length}</em> : null}
+                {shut && !rail ? <em className="nav-count">{group.items.length + group.externals.length}</em> : null}
                 <span className={`nav-caret${shut ? ' shut' : ''}`} aria-hidden="true"><Icon name="chevronDown" size={12} /></span>
               </button>
               {!shut && group.items.map((item) => (
@@ -237,6 +264,29 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, 
                     </em>
                   )}
                 </button>
+              ))}
+              {!shut && group.externals.map((ext) => (
+                <a
+                  key={ext.id}
+                  href={ext.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="nav-item nav-external"
+                  onClick={onClose}
+                  title={rail ? `${ext.label} — ${ext.hint}` : ext.hint}
+                >
+                  <span className="nav-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="4 17 10 11 4 5" />
+                      <line x1="12" y1="19" x2="20" y2="19" />
+                    </svg>
+                  </span>
+                  <span className="nav-text">
+                    <strong>{ext.label}</strong>
+                    <small>{ext.hint}</small>
+                  </span>
+                  <span className="nav-ext" aria-hidden="true">↗</span>
+                </a>
               ))}
             </div>
           )

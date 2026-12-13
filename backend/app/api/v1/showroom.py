@@ -17,6 +17,7 @@ Not: Onbellek klasoru surec yazma iznine sahip olmayan bir ortamda
 (ornegin salt-okunur container) yazma basarisiz olursa dosya yine de
 RAM uzerinden servis edilir; sadece her istekte yeniden indirilir.
 """
+import json
 import logging
 import os
 import re
@@ -336,20 +337,38 @@ async def model_yukle(
             detail="Yalnızca .glb veya .gltf dosyası yüklenebilir.",
         )
 
-    veri = await dosya.read()
+    parcalar: list[bytes] = []
+    toplam = 0
+    while True:
+        parca = await dosya.read(1024 * 1024)
+        if not parca:
+            break
+        toplam += len(parca)
+        if toplam > _MAKS_BOYUT:
+            raise HTTPException(
+                status_code=413,
+                detail="Model çok büyük (>25 MB). Sınır 25 MB.",
+            )
+        parcalar.append(parca)
+    veri = b"".join(parcalar)
     if not veri:
         raise HTTPException(status_code=422, detail="Dosya boş.")
-    if len(veri) > _MAKS_BOYUT:
-        raise HTTPException(
-            status_code=413,
-            detail=f"Model çok büyük ({len(veri) // 1048576} MB). Sınır 25 MB.",
-        )
     # glb imzası: "glTF" ASCII. Yanlış dosya (orn. .txt adı .glb) reddedilir.
     if uzanti == ".glb" and not veri.startswith(b"glTF"):
         raise HTTPException(
             status_code=422,
             detail="Dosya geçerli bir GLB değil (glTF imzası bulunamadı).",
         )
+    if uzanti == ".gltf":
+        try:
+            parsed = json.loads(veri.decode("utf-8"))
+            if not isinstance(parsed, dict):
+                raise ValueError("JSON root must be an object")
+        except Exception as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Dosya geçerli bir GLTF (JSON) değil.",
+            ) from exc
 
     model = ShowroomModel(
         name=ad,

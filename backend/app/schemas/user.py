@@ -1,7 +1,19 @@
-from pydantic import BaseModel, EmailStr, Field, ConfigDict, model_validator
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator, model_validator
 from typing import Any, Optional
 from datetime import datetime
 from app.models.user import MemberCategory, UserRole
+
+
+def _validate_safe_http_url(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    s = v.strip()
+    if not s:
+        return None
+    lowered = s.lower()
+    if not (lowered.startswith("https://") or lowered.startswith("http://")):
+        raise ValueError("Görsel bağlantısı http:// veya https:// ile başlamalıdır.")
+    return s
 class UserBase(BaseModel):
     """Kullanıcı temel şeması.
     Notlar:
@@ -26,6 +38,7 @@ class UserCreate(UserBase):
     """Kullanıcı oluşturma şeması (yazılırken e-posta biçimi doğrulanır)."""
     email: EmailStr = Field(..., max_length=100, description="E-posta adresi")
     password: str = Field(..., min_length=8, max_length=100, description="Şifre")
+    _validate_avatar = field_validator("avatar_url")(_validate_safe_http_url)
 class UserUpdate(BaseModel):
     """Kullanıcı güncelleme şeması (parçalı — istenen alanlar güncellenir).
     Formdan boş gelen değerler ("" / sadece boşluk) None kabul edilir; böylece
@@ -43,6 +56,7 @@ class UserUpdate(BaseModel):
     phone: Optional[str] = Field(None, max_length=30)
     avatar_url: Optional[str] = Field(None, max_length=500)
     password: Optional[str] = Field(None, min_length=8, max_length=100)
+    _validate_avatar = field_validator("avatar_url")(_validate_safe_http_url)
     @model_validator(mode="before")
     @classmethod
     def _bos_degerleri_none_yap(cls, data: Any) -> Any:

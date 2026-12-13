@@ -32,10 +32,13 @@ async def _csv_response(headers: list[str], rows: list[list[object]], filename: 
 def _csv_cell(value: object) -> object:
     """Excel formül enjeksiyonuna karşı koruma.
 
-    Hücre metni =, +, - ya da @ ile başlıyorsa başına tek tırnak eklenir;
-    böylece indirilen CSV Excel'de formül olarak çalışmaz.
+    Hücre metni =, +, -, @, sekme veya CR ile başlıyorsa (veya başta boşluk
+    varsa) başına tek tırnak eklenir; böylece indirilen CSV formül olarak çalışmaz.
     """
-    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@"):
+    if isinstance(value, str) and (
+        value[:1] in ("=", "+", "-", "@", "\t", "\r")
+        or value.lstrip()[:1] in ("=", "+", "-", "@")
+    ):
         return "'" + value
     return value
 

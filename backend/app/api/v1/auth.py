@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -40,6 +41,7 @@ from app.models.password_reset import (
     hash_reset_token,
 )
 settings = get_settings()
+logger = logging.getLogger("klup.auth")
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 @limiter.limit(settings.REGISTER_RATE_LIMIT)
@@ -110,10 +112,10 @@ async def register(request: Request, user_data: UserCreate, db: AsyncSession = D
         await db.refresh(user)
     except IntegrityError as exc:
         await db.rollback()
-        reason = str(getattr(exc, "orig", exc)).splitlines()[0][:200]
+        logger.warning("User persistence integrity error: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Kay\u0131t veritaban\u0131na yaz\u0131lamad\u0131: {reason}",
+            detail="Bu kullanıcı adı veya e-posta zaten kayıtlı olabilir; lütfen bilgileri kontrol edin.",
         )
     return UserRead.model_validate(user)
 @router.post("/login", response_model=Token)
@@ -376,14 +378,33 @@ async def update_me(
     data = payload.model_dump(exclude_unset=True)
     data.pop("role", None)
     data.pop("active", None)
+    data.pop("is_owner", None)
     data.pop("grade", None)  # Sinif/bolum alani kaldirildi
     new_password = data.pop("password", None)
+    if new_password:
+        strength = password_strength(new_password)
+        if strength["score"] < 2:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Şifre çok zayıf. En az 8 karakter; büyük-küçük harf, rakam ve "
+                    "sembol içeren bir şifre seçin. " + " ".join(strength["feedback"])
+                ).strip(),
+            )
     for key, value in data.items():
         setattr(current_user, key, value)
     if new_password:
         current_user.password_hash = _hash(new_password)
-    await db.commit()
-    await db.refresh(current_user)
+    try:
+        await db.commit()
+        await db.refresh(current_user)
+    except IntegrityError as exc:
+        await db.rollback()
+        logger.warning("Profile update integrity error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Bu kullanıcı adı veya e-posta zaten kullanılıyor",
+        )
     return current_user
 @router.get("/users/pending", response_model=list[UserRead])
 async def list_pending_users(
@@ -408,8 +429,16 @@ async def approve_user(
         user_id=current_user.id, action="user.approved", entity_type="user",
         entity_id=user.id, details={"username": user.username},
     ))
-    await db.commit()
-    await db.refresh(user)
+    try:
+        await db.commit()
+        await db.refresh(user)
+    except IntegrityError as exc:
+        await db.rollback()
+        logger.warning("User update integrity error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Bu kullanıcı adı veya e-posta zaten kullanılıyor",
+        )
     return user
 @router.post("/users/{user_id}/reject", status_code=status.HTTP_204_NO_CONTENT)
 async def reject_user(
@@ -573,10 +602,10 @@ async def create_user_by_staff(
         await db.refresh(user)
     except IntegrityError as exc:
         await db.rollback()
-        reason = str(getattr(exc, "orig", exc)).splitlines()[0][:200]
+        logger.warning("User persistence integrity error: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Kay\u0131t veritaban\u0131na yaz\u0131lamad\u0131: {reason}",
+            detail="Bu kullanıcı adı veya e-posta zaten kayıtlı olabilir; lütfen bilgileri kontrol edin.",
         )
     return user
 @router.put("/users/{user_id}", response_model=UserRead)
@@ -592,6 +621,7 @@ async def update_user(
     # Parçalı güncelleme: formdan boş ("") gelen alanlar validator'de None'a
     # çevrildi; None olan alanlara dokunulmaz ("boş bırak → değiştirme").
     data = payload.model_dump(exclude_unset=True, exclude_none=True)
+    data.pop("is_owner", None)
     is_admin = current_user.role == UserRole.ADMIN
     password = data.pop("password", None)
     requested_role = data.get("role")
@@ -650,8 +680,16 @@ async def update_user(
             entity_type="user", entity_id=user.id,
             details={"username": user.username, "active": requested_active},
         ))
-    await db.commit()
-    await db.refresh(user)
+    try:
+        await db.commit()
+        await db.refresh(user)
+    except IntegrityError as exc:
+        await db.rollback()
+        logger.warning("User update integrity error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Bu kullanıcı adı veya e-posta zaten kullanılıyor",
+        )
     return user
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_user(

@@ -25,7 +25,7 @@
  * güvenli bir pay bırakır. 10 dk da yeterli olurdu ama cron ifadesi
  * zaten 5 dk'da bir — daha fazlası gereksiz.
  */
-const API_HEALTH_URL = 'https://klup-envanter-api.onrender.com/health'
+const API_HEALTH_URL = 'https://klup-envanter-api.onrender.com/healthz'
 
 export default {
   /**
