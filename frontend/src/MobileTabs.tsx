@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Icon, type IconName } from './ui/Icon'
 import './MobileTabs.css'
 
 /**
@@ -16,6 +17,8 @@ import './MobileTabs.css'
 export type MobileTabItem = {
   id: string
   label: string
+  /** Sekme rozetinde gösterilecek ikon (Hugeicons adı). */
+  iconName?: IconName
   /** Sekme rozetinde gösterilecek ikon (emoji veya kısa metin). */
   icon?: string
   /** Sağ üstte uyarı rozeti (ör. bekleyen onay). */
@@ -75,7 +78,9 @@ export default function MobileTabs({
               className={`mtab${selected ? ' is-active' : ''}`}
               onClick={() => onChange(item.id)}
             >
-              {item.icon ? (
+              {item.iconName ? (
+                <span className="mtab-icon" aria-hidden="true"><Icon name={item.iconName} size={18} /></span>
+              ) : item.icon ? (
                 <span className="mtab-icon" aria-hidden="true">{item.icon}</span>
               ) : null}
               <span className="mtab-label">{item.label}</span>

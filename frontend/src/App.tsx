@@ -1063,6 +1063,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
   // Envanter arama: ad, seri no ve kategori; sıralama seçenekleri.
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [sortBy, setSortBy] = useState<'name' | 'stock' | 'low' | 'new'>('name')
+  const [inventoryTab, setInventoryTab] = useState<'items' | 'shelves' | 'low' | 'loans'>('items')
   const visibleItems = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('tr-TR')
     const catName = (id?: number | null) =>
@@ -1093,38 +1094,19 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
   // Panel özeti istatistikleri: tek istek, veri değişince tazelenir.
   const overviewStats = useOverviewStats(request, Boolean(token) && staff, veriSurumu)
   /**
-   * Mobil sekme şeridi içeriği.
+   * Mobil alt gezinme çubuğu (5 yuva: 4 sık sayfa + Menü çekmecesi).
    *
-   * Masaüstünde 14 sayfa sol menüde duruyor; telefonda hepsini göstermek
-   * hem yer hem okunabilirlik açısından imkânsız. Bu yüzden sadece 5 ana
-   * sayfa şeritte yer alır, kalanı çekmecede kalır. Yetkiye göre filtrelenir:
-   * junior "Yönetim" sekmesini hiç görmemeli.
+   * 16 sekmeyi tek şeride sığdırmak yatay taşmaya ve kırpılmaya yol açıyordu.
+   * Telefonda en sık kullanılan 4 ekran sabit alt çubukta kalır; diğer tüm
+   * sayfalar, Kod Arena bağlantısı ve tema/çıkış "Menü" çekmecesinden açılır.
    */
-  const mobileTabs = useMemo<MobileTabItem[]>(() => {
-    /* ÖNEMLİ: Buradaki liste mobilde TEK erişim yoludur; sol menü (sidebar)
-       telefonda gizlidir. Önceden `resume`, `maintenance`, `map`, `plans` ve
-       `team` eksikti → o beş sayfa telefonda HİÇ açılamıyordu.
-       Şerit yatay kaydırılabilir olduğu için hepsi burada yer alır. */
-    const base: MobileTabItem[] = [
-      { id: 'overview', label: 'Panel' },
-      { id: 'resume', label: 'Devam et' },
-      { id: 'inventory', label: 'Stok', badge: lowStockItems.length },
-      { id: 'loans', label: 'Zimmet' },
-      { id: 'maintenance', label: 'Bakım' },
-      { id: 'map', label: 'Yerleşim' },
-      { id: 'board', label: 'Görevler' },
-      { id: 'notes', label: 'Notlar' },
-      { id: 'club', label: 'Duyurular' },
-      { id: 'plans', label: 'Takvim' },
-      { id: 'code', label: 'Kod' },
-      { id: 'showroom', label: 'Vitrin' },
-      { id: 'members', label: 'Üyeler' },
-      { id: 'team', label: 'Ekip' },
-    ]
-    if (staff) base.push({ id: 'admin', label: 'Yönetim' })
-    base.push({ id: 'settings', label: 'Ayarlar' })
-    return base
-  }, [staff, lowStockItems.length])
+  const mobileTabs = useMemo<MobileTabItem[]>(() => [
+    { id: 'overview', label: 'Panel', iconName: 'dashboard' },
+    { id: 'inventory', label: 'Stok', iconName: 'package', badge: lowStockItems.length },
+    { id: 'loans', label: 'Zimmet', iconName: 'transfer' },
+    { id: 'board', label: 'Görevler', iconName: 'tasks' },
+    { id: '__menu__', label: 'Menü', iconName: 'menu' },
+  ], [lowStockItems.length])
   const lastView = useLastView(view, [
     'overview', 'inventory', 'plans', 'board', 'club', 'members',
     'loans', 'maintenance', 'map', 'code', 'admin', 'team', 'settings', 'showroom',
@@ -1404,12 +1386,12 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <span className={`role-badge ${me?.role ?? 'junior'}`}>{roleName(me?.role)}</span>
           </div>
         </header>
-        {/* Mobil sayfa şeridi: masaüstünde gizli (CSS), telefonda sol menü
-            yerine geçer. Aktif sekme kendiliğinden görünür alana kayar. */}
+        {/* Mobil alt gezinme çubuğu: masaüstünde gizli (CSS), telefonda sık
+            kullanılan 4 ekran + tüm sayfalar için Menü çekmecesi sunar. */}
         <MobileTabs
           items={mobileTabs}
-          active={view}
-          onChange={(id) => go(id as View)}
+          active={navOpen || !['overview', 'inventory', 'loans', 'board'].includes(view) ? '__menu__' : view}
+          onChange={(id) => (id === '__menu__' ? setNavOpen(true) : go(id as View))}
         />
         <ToastStack
           notice={notice}
@@ -1517,133 +1499,195 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               />
             )}
             <section className="stats-grid">
-              <article className="stat-card"><span>Toplam varlık</span><strong>{items.length}</strong><small>{categories.length} kategori</small></article>
-              <article className="stat-card"><span>Aktif zimmet</span><strong>{activeAssignments.length}</strong><small>iade bekleyen kayıt</small></article>
-              <article className={`stat-card${lowStockItems.length ? ' warning' : ''}`}><span>Düşük stok</span><strong>{lowStockItems.length}</strong><small>minimumun altında</small></article>
+              <article
+                className="stat-card stat-clickable"
+                role="button"
+                tabIndex={0}
+                onClick={() => setInventoryTab('items')}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setInventoryTab('items') } }}
+              >
+                <span>Toplam varlık</span><strong>{items.length}</strong><small>{categories.length} kategori</small>
+              </article>
+              <article
+                className="stat-card stat-clickable"
+                role="button"
+                tabIndex={0}
+                onClick={() => setInventoryTab('loans')}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setInventoryTab('loans') } }}
+              >
+                <span>Aktif zimmet</span><strong>{activeAssignments.length}</strong><small>iade bekleyen kayıt</small>
+              </article>
+              <article
+                className={`stat-card stat-clickable${lowStockItems.length ? ' warning' : ''}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => setInventoryTab('low')}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setInventoryTab('low') } }}
+              >
+                <span>Düşük stok</span><strong>{lowStockItems.length}</strong><small>minimumun altında</small>
+              </article>
             </section>
-            <div className="panel">
-              <div className="panel-head">
-                <div>
-                  <h2>Envanter</h2>
-                  <p className="muted">{staff ? 'Ara, stok gir, düzenle veya zimmetle.' : 'Ara ve durumunu gör.'}</p>
-                </div>
-                <div className="toolbar">
-                  <span className="result-count">
-                    {visibleItems.length === items.length
-                      ? <>toplam <b>{items.length}</b> ürün</>
-                      : <><b>{visibleItems.length}</b> / {items.length} ürün</>}
-                  </span>
-                  <input
-                  ref={searchRef}
-                  type="search"
-                  aria-label="Envanterde ara"
-                  placeholder="Ürün, seri no veya kategori ara…  (/)"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Kategori filtresi">
-                  <option value="all">Tüm kategoriler</option>
-                  {categories.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
-                </select>
-                <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sıralama">
-                  <option value="name">A → Z</option>
-                  <option value="stock">Stoğa göre (çok → az)</option>
-                  <option value="low">Eksik olandan başla</option>
-                  <option value="new">En yeni eklenen</option>
-                </select>
-                {(search !== '' || categoryFilter !== 'all' || sortBy !== 'name') && (
-                  <button
-                    className="clear-filters"
-                    onClick={() => { setSearch(''); setCategoryFilter('all'); setSortBy('name') }}
-                    title="Arama ve filtreleri sıfırla"
-                  >Filtreleri temizle</button>
-                )}
-                <button onClick={() => setQrItem(visibleItems[0] ?? null)} disabled={visibleItems.length === 0} title="Listedeki ilk ürünün QR etiketini aç"><Icon name="qr" size={14} /> QR</button>
+            <div className="inventory-subtabs-wrap">
+              <div className="segmented inventory-subtabs" role="tablist" aria-label="Stok alt bölümleri">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={inventoryTab === 'items'}
+                  className={inventoryTab === 'items' ? 'active' : ''}
+                  onClick={() => setInventoryTab('items')}
+                >Ürünler ({items.length})</button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={inventoryTab === 'shelves'}
+                  className={inventoryTab === 'shelves' ? 'active' : ''}
+                  onClick={() => setInventoryTab('shelves')}
+                >Raf düzeni</button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={inventoryTab === 'low'}
+                  className={inventoryTab === 'low' ? 'active' : ''}
+                  onClick={() => setInventoryTab('low')}
+                >Düşük stok ({lowStockItems.length})</button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={inventoryTab === 'loans'}
+                  className={inventoryTab === 'loans' ? 'active' : ''}
+                  onClick={() => setInventoryTab('loans')}
+                >Aktif zimmetler ({activeAssignments.length})</button>
               </div>
-              </div>
-              {/* Kısayollar yalnızca masaüstünde anlamlı: mobilde gizli. */}
-              <p className="shortcut-hint">
-                <span><kbd>/</kbd> ara</span>
-                <span><kbd>R</kbd> yenile</span>
-                <span><kbd>?</kbd> tüm kısayollar</span>
-              </p>
-              <div className="table-wrap">
-                <table>
-                  <thead><tr><th>ÜRÜN</th><th>DURUM</th><th>STOK</th>{staff && <th>İŞLEMLER</th>}</tr></thead>
-                  <tbody>
-                    {visibleItems.map((i) => (
-                      <tr key={i.id}>
-                        <td data-label="Ürün">
-                          <strong>{i.name}</strong>
-                          <small>{i.serial_number ?? 'Seri numarası yok'}</small>
-                          <small className="cat-tag">
-                            {categories.find((c) => c.id === (i as any).category_id)?.name ?? 'Kategorisiz'}
-                            {itemTypeLabel((i as any).specs) ? ` · ${itemTypeLabel((i as any).specs)}` : ''}
-                          </small>
-                        </td>
-                        <td data-label="Durum"><span className={`status ${i.status}`}>{statusLabels[i.status]}</span></td>
-                        <td data-label="Stok" className={i.quantity <= i.min_quantity ? 'stock-cell low' : 'stock-cell'}>{i.quantity} <small>/ min. {i.min_quantity}</small></td>
-                        {staff && (
-                          <td data-label="İşlemler" className="actions">
-                            <button onClick={() => { setSelectedItem(i); setShowAssignModal(true) }}>Zimmetle</button>
-                            <button onClick={() => void restock(i)}>Stok gir</button>
-                            <button onClick={() => void consume(i)}>Çıkış</button>
-                            <button onClick={() => openEdit(i)}>Düzenle</button>
-                            <button className="icon-only" onClick={() => setQrItem(i)} title="QR etiket" aria-label={`${i.name} için QR etiket`}><Icon name="qr" size={14} /></button>
-                            {me?.role === 'admin' && (
-                              <button className="danger-button" onClick={() => void deleteItem(i)}>Sil</button>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {visibleItems.length === 0 && (
-                  <div className="empty">
-                    <span className="empty-illustration" aria-hidden="true"><Icon name="search" size={18} /></span>
-                    {items.length === 0
-                      ? (staff
-                        ? 'Henüz ürün eklenmemiş. Yukarıdaki “Ürün ekle” panelini açıp ilk ekipmanı oluştur.'
-                        : 'Henüz ürün eklenmemiş. Ürün ekleme yetkisi senior ve admin rolünde.')
-                      : (search
-                        ? `“${search}” için sonuç bulunamadı. Yazımı kontrol et veya filtreleri temizle.`
-                        : 'Bu kategoride ürün yok. Filtreyi değiştir ya da temizle.')}
-                    {items.length === 0 && staff && (
-                      <button className="primary-button small" onClick={() => openAddItem()}>
-                        ＋ İlk ürünü ekle
-                      </button>
-                    )}
-                    {items.length > 0 && (
+            </div>
+            {inventoryTab === 'items' && (
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Envanter</h2>
+                    <p className="muted">{staff ? 'Ara, stok gir, düzenle veya zimmetle.' : 'Ara ve durumunu gör.'}</p>
+                  </div>
+                  <div className="toolbar">
+                    <span className="result-count">
+                      {visibleItems.length === items.length
+                        ? <>toplam <b>{items.length}</b> ürün</>
+                        : <><b>{visibleItems.length}</b> / {items.length} ürün</>}
+                    </span>
+                    <input
+                      ref={searchRef}
+                      type="search"
+                      aria-label="Envanterde ara"
+                      placeholder="Ürün, seri no veya kategori ara…  (/)"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                    <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Kategori filtresi">
+                      <option value="all">Tüm kategoriler</option>
+                      {categories.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+                    </select>
+                    <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} aria-label="Sıralama">
+                      <option value="name">A → Z</option>
+                      <option value="stock">Stoğa göre (çok → az)</option>
+                      <option value="low">Eksik olandan başla</option>
+                      <option value="new">En yeni eklenen</option>
+                    </select>
+                    {(search !== '' || categoryFilter !== 'all' || sortBy !== 'name') && (
                       <button
                         className="clear-filters"
                         onClick={() => { setSearch(''); setCategoryFilter('all'); setSortBy('name') }}
+                        title="Arama ve filtreleri sıfırla"
                       >Filtreleri temizle</button>
                     )}
+                    <button onClick={() => setQrItem(visibleItems[0] ?? null)} disabled={visibleItems.length === 0} title="Listedeki ilk ürünün QR etiketini aç"><Icon name="qr" size={14} /> QR</button>
                   </div>
-                )}
-              </div>
-            </div>
-            {/* Raf düzeni: ürün eklerken yazılan kodlardan (A3, B2 …) türetilir. */}
-            <div className="panel">
-              <div className="panel-head">
-                <div>
-                  <h2>Raf düzeni</h2>
-                  <p className="muted">
-                    Raf kodu yazan ürünler satır satır listelenir. Satıra tıkla: hangi gözde ne var gör.
-                  </p>
+                </div>
+                {/* Kısayollar yalnızca masaüstünde anlamlı: mobilde gizli. */}
+                <p className="shortcut-hint">
+                  <span><kbd>/</kbd> ara</span>
+                  <span><kbd>R</kbd> yenile</span>
+                  <span><kbd>?</kbd> tüm kısayollar</span>
+                </p>
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr><th>ÜRÜN</th><th>DURUM</th><th>STOK</th>{staff && <th>İŞLEMLER</th>}</tr></thead>
+                    <tbody>
+                      {visibleItems.map((i) => (
+                        <tr key={i.id}>
+                          <td data-label="Ürün">
+                            <strong>{i.name}</strong>
+                            <small>{i.serial_number ?? 'Seri numarası yok'}</small>
+                            <small className="cat-tag">
+                              {categories.find((c) => c.id === (i as any).category_id)?.name ?? 'Kategorisiz'}
+                              {itemTypeLabel((i as any).specs) ? ` · ${itemTypeLabel((i as any).specs)}` : ''}
+                            </small>
+                          </td>
+                          <td data-label="Durum"><span className={`status ${i.status}`}>{statusLabels[i.status]}</span></td>
+                          <td data-label="Stok" className={i.quantity <= i.min_quantity ? 'stock-cell low' : 'stock-cell'}>{i.quantity} <small>/ min. {i.min_quantity}</small></td>
+                          {staff && (
+                            <td data-label="İşlemler" className="actions">
+                              <button onClick={() => { setSelectedItem(i); setShowAssignModal(true) }}>Zimmetle</button>
+                              <button onClick={() => void restock(i)}>Stok gir</button>
+                              <button onClick={() => void consume(i)}>Çıkış</button>
+                              <button onClick={() => openEdit(i)}>Düzenle</button>
+                              <button className="icon-only" onClick={() => setQrItem(i)} title="QR etiket" aria-label={`${i.name} için QR etiket`}><Icon name="qr" size={14} /></button>
+                              {me?.role === 'admin' && (
+                                <button className="danger-button" onClick={() => void deleteItem(i)}>Sil</button>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {visibleItems.length === 0 && (
+                    <div className="empty">
+                      <span className="empty-illustration" aria-hidden="true"><Icon name="search" size={18} /></span>
+                      {items.length === 0
+                        ? (staff
+                          ? 'Henüz ürün eklenmemiş. Yukarıdaki “Ürün ekle” panelini açıp ilk ekipmanı oluştur.'
+                          : 'Henüz ürün eklenmemiş. Ürün ekleme yetkisi senior ve admin rolünde.')
+                        : (search
+                          ? `“${search}” için sonuç bulunamadı. Yazımı kontrol et veya filtreleri temizle.`
+                          : 'Bu kategoride ürün yok. Filtreyi değiştir ya da temizle.')}
+                      {items.length === 0 && staff && (
+                        <button className="primary-button small" onClick={() => openAddItem()}>
+                          ＋ İlk ürünü ekle
+                        </button>
+                      )}
+                      {items.length > 0 && (
+                        <button
+                          className="clear-filters"
+                          onClick={() => { setSearch(''); setCategoryFilter('all'); setSortBy('name') }}
+                        >Filtreleri temizle</button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
-              <ShelfBoard items={items} locations={locations} />
-            </div>
-            {lowStockItems.length > 0 && (
+            )}
+            {/* Raf düzeni: ürün eklerken yazılan kodlardan (A3, B2 …) türetilir. */}
+            {inventoryTab === 'shelves' && (
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Raf düzeni</h2>
+                    <p className="muted">
+                      Raf kodu yazan ürünler satır satır listelenir. Satıra tıkla: hangi gözde ne var gör.
+                    </p>
+                  </div>
+                </div>
+                <ShelfBoard items={items} locations={locations} />
+              </div>
+            )}
+            {inventoryTab === 'low' && (
               <div className="panel low-stock-panel">
                 <div className="panel-head">
                   <div>
                     <h2>Düşük stok uyarısı</h2>
                     <p className="muted">Minimum stok seviyesinin altında kalan ürünler — yeni alış gerekiyor.</p>
                   </div>
-                  {staff && <span className="role-badge senior">Toplam {lowStockItems.reduce((s, i) => s + (i.min_quantity - i.quantity), 0)} eksik adet</span>}
+                  {staff && lowStockItems.length > 0 && (
+                    <span className="role-badge senior">Toplam {lowStockItems.reduce((s, i) => s + (i.min_quantity - i.quantity), 0)} eksik adet</span>
+                  )}
                 </div>
                 <div className="admin-list">
                   {lowStockItems.map((i) => (
@@ -1655,31 +1699,43 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                       {staff && <button onClick={() => void restock(i)}>Stok gir</button>}
                     </article>
                   ))}
+                  {lowStockItems.length === 0 && (
+                    <p className="empty"><span className="empty-illustration" aria-hidden="true"><Icon name="check" size={18} /></span>Tüm stoklar güvenli seviyede.</p>
+                  )}
                 </div>
               </div>
             )}
-            <h2 className="section-title">Aktif zimmetler</h2>
-            <div className="admin-list">
-              {activeAssignments.map((a) => {
-                const remaining = a.quantity - (a.returned_quantity ?? 0)
-                const overdue = Boolean(a.due_date) && new Date(`${a.due_date}T23:59:59`) < new Date()
-                return (
-                  <article key={a.id} className={overdue ? 'overdue' : ''}>
-                    <span>
-                      <strong>{itemById.get(a.item_id)?.name ?? `Ürün #${a.item_id}`}</strong> · {userName(a.user_id)} ·{' '}
-                      {a.returned_quantity ? `${remaining} / ${a.quantity} adet` : `${a.quantity} adet`}
-                      {a.due_date && (
-                        <small className={overdue ? 'danger-text' : 'muted'}>
-                          {' '}· {overdue ? 'gecikti: ' : 'iade: '}{a.due_date}
-                        </small>
-                      )}
-                    </span>
-                    {staff && <button onClick={() => void returnAssignment(a)}>İade al</button>}
-                  </article>
-                )
-              })}
-              {activeAssignments.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true"><Icon name="transfer" size={18} /></span>Şu anda aktif zimmet yok — tüm ekipmanlar rafta.</p>}
-            </div>
+            {inventoryTab === 'loans' && (
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Aktif zimmetler</h2>
+                    <p className="muted">Üyelerin üzerinde bulunan ekipmanlar ve iade tarihleri.</p>
+                  </div>
+                </div>
+                <div className="admin-list">
+                  {activeAssignments.map((a) => {
+                    const remaining = a.quantity - (a.returned_quantity ?? 0)
+                    const overdue = Boolean(a.due_date) && new Date(`${a.due_date}T23:59:59`) < new Date()
+                    return (
+                      <article key={a.id} className={overdue ? 'overdue' : ''}>
+                        <span>
+                          <strong>{itemById.get(a.item_id)?.name ?? `Ürün #${a.item_id}`}</strong> · {userName(a.user_id)} ·{' '}
+                          {a.returned_quantity ? `${remaining} / ${a.quantity} adet` : `${a.quantity} adet`}
+                          {a.due_date && (
+                            <small className={overdue ? 'danger-text' : 'muted'}>
+                              {' '}· {overdue ? 'gecikti: ' : 'iade: '}{a.due_date}
+                            </small>
+                          )}
+                        </span>
+                        {staff && <button onClick={() => void returnAssignment(a)}>İade al</button>}
+                      </article>
+                    )
+                  })}
+                  {activeAssignments.length === 0 && <p className="empty"><span className="empty-illustration" aria-hidden="true"><Icon name="transfer" size={18} /></span>Şu anda aktif zimmet yok — tüm ekipmanlar rafta.</p>}
+                </div>
+              </div>
+            )}
           </>
         ) : (
           <div className="overview-page">
@@ -4348,7 +4404,7 @@ function AdminPanel({ request, categories, onExport, me, veriSurumu, onVeriDegis
               <div className="approval-info">
                 <strong>{row.full_name || row.username}</strong>
                 <small>@{row.username} · {row.email} · {row.phone || 'tel yok'}</small>
-                <small>{row.category}{row.team_role ? ` · ${row.team_role}` : ''}</small>
+                <small>{selectOptions.category[(row.category || '').toLowerCase()] ?? row.category}{row.team_role ? ` · ${row.team_role}` : ''}</small>
               </div>
               <div className="approval-actions">
                 <select id={`role-${row.id}`} defaultValue="junior">

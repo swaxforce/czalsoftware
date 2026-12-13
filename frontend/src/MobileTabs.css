@@ -16,12 +16,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  line-height: 1;
 }
 
 .mtab-badge {
   font-style: normal;
   line-height: 1;
 }
-
-/* Etkin sekmede ikon ve rozet kontrastı korunur. */
-.mtab.is-active .mtab-icon { filter: brightness(1.6); }
