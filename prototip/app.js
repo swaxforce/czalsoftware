@@ -195,79 +195,153 @@ modal.onclick = (e)=>{
 const inside = $('#inside'), pub = $('#public'), reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let busy = false, motion = !reduced.matches;
 
-// Yalnızca demo geçişi. Gerçek uygulamada geçişi, sunucu oturumu doğruladıktan sonra başlatın.
+// Bu geçiş örnek paneli açar. Gerçek uygulamada yalnızca oturum doğrulandıktan sonra çağırın.
 function login(button) {
     if (busy) return;
     busy = true;
     closeMenu();
-    let r = button.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-    const canvas = $('#warp'), ctx = canvas.getContext('2d'), w = innerWidth, h = innerHeight, max = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)), ratio = Math.min(devicePixelRatio, 1.6);
-    let opened = false;
-    function open() {
-        opened = true;
+    const canvas = $('#warp');
+    const ctx = canvas.getContext('2d');
+    const root = document.body;
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    const rect = button.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    const w = document.documentElement.clientWidth, h = innerHeight;
+    const scale = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(3200000 / (w * h)));
+    const clamp = v => Math.min(1, Math.max(0, v));
+    const random = Math.random;
+    let start, ended = false;
+
+    function finish() {
+        if (ended) return;
+        ended = true;
+        canvas.hidden = true;
+        canvas.width = canvas.height = 1;
         pub.hidden = true;
         inside.hidden = false;
-        go('home');
-        window.scrollTo({
-            top: 0,
-            behavior: 'instant'
-        });
-    }
-    function finish() {
-        if (!opened) open();
-        canvas.hidden = true;
-        document.body.classList.remove('switching');
+        inside.style.clipPath = '';
+        inside.inert = pub.inert = false;
+        root.classList.remove('switching', 'burst');
+        if (page !== 'home' || !$('#page').innerHTML) go('home');
+        window.scrollTo({top: 0, behavior: 'instant'});
         busy = false;
+        $('#page').setAttribute('tabindex', '-1');
+        $('#page').focus({preventScroll:true});
     }
-    if (!motion || !ctx) {
-        finish();
-        return;
-    }
-    document.body.classList.add('switching');
-    canvas.width = w * ratio;
-    canvas.height = h * ratio;
-    ctx.scale(ratio, ratio);
+    if (!motion || !ctx || !w || !h) return finish();
+    root.classList.add('switching');
+    canvas.width = Math.ceil(w * scale);
+    canvas.height = Math.ceil(h * scale);
+    ctx.scale(scale, scale);
     canvas.hidden = false;
-    const count = Math.min(1000, Math.ceil(w * h / 1320)), bits = Array.from({
-        length: count
-    }, ()=>[
-            Math.random() * w,
-            Math.random() * h,
-            Math.random(),
-            Math.random() > .55 ? '1' : '0'
-        ]);
-    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-    let start;
-    function frame(now) {
-        start ??= now;
-        let t = Math.max(0, Math.min(1, (now - start) / 1520)), p = Math.min(t / .56, 1), radius = max * (1 - Math.pow(1 - p, 1.55)), fade = Math.min(1, (1 - t) / .44);
-        ctx.clearRect(0, 0, w, h);
+    pub.inert = inside.inert = true;
+    inside.style.clipPath = 'inset(0 0 100% 0)';
+    inside.hidden = false;
+    go('home');
+
+    // Parçalar, düğmenin sayfadaki gerçek konumundan ve boyutundan üretilir.
+    const shards = Array.from({length: 112}, (_, i) => {
+        const dx = (random() - .5) * rect.width;
+        const dy = (random() - .5) * rect.height;
+        const angle = Math.atan2(dy * 2, dx) + (random() - .5) * 1.25;
+        const speed = (60 + random() * 310) * Math.min(1, w / 590 + .28);
+        return {dx, dy, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            size: 4 + random() * 12, spin: random() * 11 - 5, digit: i % 3 === 0,
+            color: [accent, '#ffccc4', '#fff', '#72cfdf', accent][i % 5]};
+    });
+    function burst(age) {
+        if (age < 0 || age >= 1) return;
+        const p = 1 - (1 - age) ** 3;
         ctx.save();
-        ctx.globalAlpha = fade;
+        ctx.globalAlpha = (1 - age) ** 2;
+        ctx.lineWidth = 3 * (1 - age);
+        ctx.strokeStyle = '#fff';
         ctx.beginPath();
-        ctx.arc(x, y, radius + 8, 0, Math.PI * 2);
-        ctx.fillStyle = '#062a38';
-        ctx.fill();
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 3;
-        ctx.shadowBlur = 25;
-        ctx.shadowColor = accent;
+        ctx.arc(cx, cy, 9 + 128 * p, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.shadowBlur = 0;
-        ctx.clip();
-        for(let k = 0; k < bits.length; k++){
-            let [bx, by, z, s] = bits[k], v = Math.min(1, p * 1.65) * (1 + (t - .55) * .26 * z);
-            let xx = x + (bx - x) * v, yy = y + (by - y) * v;
-            if (Math.hypot(xx - x, yy - y) > radius + 10) continue;
-            ctx.font = 12 + Math.floor(z * 12) + 'px monospace';
-            ctx.fillStyle = k % 7 === 0 ? '#f0f7fa' : k % 3 === 0 ? '#78c5d8' : accent;
-            ctx.globalAlpha = fade * (.18 + .8 * z);
-            ctx.fillText(Math.floor(t * 18 + z * 8) % 2 ? s : 1 - Number(s), xx, yy);
+        ctx.font = 'bold 17px monospace';
+        for (const s of shards) {
+            ctx.save();
+            ctx.translate(cx + s.dx + p * s.vx, cy + s.dy + p * s.vy + age * age * 118);
+            ctx.rotate(s.spin * p);
+            ctx.globalAlpha = clamp(1.5 - age * 1.6);
+            ctx.fillStyle = s.color;
+            if (s.digit) ctx.fillText(s.dx > 0 ? '1' : '0', 0, 0);
+            else {
+                const size = s.size * (1 - age);
+                ctx.beginPath();
+                ctx.moveTo(-size, -size / 2);
+                ctx.lineTo(size, 0);
+                ctx.lineTo(-size / 3, size);
+                ctx.fill();
+            }
+            ctx.restore();
         }
         ctx.restore();
-        if (t >= .56 && !opened) open();
-        if (t < 1) requestAnimationFrame(frame);
-        else finish();
+    }
+
+    // Düzensiz yırtık çizgisi ve rakamlar aynı sınırı izler. Her karede yeni gürültü üretmeyin.
+    const columns = Math.min(170, Math.ceil(w / 9));
+    const stride = w / columns, slope = .67 * h / w;
+    const teeth = Array.from({length: columns + 1}, (_, i) =>
+        15 * Math.sin(i * .44) + 10 * Math.sin(i * .21) + 36 * (random() - .5));
+    const cells = Array.from({length: columns + 1}, () =>
+        Array.from({length: 16}, () => random()));
+    const step = w < 600 ? 14 : 17;
+    const band = step * 8;
+    function tear(progress, elapsed) {
+        const head = -band - 50 + (h + slope * w + 2 * band + 100) * progress;
+        const edge = teeth.map((n, i) => head - slope * (w - i * stride) + n
+            + 12 * Math.sin(i * .25 + progress * 12));
+        const points = edge.map((y, i) => Math.round(i * stride) + 'px ' + Math.round(y) + 'px');
+        inside.style.clipPath = 'polygon(0 0,' + points.join(',') + ',100% 0)';
+        ctx.save();
+        ctx.beginPath();
+        edge.forEach((y, i) => ctx.lineTo(i * stride, y));
+        ctx.shadowColor = '#7ad7e5';
+        ctx.shadowBlur = 13;
+        ctx.strokeStyle = '#ecfcff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+        ctx.font = 'bold ' + (step - 1) + 'px monospace';
+        ctx.textAlign = 'center';
+        for (let i = 0; i < columns; i++) {
+            const x = i * stride;
+            const y = (edge[i] + edge[i + 1]) / 2;
+            if (y < -band - 20 || y > h + band + 20) continue;
+            const first = Math.floor(y / step) - 8;
+            for (let j = 0; j < 16; j++) {
+                const row = first + j;
+                const seed = cells[i][(row + 1600) % 16];
+                const dy = row * step - y;
+                const density = clamp(1 - Math.abs(dy) / band);
+                if (density < seed * .85) continue;
+                const drift = dy < 0 ? (1 - density) ** 2 * (seed - .7) * 115 : 0;
+                ctx.globalAlpha = density * .96;
+                ctx.fillStyle = dy > 0 ? '#032737' : '#041a23';
+                ctx.fillRect(x + drift, row * step, stride + 1, step + 1);
+                ctx.fillStyle = seed > .71 ? accent : seed > .35 ? '#ebfbff' : '#7ce0ee';
+                ctx.fillText((i + row + Math.floor(elapsed / 86 + seed * 7)) % 2 ? '1' : '0',
+                    x + drift + stride / 2, row * step + step - 3);
+            }
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    function frame(now) {
+        start ??= now;
+        const ms = Math.max(0, now - start);
+        if (ms >= 1850 || Math.abs(innerHeight - h) > 120 ||
+            Math.abs(document.documentElement.clientWidth - w) > 30) return finish();
+        ctx.clearRect(0, 0, w, h);
+        if (ms >= 130) root.classList.add('burst');
+        if (ms >= 220) {
+            const t = clamp((ms - 220) / 1630);
+            tear(t * .68 + .32 * t * t * (3 - 2 * t), ms);
+        }
+        burst((ms - 130) / 770);
+        requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
 }
@@ -481,7 +555,7 @@ function go(key) {
         ][i]}" style="background:${c}">${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() === c ? icon('check') : ''}</button>`).join('')}</div><label class="task"><input id="motion" type="checkbox" ${motion ? 'checked' : ''}>Giriş animasyonu</label><button class="btn primary" data-act="replay">Geçişi tekrar oynat</button></div>`;
     else body = `<div class="kicker highlight">Okul sistemleri</div><h2>${plans[key][0]}</h2><div class="panel pending">${icon(pages[key][0])}<h3>Bağlantı bekleniyor</h3><p>${plans[key][1]}</p><button class="btn outline" data-page="home">Panele dön</button></div>`;
     $('#page').innerHTML = `<div class="arrive">${body}</div>`;
-    window.scrollTo({
+    if (!busy) window.scrollTo({
         top: 0,
         behavior: 'instant'
     });
@@ -503,8 +577,8 @@ function logout() {
     tasks.length = 3;
     tasks.forEach((t, i)=>t[1] = i === 2);
     document.title = 'CZAL Robotik Kulübü';
-    history.replaceState(null, '', location.pathname + location.search);
-    window.scrollTo({
+    if (location.protocol !== 'file:') history.replaceState(null, '', location.pathname + location.search);
+    if (!busy) window.scrollTo({
         top: 0,
         behavior: 'instant'
     });
@@ -558,7 +632,10 @@ document.addEventListener('click', (e)=>{
         case 'replay':
             motion = true;
             $('#motion').checked = true;
-            login(b);
+            inside.hidden = true;
+            pub.hidden = false;
+            window.scrollTo({top:0,behavior:'instant'});
+            login($('.login'));
             break;
         case 'menu':
             if (inside.hidden) {

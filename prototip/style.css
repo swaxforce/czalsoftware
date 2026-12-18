@@ -554,18 +554,28 @@ dialog[open],.arrive {
 .switching {
   overflow:hidden
 }
-.switching header {
-  position:sticky
+.switching #inside {
+  position:fixed;
+  inset:0;
+  overflow:hidden;
+  z-index:20;
+  min-height:0;
+  will-change:clip-path
+}
+.switching #page .arrive {
+  animation:none
 }
 .switching .login {
-  animation:flash .36s ease-in-out
+  animation:compress .13s ease-in forwards
 }
-@keyframes flash {
-  50% {
-    box-shadow:0 0 50px var(--accent);
-    transform:scale(1.1)
-  }
+.switching.burst .login {
+  opacity:0
 }
+@keyframes compress {
+  45% {transform:scale(.87)}
+  100% {transform:scale(1.12);box-shadow:0 0 38px var(--accent);filter:brightness(1.65)}
+}
+#page:focus {outline:none}
 #inside {
   background:#0a1b23;
   min-height:100dvh;

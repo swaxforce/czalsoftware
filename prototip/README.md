@@ -15,7 +15,7 @@ Tarayıcıda [yerel önizlemeyi](http://127.0.0.1:8080/) aç. Windows'ta gerekir
 ## Ne değişti, nasıl çalışıyor?
 
 - **Ziyaretçi sayfası** okul ve kulüp tanıtımı, ekipler, projeler, başarılar ve haberleri gösteriyor. Envanter ve okul yönetim araçları bu görünümde yer almıyor.
-- **Üye Girişi** bir demo geçişi. `app.js` içindeki `login()` düğmenin merkezini ölçüyor. Canvas üzerinde bu noktadan büyüyen bir daireyle 0 ve 1'ler yayılıyor. İlk animasyon karesinin zamanını başlangıç alarak negatif yarıçap hatasını önledim. Hareket azaltma tercihi açıksa panel doğrudan açılıyor.
+- **Üye Girişi** bir demo geçişi. `app.js` içindeki `login()` düğmenin merkezini ölçüyor. Düğme önce sıkışıyor, sonra Canvas üzerinde üçgenler ve rakamlar hâlinde dağılıyor. `burst()` parçaları, `tear()` ise sağ üstten sol alta doğru ilerleyen düzensiz sınırı çiziyor. Bu sınır hem 0 ve 1'lerin konumunu hem de panelin CSS `clip-path` maskesini belirliyor. Geçiş 1,85 saniye sürüyor. Hareket azaltma tercihi açıksa panel doğrudan açılıyor.
 - **Üye paneli** için menü `pages` içinde, ekranlar `go()` içinde. Telefonda menü sol üstteki düğmeden açılıyor. Görev, not, stok ve alıştırma verileri tarayıcı belleğinde tutuluyor. Sayfayı yenileyince veya çıkış yapınca demo kayıtları sıfırlanıyor.
 - **Kod Arena** üç örnek alıştırma içeriyor. Tam sürüm düğmesi mevcut Kod Arena adresini yeni sekmede açıyor. Ortak oturum ve puan aktarımı kurulmadı.
 - **Okul Veri Tabanı, Malzeme Stok ve Fonksiyonlu Kapı** için yalnızca `plans` içindeki bilgi ekranları var. Okul uygulamalarına istek veya fiziksel kapıya komut gönderilmiyor.
