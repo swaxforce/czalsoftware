@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#063e51">
+    <title>CZAL Robotik Kulübü</title>
+    <link rel="icon" href="cs-logo.png">
+    <link rel="stylesheet" href="style.css">
+    <link rel="preload" as="image" href="rover.webp">
+  </head>
+  <body>
+    <div id="public">
+      <header>
+        <div class="wrap bar"><a href="#anasayfa" class="brand" aria-label="CZAL Software ana sayfa"></a>
+          <nav id="nav"></nav>
+          <div class="row">
+            <button class="btn primary login" data-act="login"><i data-i="user"></i>Üye Girişi</button>
+        <button class="mobile icon" data-act="menu" aria-label="Menü" aria-expanded="false"><i data-i="menu"></i></button></div></div>
+      </header>
+      <main>
+        <section class="hero" id="anasayfa">
+          <div class="photos">
+            <img src="rover.webp" class="on" alt="Atölyede petrol mavisi ve siyah gövdeli dört tekerlekli robot">
+            <img src="arm.webp" alt="Masaüstü robot kol">
+          <img src="team.webp" alt="Atölyede robot üzerinde çalışan öğrenciler"></div>
+          <div class="wrap splash">
+            <div id="intro" aria-live="polite"></div>
+            <div class="slidebar">
+              <div id="pips"></div>
+              <div class="row">
+                <button data-act="prev" class="circle" aria-label="Önceki slayt"><i data-i="prev"></i></button>
+          <button data-act="next" class="circle" aria-label="Sonraki slayt"><i data-i="next"></i></button></div></div></div>
+        </section>
+        <section id="haberler" class="wrap section">
+          <div class="heading">
+            <h2>Kulüpten Haberler</h2>
+          <button data-act="archive" class="more">Tüm haberler<i data-i="four"></i></button></div>
+          <div class="grid" id="stories"></div>
+        </section>
+        <section class="pale" id="projeler">
+          <div class="wrap section">
+            <div class="heading">
+            <h2>Projelerimiz</h2></div>
+          <div class="grid" id="works"></div></div>
+        </section>
+        <section class="wrap section about" id="kulup">
+          <img src="team.webp" loading="lazy" alt="Robotik atölyesinde birlikte çalışan öğrenciler"><div>
+            <div class="kicker">FATSA · ORDU</div>
+            <h2>Kulübümüz</h2><p>Fatsa Cahit Zarifoğlu Anadolu Lisesi Robotik Kulübünde bir robotun çiziminden ilk test sürüşüne kadar her aşamada birlikte çalışıyoruz.</p><p>Atölyemizde mekanik tasarım, elektronik ve yazılım ekipleri aynı masada buluşuyor. Bir sensörün nasıl çalıştığını öğreniyor, onu bir devreye bağlıyor ve yazdığımız kodu pistte deniyoruz.</p>
+          <button class="btn dark" data-act="team"><i data-i="users"></i>Ekibimiz</button></div>
+        </section>
+        <section id="ekip" class="pale">
+          <div class="wrap section">
+            <div class="heading">
+            <h2>Ekibimiz</h2></div>
+          <div id="teams" class="grid"></div></div>
+        </section>
+        <section class="wrap section about" id="basarilar">
+          <img src="cup.webp" alt="Temsili yarışma kupası" loading="lazy"><div>
+            <div class="kicker">YARIŞMA GÜNLÜĞÜ</div>
+            <h2>Başarılarımız</h2><p>İlk otonom sürüşten yarışma pistine kadar ekibimizin çalışmalarını burada takip edebilirsiniz.</p>
+          <button class="btn dark" data-act="wins"><i data-i="award"></i>Başarı arşivi</button></div>
+        </section>
+      </main>
+      <footer>
+        <div class="wrap bar"><a href="#anasayfa" class="brand" aria-label="Ana sayfa"></a><span>Fatsa Cahit Zarifoğlu Anadolu Lisesi</span><small>Tasarım önizlemesi · Görseller ve içerikler temsilîdir.</small></div>
+      </footer>
+    </div>
+    <div id="inside" hidden>
+      <div id="shade" data-act="menu"></div>
+      <aside>
+        <div class="bar">
+          <button class="brand" data-page="home" aria-label="Panel"></button>
+        <button data-act="menu" class="mobile icon" aria-label="Menüyü kapat"><i data-i="x"></i></button></div>
+        <div id="links"></div>
+        <button class="side" data-act="exit"><i data-i="exit"></i>Çıkış yap</button>
+      </aside>
+      <div class="desk">
+        <div class="top">
+          <button data-act="menu" class="mobile icon" aria-label="Panel menüsü"><i data-i="menu"></i></button><span id="crumb"></span><span class="spacer"></span><span class="demo">Demo oturumu</span>
+          <button data-page="settings" aria-label="Ayarlar" class="icon"><i data-i="gear"></i></button>
+        <div class="avatar">Ü</div></div>
+        <main id="page">
+    </main></div></div>
+    <dialog id="modal">
+      <button class="icon close" aria-label="Kapat" data-act="close"><i data-i="x"></i></button>
+      <div id="dialogBody"></div>
+    </dialog>
+    <canvas id="warp" aria-hidden="true" hidden></canvas>
+    <script src="app.js"></script>
+</body></html>
