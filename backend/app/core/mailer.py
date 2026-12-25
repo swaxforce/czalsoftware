@@ -23,6 +23,18 @@ def _smtp_password() -> str:
     return "".join((get_settings().SMTP_PASSWORD or "").split())
 def _smtp_user() -> str:
     return (get_settings().SMTP_USER or "").strip()
+def _webhook_url() -> str:
+    return (get_settings().MAIL_WEBHOOK_URL or "").strip()
+
+
+def _webhook_secret() -> str:
+    return (get_settings().MAIL_WEBHOOK_SECRET or "").strip()
+
+
+def _webhook_from_name() -> str:
+    return (get_settings().MAIL_WEBHOOK_FROM_NAME or "").strip() or "CZAL Software"
+
+
 def _brevo_key() -> str:
     return (get_settings().BREVO_API_KEY or "").strip()
 
@@ -32,7 +44,9 @@ def _resend_key() -> str:
 
 
 def active_provider() -> str:
-    """Etkin e-posta sağlayıcısını döndürür: `brevo` | `resend` | `smtp` | `none`."""
+    """Etkin e-posta sağlayıcısını döndürür: `apps_script` | `brevo` | `resend` | `smtp` | `none`."""
+    if _webhook_url() and _webhook_secret():
+        return "apps_script"
     if _brevo_key():
         return "brevo"
     if _resend_key():
@@ -49,9 +63,9 @@ def active_provider() -> str:
 def is_configured(explicit=None) -> bool:
     """E-posta gönderimi yapılandırılmış mı?
 
-    ÖNCELİK: Brevo HTTP API -> Resend HTTP API -> SMTP.
+    ÖNCELİK: Gmail Köprüsü (Google Apps Script) -> Brevo HTTP API -> Resend HTTP API -> SMTP.
     Render ücretsiz planda SMTP çıkışını engelliyor (Errno 101);
-    Brevo ve Resend HTTPS (443) üzerinden aynı ücretsiz planda çalışır.
+    Gmail Köprüsü, Brevo ve Resend HTTPS (443) üzerinden ücretsiz planda çalışır.
     """
     if explicit is not None:
         return bool(explicit)
@@ -72,6 +86,10 @@ class SmtpUnreachable(Exception):
     """
 
 
+class WebhookMailError(Exception):
+    """Google Apps Script Gmail Köprüsü isteği reddetti veya geçersiz yanıt döndürdü."""
+
+
 class BrevoError(Exception):
     """Brevo HTTP API reddetti (401 anahtar, 400/403 doğrulanmamış gönderici)."""
 
@@ -82,6 +100,80 @@ class ResendError(Exception):
     Ayrı sınıf: SMTP ile ilgisi yoktur ve çözümü SMTP parolası DEĞİLDİR —
     Resend panelinde doğrulanmış alan adı ya da doğru API anahtarı gerekir.
     """
+
+
+def _validate_webhook_url(url: str) -> str:
+    """Yalnızca güvenli dış HTTPS URL'lerine izin ver (SSRF koruması)."""
+    import ipaddress
+    from urllib.parse import urlparse
+
+    clean = (url or "").strip()
+    parsed = urlparse(clean)
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        raise WebhookMailError(
+            "MAIL_WEBHOOK_URL geçerli bir https:// adresi olmalı "
+            "(örn. Google Apps Script Web App '/exec' adresi)."
+        )
+    host = parsed.hostname.strip().lower().rstrip(".")
+    if host == "localhost" or host.endswith(".local") or host.endswith(".internal"):
+        raise WebhookMailError("MAIL_WEBHOOK_URL yerel/iç adres içeremez.")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return clean
+    if (
+        ip.is_loopback
+        or ip.is_private
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    ):
+        raise WebhookMailError("MAIL_WEBHOOK_URL özel/yerel IP adresine işaret edemez.")
+    return clean
+
+
+def _webhook_gonder(to: str, subject: str, body: str) -> None:
+    """Google Apps Script Web App 'Gmail Köprüsü' üzerinden e-posta gönderir."""
+    import httpx  # lokal import: yalnız bu yol kullanılırken gerekli
+
+    url = _validate_webhook_url(_webhook_url())
+    secret = _webhook_secret()
+    if not secret:
+        raise WebhookMailError("MAIL_WEBHOOK_SECRET boş.")
+
+    # Google Apps Script her POST isteğine script.googleusercontent.com'a 302 ile yanıt verir.
+    yanit = httpx.post(
+        url,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        json={
+            "secret": secret,
+            "to": to,
+            "subject": subject,
+            "text": body,
+            "fromName": _webhook_from_name(),
+        },
+        follow_redirects=True,
+        timeout=20.0,
+    )
+    if yanit.status_code >= 400:
+        ayrinti = (yanit.text or "").strip()[:300]
+        raise WebhookMailError(
+            f"Gmail Köprüsü reddetti (HTTP {yanit.status_code}): {ayrinti}"
+        )
+    try:
+        data = yanit.json()
+    except ValueError as exc:
+        raise WebhookMailError(
+            "Gmail Köprüsü JSON yanıtı döndürmedi. Dağıtım adresinin '/exec' ile bittiğini "
+            "ve 'Erişimi olanlar: Herkes' seçili olduğunu kontrol et."
+        ) from exc
+    if not isinstance(data, dict) or data.get("ok") is not True:
+        err_msg = str((data or {}).get("error") or "Bilinmeyen yanıt")[:300] if isinstance(data, dict) else "Bilinmeyen yanıt"
+        raise WebhookMailError(f"Gmail Köprüsü hatası: {err_msg}")
 
 
 def _brevo_gonder(to: str, subject: str, body: str) -> None:
@@ -236,14 +328,24 @@ async def send_mail_detailed(to: str, subject: str, body: str) -> tuple:
     if not is_configured():
         logger.warning("E-posta kurulu degil; gonderilmedi (alici: %s)", to)
         return False, (
-            "E-posta yapilandirmasi eksik. En kolay ucretsiz ve Render uyumlu yol: "
-            "BREVO_API_KEY + BREVO_FROM ayarla (brevo.com, 300/gun, tek Gmail yeterli). "
-            "Alternatifler: RESEND_API_KEY + RESEND_FROM veya SMTP_USER + SMTP_PASSWORD."
+            "E-posta yapilandirmasi eksik. En kolay ucretsiz (telefon/kart/domain gerektirmeyen) "
+            "ve Render uyumlu yol: docs/gmail-bridge.gs ile MAIL_WEBHOOK_URL + MAIL_WEBHOOK_SECRET "
+            "ayarla (100/gun ucretsiz). Alternatifler: RESEND_API_KEY, BREVO_API_KEY veya SMTP."
         )
 
     settings = get_settings()
 
-    # ── YOL 1: Brevo (HTTP) ── Özel domain şart değil, 300/gün ücretsiz.
+    # ── YOL 1: Gmail Köprüsü (Google Apps Script) ── Telefon/kart/domain gerekmez.
+    if _webhook_url() and _webhook_secret():
+        try:
+            await asyncio.to_thread(_webhook_gonder, to, subject, body)
+        except Exception as exc:
+            logger.exception("Gmail Koprusu ile e-posta gonderilemedi (alici: %s)", to)
+            return False, f"{type(exc).__name__}: {exc}"
+        logger.info("E-posta gonderildi (Gmail Koprusu) → %s", to)
+        return True, None
+
+    # ── YOL 2: Brevo (HTTP) ── Özel domain şart değil, 300/gün ücretsiz.
     if _brevo_key():
         try:
             await asyncio.to_thread(_brevo_gonder, to, subject, body)

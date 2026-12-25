@@ -46,6 +46,7 @@ describe('EmailVerifyBox', () => {
   })
 
   it('formats mail provider labels clearly in Turkish', () => {
+    expect(formatMailProvider('apps_script')).toBe('Gmail Köprüsü (Ücretsiz)')
     expect(formatMailProvider('brevo')).toBe('Brevo Ücretsiz API')
     expect(formatMailProvider('resend')).toBe('Resend API')
     expect(formatMailProvider('smtp')).toBe('SMTP')
@@ -168,11 +169,20 @@ describe('swaxforce critical invariants', () => {
     }
   })
 
-  it('wires EmailVerifyBox, CommandPalette, and auth/config status into App.tsx', () => {
+  it('wires EmailVerifyBox, CommandPalette, Gmail Bridge guide, and auth/config status into App.tsx', () => {
     expect(appSource).toContain('EmailVerifyBox')
+    expect(appSource).toContain('GMAIL_BRIDGE_SCRIPT')
     expect(appSource).toContain('CommandPalette')
     expect(appSource).toContain('/api/v1/auth/config')
     expect(appSource).toContain('X-Auth-Reason')
-    expect(appSource).toContain('BREVO_API_KEY')
+    expect(appSource).toContain('MAIL_WEBHOOK_URL')
+    expect(appSource).toContain('MAIL_WEBHOOK_SECRET')
+  })
+
+  it('ships send-only Apps Script template requiring secret', async () => {
+    const mod = await import('./EmailVerifyBox')
+    expect(mod.GMAIL_BRIDGE_SCRIPT).toContain('MailApp.sendEmail')
+    expect(mod.GMAIL_BRIDGE_SCRIPT).toContain('MAIL_WEBHOOK_SECRET')
+    expect(mod.GMAIL_BRIDGE_SCRIPT).not.toContain('GmailApp.getInboxThreads')
   })
 })

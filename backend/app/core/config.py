@@ -106,29 +106,36 @@ class Settings(BaseSettings):
     BOOTSTRAP_ADMIN_FORCE_PASSWORD: bool = False
 
     # ── E-posta ────────────────────────────────────────────────────────
-    # ÜÇ YOL VAR; hepsi `send_mail_detailed()` içinden öncelik sırasıyla seçilir:
+    # DÖRT YOL VAR; hepsi `send_mail_detailed()` içinden öncelik sırasıyla seçilir:
     #
-    # (1) BREVO_API_KEY (ÖNERİLEN — EN KOLAY ÜCRETSİZ YOL):
+    # (1) MAIL_WEBHOOK_URL + MAIL_WEBHOOK_SECRET (ÖNERİLEN — TELEFON/KART/DOMAIN YOK):
+    #     Google Apps Script Web App "Gmail Köprüsü" (`docs/gmail-bridge.gs`).
     #     HTTPS (443) üzerinden çalışır, Render ücretsiz planda engellenmez.
-    #     Özel alan adı ŞART DEĞİL; tek bir doğrulanmış Gmail adresi ile
-    #     günde 300 e-posta ücretsiz gönderilebilir (brevo.com).
+    #     Standart ücretsiz Gmail hesabıyla günde 100 alıcıya kadar ücretsizdir;
+    #     yalnız `MailApp.sendEmail` kullanır (gelen kutusunu okuyamaz).
     #
-    # (2) RESEND_API_KEY — HTTP API (3.000/ay ücretsiz, özel alan adı ister).
+    # (2) BREVO_API_KEY — Opsiyonel HTTP API (300/gün ücretsiz, tek Gmail yeterli).
     #
-    # (3) SMTP — Gmail/Brevo/Mailgun. Render ÜCRETSİZ planda SMTP çıkışını
+    # (3) RESEND_API_KEY — Opsiyonel HTTP API (GitHub ile giriş, telefon yok;
+    #     3.000/ay ücretsiz, özel alan adı ister).
+    #
+    # (4) SMTP — Gmail/Mailgun. Render ÜCRETSİZ planda SMTP çıkışını
     #     engelliyor: `OSError: [Errno 101] Network is unreachable`.
     #
     # GÜVENLİK: Anahtarı/parolayı ASLA koda yazmayın; yalnızca Render
     # dashboard > Environment'ta tutun.
-    BREVO_API_KEY: str = ""      # Brevo > SMTP & API > API Keys
-    BREVO_FROM: str = ""         # ör. "CZAL Software <adres@gmail.com>"
-    RESEND_API_KEY: str = ""     # Resend > API Keys > Create API Key
-    RESEND_FROM: str = ""        # ör. "CZAL Software <onay@senin-domainin.com>"
+    MAIL_WEBHOOK_URL: str = ""       # Google Apps Script /exec adresi
+    MAIL_WEBHOOK_SECRET: str = ""    # Apps Script Properties'teki gizli anahtar
+    MAIL_WEBHOOK_FROM_NAME: str = "CZAL Software"
+    BREVO_API_KEY: str = ""          # Opsiyonel: Brevo > SMTP & API > API Keys
+    BREVO_FROM: str = ""             # ör. "CZAL Software <adres@gmail.com>"
+    RESEND_API_KEY: str = ""         # Opsiyonel: Resend > API Keys
+    RESEND_FROM: str = ""            # ör. "CZAL Software <onay@senin-domainin.com>"
     SMTP_HOST: str = "smtp.gmail.com"  # ör. "smtp.gmail.com"
-    SMTP_PORT: int = 587         # Gmail TLS için 587 (465 = SSL, desteklenmez)
-    SMTP_USER: str = ""          # ör. "kulup@gmail.com"
-    SMTP_PASSWORD: str = ""      # UYGULAMA PAROLASI (16 haneli), hesap şifresi değil
-    SMTP_FROM: str = ""          # boşsa SMTP_USER kullanılır
+    SMTP_PORT: int = 587             # Gmail TLS için 587 (465 = SSL, desteklenmez)
+    SMTP_USER: str = ""              # ör. "kulup@gmail.com"
+    SMTP_PASSWORD: str = ""          # UYGULAMA PAROLASI (16 haneli), hesap şifresi değil
+    SMTP_FROM: str = ""              # boşsa SMTP_USER kullanılır
     # E-posta doğrulama zorunluluğu:
     #   "auto"   -> e-posta sağlayıcısı kuruluysa zorunlu (varsayılan, sıfır kırılma)
     #   "always" -> her zaman zorunlu

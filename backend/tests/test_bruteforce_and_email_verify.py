@@ -392,6 +392,105 @@ def test_mail_active_provider_priority_and_brevo_sender(monkeypatch):
     assert captured["json"]["to"] == [{"email": "member@example.com"}]
 
 
+def test_apps_script_webhook_priority_ssrf_and_contract(monkeypatch):
+    from app.core.config import Settings
+    import httpx as httpx_mod
+
+    # URL alone without secret must NOT select apps_script
+    monkeypatch.setattr(
+        mailer_mod,
+        "get_settings",
+        lambda: Settings(
+            MAIL_WEBHOOK_URL="https://script.google.com/macros/s/demo/exec",
+            MAIL_WEBHOOK_SECRET="",
+            BREVO_API_KEY="xkeysib-fallback",
+        ),
+    )
+    assert mailer_mod.active_provider() == "brevo"
+
+    # URL + secret takes highest priority over Brevo, Resend, and SMTP
+    monkeypatch.setattr(
+        mailer_mod,
+        "get_settings",
+        lambda: Settings(
+            MAIL_WEBHOOK_URL="https://script.google.com/macros/s/demo/exec",
+            MAIL_WEBHOOK_SECRET="top-secret-value-1234",
+            MAIL_WEBHOOK_FROM_NAME="CZAL Test",
+            BREVO_API_KEY="xkeysib-test",
+            RESEND_API_KEY="re_test",
+            SMTP_USER="u@example.com",
+            SMTP_PASSWORD="pw",
+        ),
+    )
+    assert mailer_mod.active_provider() == "apps_script"
+    assert mailer_mod.is_configured() is True
+
+    # SSRF / non-HTTPS guardrails
+    for bad_url in (
+        "http://script.google.com/macros/s/demo/exec",
+        "https://localhost/hook",
+        "https://127.0.0.1/hook",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://10.0.0.5/hook",
+        "https://internal.local/hook",
+    ):
+        with pytest.raises(mailer_mod.WebhookMailError):
+            mailer_mod._validate_webhook_url(bad_url)
+
+    # Successful POST with follow_redirects=True
+    captured = {}
+
+    class _Resp:
+        def __init__(self, status_code, text, json_data=None, bad_json=False):
+            self.status_code = status_code
+            self.text = text
+            self._json_data = json_data
+            self._bad_json = bad_json
+
+        def json(self):
+            if self._bad_json:
+                raise ValueError("not json")
+            return self._json_data
+
+    def fake_ok_post(url, headers=None, json=None, follow_redirects=False, timeout=None):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["json"] = json
+        captured["follow_redirects"] = follow_redirects
+        captured["timeout"] = timeout
+        return _Resp(200, '{"ok":true}', {"ok": True, "remainingQuota": 99})
+
+    monkeypatch.setattr(httpx_mod, "post", fake_ok_post)
+    mailer_mod._webhook_gonder("uye@example.com", "Doğrulama Kodu", "Kod: 123456")
+    assert captured["url"] == "https://script.google.com/macros/s/demo/exec"
+    assert captured["follow_redirects"] is True
+    assert captured["json"] == {
+        "secret": "top-secret-value-1234",
+        "to": "uye@example.com",
+        "subject": "Doğrulama Kodu",
+        "text": "Kod: 123456",
+        "fromName": "CZAL Test",
+    }
+
+    # HTML auth-wall (non-JSON) raises clear WebhookMailError
+    monkeypatch.setattr(
+        httpx_mod,
+        "post",
+        lambda *a, **kw: _Resp(200, "<html>Sign in</html>", bad_json=True),
+    )
+    with pytest.raises(mailer_mod.WebhookMailError, match="JSON"):
+        mailer_mod._webhook_gonder("uye@example.com", "Konu", "Gövde")
+
+    # JSON {ok: false} raises WebhookMailError with error detail
+    monkeypatch.setattr(
+        httpx_mod,
+        "post",
+        lambda *a, **kw: _Resp(200, '{"ok":false,"error":"Yetkisiz istek."}', {"ok": False, "error": "Yetkisiz istek."}),
+    )
+    with pytest.raises(mailer_mod.WebhookMailError, match="Yetkisiz istek"):
+        mailer_mod._webhook_gonder("uye@example.com", "Konu", "Gövde")
+
+
 @pytest.mark.asyncio
 async def test_auth_config_endpoint_and_email_verification_lifecycle(monkeypatch):
     assert "email_verification_tokens" in CRITICAL_TABLES

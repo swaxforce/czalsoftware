@@ -59,34 +59,42 @@ services:
         sync: false
       - key: BOOTSTRAP_ADMIN_FULL_NAME
         value: 'Site Yöneticisi'
-      # ── E-posta: EN KOLAY ÜCRETSİZ YOL = Brevo HTTP API ───────────────
-      # Render ÜCRETSİZ planda SMTP çıkışını engelliyor (Errno 101).
-      # Brevo HTTPS (443) üzerinden çalışır, günde 300 e-posta ÜCRETSİZDİR ve
-      # özel alan adı ŞART DEĞİLDİR (tek bir doğrulanmış Gmail adresi yeter!).
+      # ── E-posta: EN KOLAY ÜCRETSİZ YOL = Gmail Köprüsü (Apps Script) ───
+      # Telefon numarası, kredi kartı, özel alan adı veya yeni üyelik YOK!
+      # Render ÜCRETSİZ planda SMTP çıkışını engelliyor (Errno 101), ama
+      # HTTPS (443) açıktır. `docs/gmail-bridge.gs` sadece MailApp.sendEmail
+      # kullanır (gelen kutusunu okuyamaz); günde 100 alıcıya kadar ücretsiz.
       #
-      # Kurulum (kredi kartı GEREKMEZ):
-      #   1) brevo.com > Sign up
-      #   2) Senders & IP > Senders > tek bir Gmail adresini doğrula
-      #   3) SMTP & API > API Keys > Generate a new API key → `xkeysib-...`
-      #   4) Render dashboard > Environment'a BREVO_API_KEY ve BREVO_FROM gir.
+      # Kurulum:
+      #   1) script.google.com > Yeni proje > docs/gmail-bridge.gs yapıştır
+      #   2) Proje Ayarları > Komut Dosyası Özellikleri > MAIL_WEBHOOK_SECRET
+      #   3) Dağıt > Yeni dağıtım > Web uygulaması (Ben / Herkes) > /exec URL
+      #   4) Render dashboard > Environment'a MAIL_WEBHOOK_URL ve SECRET gir.
       #
-      # Öncelik sırası: Brevo -> Resend -> SMTP.
-      - key: BREVO_API_KEY
+      # Öncelik sırası: Gmail Köprüsü -> Brevo -> Resend -> SMTP.
+      - key: MAIL_WEBHOOK_URL
         sync: false
-      - key: BREVO_FROM
+      - key: MAIL_WEBHOOK_SECRET
         sync: false
+      - key: MAIL_WEBHOOK_FROM_NAME
+        value: 'CZAL Software'
       # E-posta doğrulama modu:
       #   auto   = e-posta sağlayıcısı kuruluysa 6 haneli kod zorunlu (sıfır kırılma)
       #   always = her zaman zorunlu
       #   off    = kapalı
       - key: EMAIL_VERIFICATION_MODE
         value: 'auto'
-      # ── Alternatif 1: Resend (ücretsiz 3.000/ay, özel alan adı ister) ─
+      # ── Alternatif 1: Resend (GitHub girişi, telefon yok; özel alan adı ister) ─
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM
         sync: false
-      # ── Alternatif 2: SMTP (yalnız ücretli Render planında veya SMTP'yi
+      # ── Alternatif 2: Brevo (300/gün ücretsiz, tek Gmail yeterli) ─────
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_FROM
+        sync: false
+      # ── Alternatif 3: SMTP (yalnız ücretli Render planında veya SMTP'yi
       #    engellemeyen bir platformda). Gmail kurulumu:
       #    1) Google Hesabı > Güvenlik > 2 Adımlı Doğrulama'yı AÇ
       #    2) Uygulama parolaları > "Mail" > 16 haneli parola (hesap şifresi ÇALIŞMAZ)

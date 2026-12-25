@@ -20,7 +20,7 @@ import { driveThumbnailUrl } from './imageUrl'
 import type { Request } from './Modules'
 import { DEPARTMENT_ORDER, departmentLabel, departmentSelectOptions, normalizeDepartment } from './departments'
 import { awayUntilFromMinutes, readAwayUntil, writeAwayUntil } from './away'
-import { EmailVerifyBox, extractRetryAfterSeconds, formatMailProvider, type AuthConfig } from './EmailVerifyBox'
+import { EmailVerifyBox, GMAIL_BRIDGE_SCRIPT, extractRetryAfterSeconds, formatMailProvider, type AuthConfig } from './EmailVerifyBox'
 import { CommandPalette } from './CommandPalette'
 // three.js + drei ~600KB'dır; KULLANICI SAYFASI AÇILANA KADAR İNDİRİLMEZ.
 // Bu yüzden vitrin görünümü `React.lazy` ile ayrı parçaya (chunk) konur.
@@ -3887,6 +3887,17 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
   const [mailTo, setMailTo] = useState('')
   const [mailBusy, setMailBusy] = useState(false)
   const [mailResult, setMailResult] = useState<{ ok: boolean; to?: string; detail?: string | null } | null>(null)
+  const [bridgeCopied, setBridgeCopied] = useState(false)
+  async function copyGmailBridgeScript() {
+    try {
+      await navigator.clipboard.writeText(GMAIL_BRIDGE_SCRIPT)
+      setBridgeCopied(true)
+      setNotice('Apps Script kodu panoya kopyalandı.')
+      window.setTimeout(() => setBridgeCopied(false), 2500)
+    } catch {
+      setError('Kopyalanamadı — docs/gmail-bridge.gs dosyasını açıp kopyalayabilirsin.')
+    }
+  }
   async function sendMailTest(e: FormEvent) {
     e.preventDefault()
     setMailBusy(true)
@@ -4067,19 +4078,38 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
               </div>
             </div>
             <details className="mail-setup" open={!authConfig?.mail_enabled}>
-              <summary>Ücretsiz Brevo kurulumu (3 adım)</summary>
+              <summary>Ücretsiz Gmail Köprüsü kurulumu (telefon/kart yok — 3 adım)</summary>
               <ol>
-                <li>Brevo&apos;da ücretsiz hesap aç (günde 300 e-posta ücretsiz, özel alan adı gerekmez) ve gönderen adresini doğrula.</li>
-                <li>SMTP &amp; API → API Keys ekranından bir API anahtarı oluştur.</li>
+                <li>
+                  <code>script.google.com</code> adresinde <b>Yeni proje</b> aç,{' '}
+                  <code>docs/gmail-bridge.gs</code> kodunu yapıştır ve kaydet.
+                  <div style={{ marginTop: 6 }}>
+                    <button
+                      type="button"
+                      className="outline-button small"
+                      onClick={copyGmailBridgeScript}
+                    >
+                      {bridgeCopied ? 'Kopyalandı' : 'Apps Script kodunu kopyala'}
+                    </button>
+                  </div>
+                </li>
+                <li>
+                  <b>Proje Ayarları → Komut Dosyası Özellikleri</b> içine{' '}
+                  <code>MAIL_WEBHOOK_SECRET</code> (uzun rastgele anahtar) ekle, sonra{' '}
+                  <b>Dağıt → Yeni dağıtım → Web uygulaması</b> (Çalıştıran: <b>Ben</b>, Erişimi olanlar: <b>Herkes</b>) seçip <code>/exec</code> adresini kopyala.
+                </li>
                 <li>
                   Render → <b>Environment</b> bölümüne ekle ve kaydet:
                   <ul>
-                    <li><code>BREVO_API_KEY</code> = Brevo API anahtarın</li>
-                    <li><code>BREVO_FROM</code> = doğrulanmış gönderen e-postan</li>
+                    <li><code>MAIL_WEBHOOK_URL</code> = kopyaladığın <code>/exec</code> adresi</li>
+                    <li><code>MAIL_WEBHOOK_SECRET</code> = aynı gizli anahtar</li>
                     <li><code>EMAIL_VERIFICATION_MODE=auto</code></li>
                   </ul>
                 </li>
               </ol>
+              <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>
+                Günde 100 ücretsiz e-posta gönderir; Gmail gelen kutunu okumaz. Kendi alan adın varsa <code>RESEND_API_KEY</code> (GitHub ile giriş, telefon yok) da kullanabilirsin.
+              </p>
             </details>
           </div>
           <form className="settings-card" onSubmit={sendMailTest}>

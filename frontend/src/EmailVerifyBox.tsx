@@ -3,7 +3,7 @@ import type { ClipboardEvent, FormEvent } from 'react'
 
 export type AuthConfig = {
   mail_enabled: boolean
-  mail_provider: 'brevo' | 'resend' | 'smtp' | 'none' | string
+  mail_provider: 'apps_script' | 'brevo' | 'resend' | 'smtp' | 'none' | string
   email_verification_required: boolean
   bruteforce_protection: boolean
 }
@@ -14,8 +14,55 @@ export type EmailVerifyResult = {
   message?: string
 }
 
+export const GMAIL_BRIDGE_SCRIPT = `function _jsonResponse(payload) {
+  return ContentService
+    .createTextOutput(JSON.stringify(payload))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function _safeEqual(a, b) {
+  var sa = String(a || '');
+  var sb = String(b || '');
+  var diff = sa.length ^ sb.length;
+  var len = Math.max(sa.length, sb.length);
+  for (var i = 0; i < len; i++) {
+    diff |= (sa.charCodeAt(i) || 0) ^ (sb.charCodeAt(i) || 0);
+  }
+  return diff === 0 && sb.length > 0;
+}
+
+function doPost(e) {
+  try {
+    var expected = PropertiesService.getScriptProperties().getProperty('MAIL_WEBHOOK_SECRET') || '';
+    if (!expected) {
+      return _jsonResponse({ ok: false, error: 'MAIL_WEBHOOK_SECRET ayarli degil.' });
+    }
+    var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    var data = JSON.parse(raw);
+    if (!_safeEqual(data.secret, expected)) {
+      return _jsonResponse({ ok: false, error: 'Yetkisiz istek.' });
+    }
+    var to = String(data.to || '').trim();
+    var subject = String(data.subject || '').trim().slice(0, 180);
+    var text = String(data.text || '');
+    var html = data.html ? String(data.html) : '';
+    var fromName = String(data.fromName || 'CZAL Software').trim().slice(0, 80);
+    if (!to || to.indexOf('@') === -1 || !subject) {
+      return _jsonResponse({ ok: false, error: 'Gecersiz alici veya konu.' });
+    }
+    var options = { name: fromName };
+    if (html) options.htmlBody = html;
+    MailApp.sendEmail(to, subject, text, options);
+    return _jsonResponse({ ok: true, remainingQuota: MailApp.getRemainingDailyQuota() });
+  } catch (err) {
+    return _jsonResponse({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}`
+
 export function formatMailProvider(provider?: string | null): string {
   switch ((provider ?? '').toLowerCase()) {
+    case 'apps_script':
+      return 'Gmail Köprüsü (Ücretsiz)'
     case 'brevo':
       return 'Brevo Ücretsiz API'
     case 'resend':
