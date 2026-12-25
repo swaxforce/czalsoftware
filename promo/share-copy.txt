@@ -1,0 +1,36 @@
+=== X / Twitter (Kısa) ===
+"Arduino hangi rafta, kimde, kaç tane kaldı?" sorusu bitti.
+
+Yeni Enterprise arayüzüyle CZAL Software: raf düzeni (A1/B2/C1), QR etiket, Ctrl+K hızlı arama, CZAL Defter, Kod Arena bağlantısı, ekip panosu ve 6 haneli e-posta doğrulama tek panelde.
+
+→ czal-software.onrender.com
+
+#CZALSoftware #KulüpYönetimi #Envanter #Robotik #Yazılım
+
+=== LinkedIn / Topluluk Duyurusu ===
+Bir öğrenci kulübünde ekipman, zimmet ve not takibi hâlâ mesaj gruplarında mı dönüyor?
+
+CZAL Software Enterprise v2, kulübün tüm donanım ve ekip operasyonunu tek dijital merkezde topluyor:
+• Raf düzeni (A1, B2, C1) ve tek tıkla yazdırılabilir QR etiket
+• Ctrl+K / ⌘K komut paletiyle saniyeler içinde ürün, seri no, raf kodu ve Kod Arena erişimi
+• CZAL Defter: Notion tarzı blok çalışma alanı, yapılacaklar ve kulüp takvimi
+• Onaylı zimmet takibi, düşük stok uyarıları ve canlı ekip görev panosu
+• Ücretsiz Brevo API destekli 6 haneli e-posta doğrulama (OTP) ve brute-force kalkanı
+
+Masaüstünden atölyedeki telefona (5 bölmeli alt menüyle) kadar tek arayüz: czal-software.onrender.com
+
+#CZALSoftware #AçıkKaynak #React #FastAPI #TeknolojiKulübü #EnvanterSistemi
+
+=== Instagram / Reels / YouTube Shorts Açıklaması ===
+Kulüp ekipmanı nerede? Kimde? Kaç tane?
+Cevabı 1 saniyede almak için CZAL Software ⚡
+
+📦 Canlı stok + Raf düzeni (A1 / B2 / C1)
+▣ QR etiket & onaylı zimmet takibi
+⌕ Ctrl+K ile anında "Arduino" bul
+🗒️ CZAL Defter + Kod Arena tek menüde
+🤝 Ekip panosu & görev akışı
+🔒 6 haneli e-posta doğrulama (Brevo) + brute-force kalkanı
+
+Denemek için: czal-software.onrender.com
+#CZALSoftware #MühendislikKulübü #Robotik #Arduino #STM32 #Yazılım #Envanter

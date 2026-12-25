@@ -20,6 +20,8 @@ import { driveThumbnailUrl } from './imageUrl'
 import type { Request } from './Modules'
 import { DEPARTMENT_ORDER, departmentLabel, departmentSelectOptions, normalizeDepartment } from './departments'
 import { awayUntilFromMinutes, readAwayUntil, writeAwayUntil } from './away'
+import { EmailVerifyBox, extractRetryAfterSeconds, formatMailProvider, type AuthConfig } from './EmailVerifyBox'
+import { CommandPalette } from './CommandPalette'
 // three.js + drei ~600KB'dır; KULLANICI SAYFASI AÇILANA KADAR İNDİRİLMEZ.
 // Bu yüzden vitrin görünümü `React.lazy` ile ayrı parçaya (chunk) konur.
 const ModelViewer = lazy(() => import('./ModelViewer'))
@@ -28,7 +30,7 @@ import './App.css'
 // Tasarım sistemi App.css'ten SONRA: eski görsel kuralları tek yerden nötrler.
 import './design-system.css'
 type ItemStatus = 'available' | 'in_use' | 'maintenance' | 'retired'
-type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number; category_id?: number | null; specs?: string | null }
+type Item = { id: number; name: string; serial_number: string | null; image_url?: string | null; status: ItemStatus; quantity: number; min_quantity: number; category_id?: number | null; location_id?: number | null; specs?: string | null }
 type Category = { id: number; name: string; description: string | null }
 type Assignment = { id: number; item_id: number; user_id: number; quantity: number; returned_quantity: number; returned_at: string | null; due_date?: string | null }
 /** Herkese acik, hassas veri icermeyen uye dizini girdisi. */
@@ -383,16 +385,51 @@ export default function App() {
   /** API'ye ulaşılamıyorsa açık hata mesajı göster. */
   const [apiDown, setApiDown] = useState<string | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [cmdOpen, setCmdOpen] = useState(false)
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null)
+  const [loginLockSeconds, setLoginLockSeconds] = useState(0)
+  const [loginUnverifiedId, setLoginUnverifiedId] = useState('')
+  const [emailVerifyOpen, setEmailVerifyOpen] = useState(false)
+  const [emailVerifyIdentifier, setEmailVerifyIdentifier] = useState('')
+  const [emailVerifyHint, setEmailVerifyHint] = useState('')
+  const [emailVerifyNotice, setEmailVerifyNotice] = useState('')
+  const [emailVerifyCooldown, setEmailVerifyCooldown] = useState(0)
+  const loadAuthConfig = useCallback(async () => {
+    try {
+      const res = await fetch(`${API}/api/v1/auth/config`)
+      if (!res.ok) return
+      const data = await res.json().catch(() => null)
+      if (data && typeof data === 'object') {
+        setAuthConfig({
+          mail_enabled: Boolean(data.mail_enabled),
+          mail_provider: typeof data.mail_provider === 'string' ? data.mail_provider : 'none',
+          email_verification_required: Boolean(data.email_verification_required),
+          bruteforce_protection: Boolean(data.bruteforce_protection),
+        })
+      }
+    } catch { /* eski backend veya uyku modu */ }
+  }, [])
+  useEffect(() => {
+    void loadAuthConfig()
+  }, [loadAuthConfig])
+  useEffect(() => {
+    if (loginLockSeconds <= 0) return
+    const id = window.setInterval(() => {
+      setLoginLockSeconds((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [loginLockSeconds])
   const { askText, askConfirm, dialog } = useAsk()
   // Ürün ekleme / talep / arıza kaydı gibi çok alanlı akışlar için tek pencere.
   const { askForm, formDialog } = useForm()
-  // Klavye kısayolları: "/" aramaya, "Ctrl/Cmd+K" menü, "R" yenile, "?" yardım, "Esc" kapat.
+  // Klavye kısayolları: "/" aramaya, "Ctrl/Cmd+K" komut paleti, "R" yenile, "?" yardım, "Esc" kapat.
   useHotkeys({
     focusSearch: () => { go('inventory'); window.setTimeout(() => searchRef.current?.focus(), 60) },
-    toggleMenu: () => setNavOpen((v) => !v),
+    toggleMenu: () => setCmdOpen((v) => !v),
     refresh: () => refreshNow(),
     help: () => setHelpOpen(true),
     close: () => {
+      setCmdOpen(false)
       setNavOpen(false)
       setHelpOpen(false)
       setSelectedItem(null)
@@ -698,6 +735,10 @@ export default function App() {
     setShowRegPassword(false)
     setCapsLockOn(false)
     setRegCapsLockOn(false)
+    setLoginUnverifiedId('')
+    setEmailVerifyOpen(false)
+    setEmailVerifyNotice('')
+    setEmailVerifyCooldown(0)
     setError('')
   }
   async function register(event: FormEvent) {
@@ -709,12 +750,14 @@ export default function App() {
       return
     }
     setAuthBusy(true)
+    const submittedUser = regUsername.trim()
+    const submittedEmail = regEmail.trim()
     try {
       const user = await request('/api/v1/auth/register', {
         method: 'POST',
         body: JSON.stringify({
-          username: regUsername,
-          email: regEmail,
+          username: submittedUser,
+          email: submittedEmail,
           password: regPassword,
           category: regCategory,
           team_role: regTeamRole || null,
@@ -723,8 +766,9 @@ export default function App() {
           phone: regPhone,
         }),
       })
-      setAuthMode('login')
-      setUsername(regUsername)
+      const needsVerify = Boolean(
+        authConfig?.email_verification_required || user?.email_verified === false,
+      )
       // Kayit formundaki degerler (telefon vb.) ekranda kalmasin.
       setRegUsername('')
       setRegFullName('')
@@ -734,7 +778,17 @@ export default function App() {
       setRegTeamRole('')
       setPassword('')
       setPwStrength(null)
-      setNotice(`Başvurun alındı ${user.username}! Admin onayından sonra giriş yapabilirsin.`)
+      setUsername(submittedUser)
+      if (needsVerify) {
+        setEmailVerifyIdentifier(submittedEmail || submittedUser)
+        setEmailVerifyHint(submittedEmail)
+        setEmailVerifyNotice('Kayıt oluşturuldu! E-posta adresine gönderilen 6 haneli kodu gir.')
+        setEmailVerifyCooldown(60)
+        setEmailVerifyOpen(true)
+      } else {
+        setAuthMode('login')
+        setNotice(`Başvurun alındı ${user.username}! Admin onayından sonra giriş yapabilirsin.`)
+      }
     } catch (e) {
       setError(friendlyAuthError(e, 'Kayıt oluşturulamadı.'))
     } finally {
@@ -743,14 +797,17 @@ export default function App() {
   }
   async function login(event: FormEvent) {
     event.preventDefault()
+    if (loginLockSeconds > 0) return
     setError('')
     setNotice('')
+    setLoginUnverifiedId('')
     setAuthBusy(true)
+    const cleanUsername = username.trim()
     try {
       const response = await fetch(`${API}/api/v1/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ username: username.trim(), password }),
+        body: new URLSearchParams({ username: cleanUsername, password }),
       })
       const body = await response.json().catch(() => null)
       if (!response.ok) {
@@ -758,13 +815,28 @@ export default function App() {
         const msg = Array.isArray(detail)
           ? detail.map((d: any) => d?.msg ?? JSON.stringify(d)).join(' | ')
           : (typeof detail === 'string' ? detail : 'Kullanıcı adı veya şifre hatalı.')
-        // Onay bekleyen hesaba ozel yonlendirme mesaji
-        throw new Error(response.status === 403 ? msg : msg)
+        if (response.status === 429) {
+          const secs = extractRetryAfterSeconds(response.headers, msg, 60)
+          setLoginLockSeconds(secs)
+          return
+        }
+        const reasonHeader = response.headers.get('X-Auth-Reason')
+        if (
+          response.status === 403 &&
+          (reasonHeader === 'email_unverified' || /doğrulanmamış/i.test(msg))
+        ) {
+          setLoginUnverifiedId(cleanUsername)
+          setError(msg)
+          return
+        }
+        throw new Error(msg)
       }
       localStorage.setItem('access_token', body.access_token)
       // Refresh token saklanir: access token dolunca oturum duser.
       if (body.refresh_token) localStorage.setItem('refresh_token', body.refresh_token)
       setToken(body.access_token)
+      setLoginLockSeconds(0)
+      setLoginUnverifiedId('')
       setShowLogin(false)
       clearAuthForms()
     } catch (e) {
@@ -780,6 +852,9 @@ export default function App() {
 /** Backend'den gelen teknik hata metinlerini kullanicinin anlayacagi dile cevirir. */
 function friendlyAuthError(e: unknown, fallback: string) {
   const raw = e instanceof Error ? e.message : fallback
+  if (/doğrulanmamış|email_unverified/i.test(raw)) {
+    return raw
+  }
   if (/503|hazır değil|migration/i.test(raw)) {
     return 'Sunucu şu anda hazırlanıyor (veritabanı açılıyor). 1-2 dakika bekleyip tekrar deneyin.'
   }
@@ -1068,11 +1143,14 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     const q = search.trim().toLocaleLowerCase('tr-TR')
     const catName = (id?: number | null) =>
       categories.find((c) => c.id === id)?.name.toLocaleLowerCase('tr-TR') ?? ''
+    const locName = (id?: number | null) =>
+      locations.find((l) => l.id === id)?.name?.toLocaleLowerCase('tr-TR') ?? ''
     const list = items.filter((i) => {
       const matchQuery = !q
         || i.name.toLocaleLowerCase('tr-TR').includes(q)
         || (i.serial_number ?? '').toLocaleLowerCase('tr-TR').includes(q)
         || catName(i.category_id).includes(q)
+        || locName(i.location_id).includes(q)
       const matchCat = categoryFilter === 'all'
         || String(i.category_id ?? '') === categoryFilter
       return matchQuery && matchCat
@@ -1083,7 +1161,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
     if (sortBy === 'low') sorted.sort((a, b) => (a.quantity - a.min_quantity) - (b.quantity - b.min_quantity))
     if (sortBy === 'new') sorted.sort((a, b) => b.id - a.id)
     return sorted
-  }, [items, categories, search, categoryFilter, sortBy])
+  }, [items, categories, locations, search, categoryFilter, sortBy])
   const activeAssignments = assignments.filter((a) => !a.returned_at)
   // Dusuk stok listesi backend'den gelir (/items/low-stock); bos donerse
   // istemci tarafi filtre yedek olarak kullanilir.
@@ -1161,6 +1239,33 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <h1>Envanterin<br /><em>tek görünümü.</em></h1>
             <p>Ekipman, stok, zimmet ve kulüp içeriğini tek panelden yönet.</p>
           </div>
+          {emailVerifyOpen ? (
+            <EmailVerifyBox
+              apiBase={API}
+              identifier={emailVerifyIdentifier}
+              emailHint={emailVerifyHint}
+              initialNotice={emailVerifyNotice}
+              initialCooldownSec={emailVerifyCooldown}
+              onVerified={(res) => {
+                setEmailVerifyOpen(false)
+                setAuthMode('login')
+                setLoginUnverifiedId('')
+                setError('')
+                setUsername(emailVerifyIdentifier)
+                setNotice(
+                  res.active === false
+                    ? 'E-posta adresin doğrulandı! Admin onayından sonra giriş yapabilirsin.'
+                    : (res.message ?? 'E-posta adresin doğrulandı! Şimdi giriş yapabilirsin.'),
+                )
+              }}
+              onBackToLogin={() => {
+                setEmailVerifyOpen(false)
+                setAuthMode('login')
+                setError('')
+              }}
+            />
+          ) : (
+            <>
           <div className="auth-switch">
             <button type="button" className={authMode === 'login' ? 'selected' : ''} onClick={() => { setAuthMode('login'); clearAuthForms() }}>Giriş yap</button>
             <button type="button" className={authMode === 'register' ? 'selected' : ''} onClick={() => { setAuthMode('register'); clearAuthForms() }}>Kayıt ol</button>
@@ -1272,12 +1377,35 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                 {regCapsLockOn && <p className="hint warning">Caps Lock açık görünüyor — şifreni kontrol et.</p>}
               </>
             )}
-            {error && <p className="error">{error}</p>}
-            {notice && <p className="success-note">{notice}</p>}
-            <button className="primary-button" disabled={authBusy}>
+            {authMode === 'login' && loginLockSeconds > 0 && (
+              <p className="error auth-lockout" role="alert">
+                Çok fazla hatalı deneme. <strong>{loginLockSeconds} saniye</strong> sonra tekrar deneyebilirsin.
+              </p>
+            )}
+            {error && <p className="error" role="alert">{error}</p>}
+            {authMode === 'login' && loginUnverifiedId && (
+              <button
+                type="button"
+                className="outline-button verify-inline-btn"
+                onClick={() => {
+                  setEmailVerifyIdentifier(loginUnverifiedId)
+                  setEmailVerifyHint(loginUnverifiedId.includes('@') ? loginUnverifiedId : '')
+                  setEmailVerifyNotice('Gelen kutundaki 6 haneli kodu gir veya yeni kod iste.')
+                  setEmailVerifyCooldown(0)
+                  setError('')
+                  setEmailVerifyOpen(true)
+                }}
+              >
+                E-postayı doğrula
+              </button>
+            )}
+            {notice && <p className="success-note" role="status">{notice}</p>}
+            <button className="primary-button" disabled={authBusy || (authMode === 'login' && loginLockSeconds > 0)}>
               {authBusy ? (
                 <><span className="spinner" aria-hidden="true" /> Lütfen bekleyin…</>
-              ) : authMode === 'login' ? 'Panele gir →' : 'Başvuru gönder →'}
+              ) : authMode === 'login' && loginLockSeconds > 0
+                ? `Bekleyin (${loginLockSeconds}s)`
+                : authMode === 'login' ? 'Panele gir →' : 'Başvuru gönder →'}
             </button>
           </form>
           <p className="muted">
@@ -1287,6 +1415,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
               <>Zaten hesabın var mı? <button type="button" className="back-link" onClick={() => { setAuthMode('login'); clearAuthForms() }}>Giriş yap</button></>
             )}
           </p>
+            </>
+          )}
         </section>
         <aside className="login-aside">
           <span className="aside-glow" />
@@ -1362,6 +1492,17 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             <h2>{viewTitles[view] ?? 'Panel özeti'}</h2>
           </div>
           <div className="topbar-actions">
+            <button
+              type="button"
+              className="cmdk-trigger"
+              onClick={() => setCmdOpen(true)}
+              aria-label="Hızlı arama ve komut paleti (Ctrl+K)"
+              title="Hızlı arama ve komut paleti (Ctrl+K / ⌘K)"
+            >
+              <span className="cmdk-trigger-icon" aria-hidden="true"><Icon name="search" size={14} /></span>
+              <span className="cmdk-trigger-label">Ara…</span>
+              <kbd className="cmdk-trigger-kbd">⌘K</kbd>
+            </button>
             <LastUpdated stamp={lastSync} onRefresh={refreshNow} busy={syncing} />
             <span className="topbar-sep" aria-hidden="true" />
             <button
@@ -1420,6 +1561,8 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
             theme={theme} setTheme={setTheme}
             motion={motion} setMotion={setMotion}
             autoplay={autoplay} setAutoplay={setAutoplay}
+            authConfig={authConfig}
+            onRefreshAuthConfig={() => void loadAuthConfig()}
             onUpdated={setMe}
           />
         ) : view === 'admin' ? (
@@ -1580,7 +1723,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                       ref={searchRef}
                       type="search"
                       aria-label="Envanterde ara"
-                      placeholder="Ürün, seri no veya kategori ara…  (/)"
+                      placeholder="Ürün, seri no, kategori veya raf ara…  (/)"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                     />
@@ -1610,7 +1753,7 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
                   <span><kbd>R</kbd> yenile</span>
                   <span><kbd>?</kbd> tüm kısayollar</span>
                 </p>
-                <div className="table-wrap">
+                <div className="table-wrap" tabIndex={0} role="region" aria-label="Envanter tablosu">
                   <table>
                     <thead><tr><th>ÜRÜN</th><th>DURUM</th><th>STOK</th>{staff && <th>İŞLEMLER</th>}</tr></thead>
                     <tbody>
@@ -1858,6 +2001,34 @@ function capsLockCheck(e: React.KeyboardEvent<HTMLInputElement>, set: (v: boolea
         )}
       </section>
       <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        staff={staff}
+        theme={theme}
+        items={items}
+        locations={locations}
+        currentView={view}
+        onNavigate={(nextView) => go(nextView)}
+        onSelectInventoryItem={(term) => {
+          setInventoryTab('items')
+          setSearch(term)
+          setCategoryFilter('all')
+          go('inventory')
+          window.setTimeout(() => searchRef.current?.focus(), 60)
+        }}
+        onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+        onOpenChat={() => setChatSignal((n) => n + 1)}
+        onOpenHelp={() => setHelpOpen(true)}
+        onNewNote={() => {
+          go('notes')
+          window.setTimeout(() => {
+            const el = document.getElementById('defter-new-page-btn')
+            el?.focus()
+            el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          }, 80)
+        }}
+      />
       {dialog}
       {formDialog}
       {showAssignModal && selectedItem && (
@@ -3702,9 +3873,11 @@ type SettingsProps = {
   setMotion: (v: 'on' | 'off') => void
   autoplay: 'on' | 'off'
   setAutoplay: (v: 'on' | 'off') => void
+  authConfig?: AuthConfig | null
+  onRefreshAuthConfig?: () => void
   onUpdated: (me: any) => void
 }
-function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, motion, setMotion, autoplay, setAutoplay, onUpdated }: SettingsProps) {
+function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, motion, setMotion, autoplay, setAutoplay, authConfig, onRefreshAuthConfig, onUpdated }: SettingsProps) {
   const [form, setForm] = useState({ full_name: '', email: '', phone: '', team_role: '', avatar_url: '' })
   const [pw, setPw] = useState('')
   // Ayarlar'daki "Şifre değiştir" alanında da göster/gizle düğmesi var.
@@ -3856,6 +4029,59 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
           </div>
         </div>
         {me?.role === 'admin' && (
+          <>
+          <div className="settings-card security-status-card">
+            <div className="security-card-head">
+              <h2><Icon name="lock" size={16} /> Güvenlik &amp; Ücretsiz E-posta Durumu</h2>
+              {onRefreshAuthConfig && (
+                <button
+                  type="button"
+                  className="outline-button small"
+                  onClick={onRefreshAuthConfig}
+                >
+                  Durumu yenile
+                </button>
+              )}
+            </div>
+            <p className="muted">
+              Canlı ayarlar <code>/api/v1/auth/config</code> ucundan okunur.
+            </p>
+            <div className="security-badges">
+              <div className="security-badge-row">
+                <span>E-posta sağlayıcı</span>
+                <strong className={`sec-pill ${authConfig?.mail_enabled ? 'ok' : 'muted-pill'}`}>
+                  {authConfig ? formatMailProvider(authConfig.mail_provider) : 'Yükleniyor…'}
+                </strong>
+              </div>
+              <div className="security-badge-row">
+                <span>E-posta doğrulama</span>
+                <strong className={`sec-pill ${authConfig?.email_verification_required ? 'ok' : 'off'}`}>
+                  {authConfig ? (authConfig.email_verification_required ? 'Aktif' : 'Pasif') : '—'}
+                </strong>
+              </div>
+              <div className="security-badge-row">
+                <span>Brute-Force kalkanı</span>
+                <strong className={`sec-pill ${authConfig?.bruteforce_protection ? 'ok' : authConfig ? 'off' : 'muted-pill'}`}>
+                  {authConfig ? (authConfig.bruteforce_protection ? 'Aktif' : 'Pasif') : '—'}
+                </strong>
+              </div>
+            </div>
+            <details className="mail-setup" open={!authConfig?.mail_enabled}>
+              <summary>Ücretsiz Brevo kurulumu (3 adım)</summary>
+              <ol>
+                <li>Brevo&apos;da ücretsiz hesap aç (günde 300 e-posta ücretsiz, özel alan adı gerekmez) ve gönderen adresini doğrula.</li>
+                <li>SMTP &amp; API → API Keys ekranından bir API anahtarı oluştur.</li>
+                <li>
+                  Render → <b>Environment</b> bölümüne ekle ve kaydet:
+                  <ul>
+                    <li><code>BREVO_API_KEY</code> = Brevo API anahtarın</li>
+                    <li><code>BREVO_FROM</code> = doğrulanmış gönderen e-postan</li>
+                    <li><code>EMAIL_VERIFICATION_MODE=auto</code></li>
+                  </ul>
+                </li>
+              </ol>
+            </details>
+          </div>
           <form className="settings-card" onSubmit={sendMailTest}>
             <h2>E-posta gönderim testi</h2>
             <p className="muted">
@@ -3907,6 +4133,7 @@ function SettingsPanel({ me, request, setNotice, setError, theme, setTheme, moti
               </p>
             )}
           </form>
+          </>
         )}
       </div>
     </section>

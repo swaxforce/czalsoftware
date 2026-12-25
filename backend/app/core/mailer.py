@@ -23,29 +23,46 @@ def _smtp_password() -> str:
     return "".join((get_settings().SMTP_PASSWORD or "").split())
 def _smtp_user() -> str:
     return (get_settings().SMTP_USER or "").strip()
+def _brevo_key() -> str:
+    return (get_settings().BREVO_API_KEY or "").strip()
+
+
 def _resend_key() -> str:
     return (get_settings().RESEND_API_KEY or "").strip()
+
+
+def active_provider() -> str:
+    """Etkin e-posta sağlayıcısını döndürür: `brevo` | `resend` | `smtp` | `none`."""
+    if _brevo_key():
+        return "brevo"
+    if _resend_key():
+        return "resend"
+    settings = get_settings()
+    host_raw = settings.SMTP_HOST or ""
+    if not host_raw.strip() and "SMTP_HOST" in settings.model_fields_set:
+        return "none"
+    if _smtp_user() and _smtp_password():
+        return "smtp"
+    return "none"
 
 
 def is_configured(explicit=None) -> bool:
     """E-posta gönderimi yapılandırılmış mı?
 
-    ÖNCELİK RESEND: Render ücretsiz planda SMTP çıkışını engelliyor
-    (Errno 101). Resend HTTP API kullandığı için aynı planda çalışır.
-    Anahtar varsa SMTP'ye hiç bakılmaz — Gmail parolası gerekmez.
+    ÖNCELİK: Brevo HTTP API -> Resend HTTP API -> SMTP.
+    Render ücretsiz planda SMTP çıkışını engelliyor (Errno 101);
+    Brevo ve Resend HTTPS (443) üzerinden aynı ücretsiz planda çalışır.
     """
     if explicit is not None:
         return bool(explicit)
-    if _resend_key():
-        return True
-    settings = get_settings()
-    host_raw = settings.SMTP_HOST or ""
-    if not host_raw.strip() and "SMTP_HOST" in settings.model_fields_set:
-        return False
-    return bool(_smtp_user() and _smtp_password())
+    return active_provider() != "none"
+
+
 def frontend_url() -> str:
     """Şifre sıfırlama bağlantısının taban adresi (sonuçta '/' atılır)."""
     return (get_settings().FRONTEND_URL or "").rstrip("/")
+
+
 class SmtpUnreachable(Exception):
     """SMTP sunucusuna ağ düzeyinde ulaşılamadı.
 
@@ -55,12 +72,60 @@ class SmtpUnreachable(Exception):
     """
 
 
+class BrevoError(Exception):
+    """Brevo HTTP API reddetti (401 anahtar, 400/403 doğrulanmamış gönderici)."""
+
+
 class ResendError(Exception):
     """Resend HTTP API reddetti (401 anahtar, 403 gönderici, 422 alan adı).
 
     Ayrı sınıf: SMTP ile ilgisi yoktur ve çözümü SMTP parolası DEĞİLDİR —
     Resend panelinde doğrulanmış alan adı ya da doğru API anahtarı gerekir.
     """
+
+
+def _brevo_gonder(to: str, subject: str, body: str) -> None:
+    """Brevo v3 HTTP API ile gönderir (300/gün ücretsiz, tek Gmail yeterli)."""
+    from email.utils import parseaddr
+    import httpx  # lokal import: yalnız bu yol kullanılırken gerekli
+
+    anahtar = _brevo_key()
+    settings = get_settings()
+    ham_gonderen = (settings.BREVO_FROM or settings.SMTP_FROM or "").strip()
+    if not ham_gonderen:
+        raise BrevoError(
+            "BREVO_FROM boş. Brevo'da tek bir gönderici e-posta (Gmail bile olur) "
+            "doğrulayıp 'CZAL Software <adres@gmail.com>' biçiminde girin."
+        )
+    sender_name, sender_email = parseaddr(ham_gonderen)
+    if not sender_email:
+        raise BrevoError(
+            "BREVO_FROM geçerli bir e-posta adresi içermiyor "
+            "(örn. 'CZAL Software <adres@gmail.com>')."
+        )
+    sender_payload = {"email": sender_email}
+    if sender_name:
+        sender_payload["name"] = sender_name
+    yanit = httpx.post(
+        "https://api.brevo.com/v3/smtp/email",
+        headers={
+            "api-key": anahtar,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        json={
+            "sender": sender_payload,
+            "to": [{"email": to}],
+            "subject": subject,
+            "textContent": body,
+        },
+        timeout=20.0,
+    )
+    if yanit.status_code >= 400:
+        ayrinti = (yanit.text or "").strip()[:400]
+        raise BrevoError(
+            f"Brevo reddetti (HTTP {yanit.status_code}): {ayrinti}"
+        )
 
 
 def _resend_gonder(to: str, subject: str, body: str) -> None:
@@ -80,7 +145,7 @@ def _resend_gonder(to: str, subject: str, body: str) -> None:
     if not gonderen:
         raise ResendError(
             "RESEND_FROM boş. Resend'de alan adını doğrulayıp "
-            "'KLUP <onay@domaininiz>' biçiminde bir adres girin."
+            "'CZAL Software <onay@domaininiz>' biçiminde bir adres girin."
         )
     yanit = httpx.post(
         "https://api.resend.com/emails",
@@ -131,8 +196,8 @@ def _deliver_via_smtp(message: EmailMessage) -> None:
                 f"SMTP sunucusuna ulaşılamıyor ({host}:{port}). "
                 "Bu genelde platformun e-posta çıkışını engellemesidir "
                 "(Render ücretsiz plan Gmail'e 25/465 portlarından bağlanmayı "
-                "kısıtlar). E-posta gönderimi için ayrı bir SMTP sağlayıcısı "
-                "(ör. Resend, Brevo, Mailgun) ya da ücretli Render planı gerekir."
+                "kısıtlar). E-posta gönderimi için ayrı bir HTTP API sağlayıcısı "
+                "(ör. Brevo, Resend) ya da ücretli Render planı gerekir."
             ) from exc
         if "113" in metin or "Temporary failure" in metin or "timed out" in metin:
             raise SmtpUnreachable(
@@ -171,16 +236,24 @@ async def send_mail_detailed(to: str, subject: str, body: str) -> tuple:
     if not is_configured():
         logger.warning("E-posta kurulu degil; gonderilmedi (alici: %s)", to)
         return False, (
-            "E-posta yapilandirmasi eksik. Ucretsiz ve Render uyumlu yol: "
-            "RESEND_API_KEY + RESEND_FROM ayarla (resend.com). "
-            "Diger secenek: SMTP_USER ve SMTP_PASSWORD (Gmail'de 16 haneli "
-            "uygulama parolasi gerekir; Render ucretsiz planda SMTP'yi "
-            "engelleyebilir)."
+            "E-posta yapilandirmasi eksik. En kolay ucretsiz ve Render uyumlu yol: "
+            "BREVO_API_KEY + BREVO_FROM ayarla (brevo.com, 300/gun, tek Gmail yeterli). "
+            "Alternatifler: RESEND_API_KEY + RESEND_FROM veya SMTP_USER + SMTP_PASSWORD."
         )
 
     settings = get_settings()
 
-    # ── YOL 1: Resend (HTTP) ── Render ücretsiz planda çalışır.
+    # ── YOL 1: Brevo (HTTP) ── Özel domain şart değil, 300/gün ücretsiz.
+    if _brevo_key():
+        try:
+            await asyncio.to_thread(_brevo_gonder, to, subject, body)
+        except Exception as exc:
+            logger.exception("Brevo ile e-posta gonderilemedi (alici: %s)", to)
+            return False, f"{type(exc).__name__}: {exc}"
+        logger.info("E-posta gonderildi (Brevo) → %s", to)
+        return True, None
+
+    # ── YOL 2: Resend (HTTP) ── Render ücretsiz planda çalışır.
     if _resend_key():
         try:
             await asyncio.to_thread(_resend_gonder, to, subject, body)
@@ -192,7 +265,7 @@ async def send_mail_detailed(to: str, subject: str, body: str) -> tuple:
         logger.info("E-posta gonderildi (Resend) → %s", to)
         return True, None
 
-    # ── YOL 2: SMTP (Gmail/Brevo/Mailgun) ──
+    # ── YOL 3: SMTP (Gmail/Brevo/Mailgun) ──
     sender = (settings.SMTP_FROM or "").strip() or _smtp_user()
     message = EmailMessage()
     message["From"] = sender

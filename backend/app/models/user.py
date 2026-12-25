@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 from typing import List
-from sqlalchemy import Boolean, String, DateTime, Enum, func
+from sqlalchemy import Boolean, String, DateTime, Enum, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, utcnow
 
@@ -65,6 +65,9 @@ class User(Base):
         Enum(MemberCategory), default=MemberCategory.STUDENT, nullable=False
     )
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    email_verified: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
     # Kurucu (owner) hesabi: tum adminler ayni yetkilere sahiptir ama kurucu
     # hicbir yonetici tarafindan dusurulemez / pasiflestirilemez. Bootstrap
     # admini isaretlenir; panelden olusturulan adminler owner OLMAZ.

@@ -17,16 +17,22 @@ pwd_context = CryptContext(
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 
+def _truncate_bcrypt(password: str) -> str:
+    """bcrypt 72 byte sınırını çok-baytlı UTF-8 karakterleri bozmadan uygular."""
+    encoded = (password or "").encode("utf-8")
+    if len(encoded) <= 72:
+        return password or ""
+    return encoded[:72].decode("utf-8", errors="ignore")
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Şifreyi doğrula."""
-    return pwd_context.verify(plain_password, hashed_password)
+    """Şifreyi doğrula (UTF-8 72 byte güvenli kesme ile)."""
+    return pwd_context.verify(_truncate_bcrypt(plain_password), hashed_password)
 
 
 def get_password_hash(password: str) -> str:
-    """Şifreyi hash'le. bcrypt 72 byte sınırı varsa kes."""
-    if len(password.encode('utf-8')) > 72:
-        password = password[:72]
-    return pwd_context.hash(password)
+    """Şifreyi hash'le (UTF-8 72 byte güvenli kesme ile)."""
+    return pwd_context.hash(_truncate_bcrypt(password))
 
 
 PASSWORD_MIN_LENGTH = 8

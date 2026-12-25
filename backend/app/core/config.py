@@ -79,11 +79,13 @@ class Settings(BaseSettings):
         r"|http://(localhost|127\.0\.0\.1)(:\d+)?"
         r")$"
     )
-    # Giris/kayit bruteforce denemelerine karsi IP basina sinir (slowapi).
-    # Lokal SQLite gelistirmesinde otomatik kapatilir (asagidaki validator).
+    # Giris/kayit/dogrulama bruteforce denemelerine karsi IP ve hesap bazli sinir.
+    # Lokal SQLite gelistirmesinde slowapi otomatik kapatilir (asagidaki validator).
     RATE_LIMIT_ENABLED: bool = True
-    LOGIN_RATE_LIMIT: str = "30/minute"
+    BRUTEFORCE_PROTECTION_ENABLED: bool = True
+    LOGIN_RATE_LIMIT: str = "10/minute"
     REGISTER_RATE_LIMIT: str = "10/minute"
+    VERIFY_RATE_LIMIT: str = "10/minute"
 
 
     # Kalici (bootstrap) admin hesabi. Varsayilan e-posta BOS tutulur;
@@ -104,36 +106,35 @@ class Settings(BaseSettings):
     BOOTSTRAP_ADMIN_FORCE_PASSWORD: bool = False
 
     # ── E-posta ────────────────────────────────────────────────────────
-    # İKİ YOL VAR; ikisi de aynı `send_mail_detailed()` içinden seçilir.
+    # ÜÇ YOL VAR; hepsi `send_mail_detailed()` içinden öncelik sırasıyla seçilir:
     #
-    # (A) SMTP — Gmail/Brevo/Mailgun. Render ÜCRETSİZ planda SMTP çıkışını
+    # (1) BREVO_API_KEY (ÖNERİLEN — EN KOLAY ÜCRETSİZ YOL):
+    #     HTTPS (443) üzerinden çalışır, Render ücretsiz planda engellenmez.
+    #     Özel alan adı ŞART DEĞİL; tek bir doğrulanmış Gmail adresi ile
+    #     günde 300 e-posta ücretsiz gönderilebilir (brevo.com).
+    #
+    # (2) RESEND_API_KEY — HTTP API (3.000/ay ücretsiz, özel alan adı ister).
+    #
+    # (3) SMTP — Gmail/Brevo/Mailgun. Render ÜCRETSİZ planda SMTP çıkışını
     #     engelliyor: `OSError: [Errno 101] Network is unreachable`.
-    #     Bu bir parola hatası DEĞİLDİR, ağ katmanında olur.
-    #
-    # (B) RESEND_API_KEY — HTTP API. Render yalnız SMTP portlarını kapatır,
-    #     HTTPS (443) serbesttir; bu yüzden ücretsiz planda da ÇALIŞIR.
-    #     Resend: 3.000 e-posta/ay ücretsiz, kredi kartı gerekmez.
-    #     Kazanım: RESEND_API_KEY doluysa SMTP'ye hiç girilmez.
     #
     # GÜVENLİK: Anahtarı/parolayı ASLA koda yazmayın; yalnızca Render
     # dashboard > Environment'ta tutun.
-    #
-    # SMTP_HOST varsayılanı Gmail'dir: kullanıcı "smtp bilgilerini kaydettim"
-    # dediğinde genelde yalnızca SMTP_USER/SMTP_PASSWORD girilir; host boş
-    # kalınca `is_configured()` False döner ve arayüz "e-posta kapalı" gösterir.
-    # Host'u özellikle boş bırakan (e-postayı kapatmak isteyen) `SMTP_HOST=""`
-    # yazabilir — `model_fields_set` ile ayırt edilir.
-    #
-    # RESEND_API_KEY doluyken SMTP_USER/SMTP_PASSWORD gerekmez:
-    # `is_configured()` API anahtarına bakar ve SMTP'ye hiç dokunmaz.
+    BREVO_API_KEY: str = ""      # Brevo > SMTP & API > API Keys
+    BREVO_FROM: str = ""         # ör. "CZAL Software <adres@gmail.com>"
     RESEND_API_KEY: str = ""     # Resend > API Keys > Create API Key
-    RESEND_FROM: str = ""         # ör. "KLUP <onay@senin-domainin.com>"
+    RESEND_FROM: str = ""        # ör. "CZAL Software <onay@senin-domainin.com>"
     SMTP_HOST: str = "smtp.gmail.com"  # ör. "smtp.gmail.com"
     SMTP_PORT: int = 587         # Gmail TLS için 587 (465 = SSL, desteklenmez)
     SMTP_USER: str = ""          # ör. "kulup@gmail.com"
     SMTP_PASSWORD: str = ""      # UYGULAMA PAROLASI (16 haneli), hesap şifresi değil
     SMTP_FROM: str = ""          # boşsa SMTP_USER kullanılır
-    # Şifre sıfırlama bağlantısında kullanılacak site adresi. Boşsa Render
+    # E-posta doğrulama zorunluluğu:
+    #   "auto"   -> e-posta sağlayıcısı kuruluysa zorunlu (varsayılan, sıfır kırılma)
+    #   "always" -> her zaman zorunlu
+    #   "off"    -> kapalı
+    EMAIL_VERIFICATION_MODE: str = "auto"
+    # E-posta bağlantılarında kullanılacak site adresi. Boşsa Render
     # canlı ortamında `FRONTEND_URL`'e düşer.
     FRONTEND_URL: str = ""
 
@@ -144,23 +145,46 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
+    @field_validator("ALGORITHM", mode="before")
+    @classmethod
+    def _guvenli_algoritma(cls, v: Any) -> str:
+        alg = str(v or "HS256").strip().upper()
+        if alg not in ("HS256", "HS384", "HS512"):
+            raise ValueError("ALGORITHM yalnızca HS256, HS384 veya HS512 olabilir.")
+        return alg
+
+    @field_validator("EMAIL_VERIFICATION_MODE", mode="before")
+    @classmethod
+    def _dogrulama_modu(cls, v: Any) -> str:
+        mode = str(v or "auto").strip().lower()
+        if mode not in ("auto", "always", "off"):
+            raise ValueError("EMAIL_VERIFICATION_MODE yalnızca auto, always veya off olabilir.")
+        return mode
+
     @model_validator(mode="after")
     def _uretimde_guvenli_varsayilanlari_reddet(self):
         """Üretim dağıtımında zayıf SECRET_KEY ile açılışı engelle.
 
         Lokal SQLite geliştirmede varsayılan SECRET_KEY'e izin verilir;
-        ama gerçek bir Postgres DATABASE_URL varken varsayılan SECRET_KEY
-        kalırsa uygulama açılmaz. Böylece güçsüz imzayla token üretilmez.
+        ama gerçek bir Postgres DATABASE_URL varken varsayılan veya kısa
+        SECRET_KEY kalırsa uygulama açılmaz.
         """
-        if "sqlite" not in (self.DATABASE_URL or ""):
-            if self.SECRET_KEY in (
+        db_url = (self.DATABASE_URL or "").strip().lower()
+        is_sqlite = db_url.startswith("sqlite")
+        if not is_sqlite:
+            weak_defaults = {
+                "",
                 "dev-secret-key-change-in-production",
                 "change-this-secret-before-production",
+                "your-secret-key-here-change-in-production",
                 "secret",
-            ):
+                "changeme",
+                "change-me",
+            }
+            if (self.SECRET_KEY or "").strip().lower() in weak_defaults or len((self.SECRET_KEY or "").strip()) < 32:
                 raise ValueError(
-                    "SECRET_KEY üretim ortamında değiştirilmelidir "
-                    "(Render dashboard > Environment)."
+                    "SECRET_KEY üretim ortamında en az 32 karakterli rastgele bir değerle "
+                    "değiştirilmelidir (Render dashboard > Environment)."
                 )
         else:
             # Lokal test/gelistirme: ayni IP'den yuzlerce login normaldir;
@@ -172,6 +196,18 @@ class Settings(BaseSettings):
 
     _normalize_db = field_validator("DATABASE_URL", mode="before")(_normalize_db_url)
     _parse_cors_origins = field_validator("CORS_ORIGINS", mode="before")(_parse_cors)
+
+
+def email_verification_required() -> bool:
+    """Yeni kayıtlarda e-posta doğrulamasının zorunlu olup olmadığını döner."""
+    from app.core.mailer import is_configured as mail_configured
+
+    mode = (get_settings().EMAIL_VERIFICATION_MODE or "auto").strip().lower()
+    if mode == "always":
+        return True
+    if mode == "off":
+        return False
+    return bool(mail_configured())
 
 
 @lru_cache

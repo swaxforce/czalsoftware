@@ -1,10 +1,13 @@
+from datetime import datetime, timedelta, timezone
+import hmac
 import logging
-from datetime import timedelta
+import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError, OperationalError
+from app.core.bruteforce import bruteforce_guard, get_client_ip
 from app.core.ratelimit import limiter
 from app.core.security import (
     verify_password,
@@ -16,10 +19,18 @@ from app.core.security import (
     password_strength,
     PASSWORD_MIN_LENGTH,
 )
-from app.core.config import get_settings
+from app.core.config import email_verification_required, get_settings
 from app.db.session import get_db
 from app.models.audit_log import AuditLog
 from app.models.chat import ChatMessage, TeamMember
+from app.models.email_verification import (
+    EmailVerificationToken,
+    VERIFY_CODE_TTL_MINUTES,
+    VERIFY_MAX_ATTEMPTS,
+    VERIFY_RESEND_COOLDOWN_SECONDS,
+    generate_verification_code,
+    hash_verification_code,
+)
 from app.models.equipment_assignment import EquipmentAssignment
 from app.models.note import Note
 from app.models.user import User, UserRole
@@ -27,10 +38,11 @@ from app.schemas.auth import Token, TokenData, RefreshTokenRequest
 from app.schemas.user import (
     DirectoryEntry, UserCreate, UserRead, UserReadWithTokens, UserUpdate,
     PasswordResetRequest, PasswordResetConfirm,
+    EmailVerificationConfirm, EmailVerificationResend,
     MailTestRequest,
-
 )
 from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
+from app.core.mailer import active_provider as mail_active_provider
 from app.core.mailer import is_configured as mail_configured
 from app.core.mailer import frontend_url, send_mail, send_mail_detailed
 
@@ -40,9 +52,75 @@ from app.models.password_reset import (
     generate_reset_token,
     hash_reset_token,
 )
-settings = get_settings()
+
 logger = logging.getLogger("klup.auth")
+settings = get_settings()
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+# Bilinmeyen kullanıcı girişinde sabit-zaman (timing side-channel) savunması.
+_DUMMY_PASSWORD_HASH = get_password_hash(secrets.token_urlsafe(32))
+
+_VERIFY_RESEND_SAME_ANSWER = (
+    "Eğer bu hesap doğrulanmayı bekliyorsa yeni bir 6 haneli doğrulama kodu "
+    "gönderildi. Gelen kutunu (ve spam) kontrol et."
+)
+
+
+async def _issue_verification_code(db: AsyncSession, user: User) -> str:
+    """Önceki kullanılmamış kodları geçersizleştirip yeni 6 haneli kod üretir.
+
+    SQLAlchemy autoflush tuzağından kaçınmak için UPDATE önce commit edilir,
+    ardından yeni satır eklenir.
+    """
+    raw_code, code_hash = generate_verification_code(user.id)
+    now = datetime.now(timezone.utc)
+    await db.execute(
+        EmailVerificationToken.__table__.update()
+        .where(
+            EmailVerificationToken.__table__.c.user_id == user.id,
+            EmailVerificationToken.__table__.c.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
+    await db.commit()
+    db.add(
+        EmailVerificationToken(
+            user_id=user.id,
+            code_hash=code_hash,
+            expires_at=now + timedelta(minutes=VERIFY_CODE_TTL_MINUTES),
+        )
+    )
+    await db.commit()
+    return raw_code
+
+
+async def _send_verification_email(user: User, code: str) -> bool:
+    return await send_mail(
+        to=user.email,
+        subject="CZAL Software — Kulüp Envanter: E-posta doğrulama kodu",
+        body=(
+            f"Merhaba {user.full_name or user.username},\n\n"
+            "CZAL Software — Kulüp Envanter hesabını doğrulamak için "
+            f"aşağıdaki 6 haneli kodu gir ({VERIFY_CODE_TTL_MINUTES} dakika geçerli):\n\n"
+            f"    {code}\n\n"
+            "Bu kaydı sen yapmadıysan bu e-postayı yok sayabilirsin.\n\n"
+            "— CZAL Software — Kulüp Envanter"
+        ),
+    )
+
+
+@router.get("/config")
+async def get_auth_config():
+    """Herkese açık (sır içermeyen) kimlik doğrulama ve güvenlik yapılandırması."""
+    current = get_settings()
+    return {
+        "mail_enabled": bool(mail_configured()),
+        "mail_provider": mail_active_provider(),
+        "email_verification_required": bool(email_verification_required()),
+        "bruteforce_protection": bool(current.BRUTEFORCE_PROTECTION_ENABLED),
+    }
+
+
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
 @limiter.limit(settings.REGISTER_RATE_LIMIT)
 async def register(request: Request, user_data: UserCreate, db: AsyncSession = Depends(get_db)):
@@ -90,6 +168,7 @@ async def register(request: Request, user_data: UserCreate, db: AsyncSession = D
                 "sembol içeren bir şifre seçin. " + " ".join(strength["feedback"])
             ).strip(),
         )
+    verification_required = email_verification_required()
     password_hash = get_password_hash(user_data.password)
     user = User(
         username=user_data.username.strip(),
@@ -100,6 +179,7 @@ async def register(request: Request, user_data: UserCreate, db: AsyncSession = D
         role=UserRole.JUNIOR,
         category=user_data.category,
         active=False,
+        email_verified=not verification_required,
         grade=None,  # Sinif/bolum alani kaldirildi
         team_role=user_data.team_role,
         project_association=user_data.project_association,
@@ -110,14 +190,194 @@ async def register(request: Request, user_data: UserCreate, db: AsyncSession = D
     try:
         await db.commit()
         await db.refresh(user)
-    except IntegrityError as exc:
+    except IntegrityError:
         await db.rollback()
-        logger.warning("User persistence integrity error: %s", exc)
+        logger.warning("Kayıt sırasında IntegrityError (username=%s)", user_data.username.strip())
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Bu kullanıcı adı veya e-posta zaten kayıtlı olabilir; lütfen bilgileri kontrol edin.",
+            detail="Kayıt oluşturulamadı. Kullanıcı adı veya e-posta zaten kullanılıyor olabilir.",
         )
+    if verification_required and mail_configured():
+        code = await _issue_verification_code(db, user)
+        await _send_verification_email(user, code)
     return UserRead.model_validate(user)
+
+
+@router.post("/verify-email")
+@limiter.limit(settings.VERIFY_RATE_LIMIT)
+async def verify_email(
+    request: Request,
+    payload: EmailVerificationConfirm,
+    db: AsyncSession = Depends(get_db),
+):
+    """6 haneli tek kullanımlık kod ile e-posta adresini doğrular."""
+    ip = get_client_ip(request)
+    identifier = (payload.identifier or "").strip().lower()
+    retry = bruteforce_guard.check_allowed("verify", ip, identifier)
+    if retry > 0:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Çok fazla hatalı doğrulama denemesi. {retry} saniye sonra tekrar dene.",
+            headers={"Retry-After": str(retry)},
+        )
+
+    code = (payload.code or "").strip()
+    if len(code) != 6 or not code.isascii() or not code.isdigit():
+        bruteforce_guard.record_failure("verify", ip, identifier)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Doğrulama kodu 6 haneli rakam olmalıdır.",
+        )
+
+    user = (
+        await db.execute(
+            select(User).where(
+                (func.lower(User.username) == identifier)
+                | (func.lower(User.email) == identifier)
+            )
+        )
+    ).scalar_one_or_none()
+    if user is None:
+        lock_sec = bruteforce_guard.record_failure("verify", ip, identifier)
+        if lock_sec > 0:
+            db.add(AuditLog(
+                user_id=None,
+                action="auth.verify_locked",
+                entity_type="auth",
+                details={"identifier": identifier[:64], "ip": ip, "retry_after": lock_sec},
+            ))
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Çok fazla hatalı doğrulama denemesi. {lock_sec} saniye sonra tekrar dene.",
+                headers={"Retry-After": str(lock_sec)},
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Doğrulama kodu geçersiz veya süresi dolmuş.",
+        )
+
+    token = (
+        await db.execute(
+            select(EmailVerificationToken)
+            .where(EmailVerificationToken.user_id == user.id)
+            .order_by(EmailVerificationToken.created_at.desc(), EmailVerificationToken.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    if token is None or not token.is_usable():
+        lock_sec = bruteforce_guard.record_failure("verify", ip, identifier)
+        if lock_sec > 0:
+            db.add(AuditLog(
+                user_id=user.id,
+                action="auth.verify_locked",
+                entity_type="auth",
+                details={"identifier": identifier[:64], "ip": ip, "retry_after": lock_sec},
+            ))
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Çok fazla hatalı doğrulama denemesi. {retry or lock_sec} saniye sonra tekrar dene.",
+                headers={"Retry-After": str(lock_sec)},
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Doğrulama kodu geçersiz veya süresi dolmuş.",
+        )
+
+    expected_hash = hash_verification_code(user.id, code)
+    if not hmac.compare_digest(token.code_hash, expected_hash):
+        token.attempts = (token.attempts or 0) + 1
+        if token.attempts >= VERIFY_MAX_ATTEMPTS:
+            token.used_at = datetime.now(timezone.utc)
+        lock_sec = bruteforce_guard.record_failure("verify", ip, identifier)
+        if lock_sec > 0:
+            db.add(AuditLog(
+                user_id=user.id,
+                action="auth.verify_locked",
+                entity_type="auth",
+                details={"identifier": identifier[:64], "ip": ip, "retry_after": lock_sec},
+            ))
+        await db.commit()
+        if lock_sec > 0:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Çok fazla hatalı doğrulama denemesi. {lock_sec} saniye sonra tekrar dene.",
+                headers={"Retry-After": str(lock_sec)},
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Doğrulama kodu hatalı veya süresi dolmuş.",
+        )
+
+    token.used_at = datetime.now(timezone.utc)
+    user.email_verified = True
+    db.add(AuditLog(
+        user_id=user.id,
+        action="user.email_verified",
+        entity_type="user",
+        entity_id=user.id,
+        details={"username": user.username},
+    ))
+    await db.commit()
+    bruteforce_guard.record_success("verify", ip, identifier)
+    return {
+        "message": (
+            "E-posta adresin doğrulandı."
+            if user.active
+            else "E-posta adresin doğrulandı. Yönetici onayı sonrası giriş yapabilirsin."
+        ),
+        "email_verified": True,
+        "active": user.active,
+    }
+
+
+@router.post("/resend-verification")
+@limiter.limit(settings.REGISTER_RATE_LIMIT)
+async def resend_verification(
+    request: Request,
+    payload: EmailVerificationResend,
+    db: AsyncSession = Depends(get_db),
+):
+    """Doğrulama kodunu yeniden gönderir (60 sn kullanıcı başı bekleme + sızıntısız yanıt)."""
+    identifier = (payload.identifier or "").strip().lower()
+    mail_enabled = bool(mail_configured())
+    if not mail_enabled:
+        return {"message": _VERIFY_RESEND_SAME_ANSWER, "mail_enabled": False}
+
+    user = (
+        await db.execute(
+            select(User).where(
+                (func.lower(User.username) == identifier)
+                | (func.lower(User.email) == identifier)
+            )
+        )
+    ).scalar_one_or_none()
+    if user is not None and not user.email_verified:
+        latest = (
+            await db.execute(
+                select(EmailVerificationToken)
+                .where(EmailVerificationToken.user_id == user.id)
+                .order_by(EmailVerificationToken.created_at.desc(), EmailVerificationToken.id.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        now = datetime.now(timezone.utc)
+        on_cooldown = False
+        if latest is not None and latest.created_at is not None:
+            created = latest.created_at
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            if (now - created).total_seconds() < VERIFY_RESEND_COOLDOWN_SECONDS:
+                on_cooldown = True
+        if not on_cooldown:
+            code = await _issue_verification_code(db, user)
+            await _send_verification_email(user, code)
+
+    return {"message": _VERIFY_RESEND_SAME_ANSWER, "mail_enabled": True}
+
+
 @router.post("/login", response_model=Token)
 @limiter.limit(settings.LOGIN_RATE_LIMIT)
 async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)):
@@ -126,7 +386,17 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
     - **username**: Kullanıcı adı veya e-posta (büyük/küçük harf duyarsız)
     - **password**: Şifre
     """
+    ip = get_client_ip(request)
     identifier = (form_data.username or "").strip().lower()
+
+    retry = bruteforce_guard.check_allowed("login", ip, identifier)
+    if retry > 0:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Çok fazla hatalı giriş denemesi. {retry} saniye sonra tekrar dene.",
+            headers={"Retry-After": str(retry)},
+        )
+
     db_lookup_failed = False
     try:
         result = await db.execute(
@@ -144,16 +414,42 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
             detail="Veritabanı şu anda hazır değil (migration sürüyor olabilir). 1-2 dakika bekleyip tekrar deneyin.",
         )
     if not user:
+        verify_password(form_data.password, _DUMMY_PASSWORD_HASH)
+        lock_sec = bruteforce_guard.record_failure("login", ip, identifier)
+        if lock_sec > 0:
+            db.add(AuditLog(
+                user_id=None,
+                action="auth.login_locked",
+                entity_type="auth",
+                details={"identifier": identifier[:64], "ip": ip, "retry_after": lock_sec},
+            ))
+            await db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Geçersiz kullanıcı adı veya şifre",
             headers={"WWW-Authenticate": "Bearer"},
         )
     if not verify_password(form_data.password, user.password_hash):
+        lock_sec = bruteforce_guard.record_failure("login", ip, identifier)
+        if lock_sec > 0:
+            db.add(AuditLog(
+                user_id=user.id,
+                action="auth.login_locked",
+                entity_type="auth",
+                details={"identifier": identifier[:64], "ip": ip, "retry_after": lock_sec},
+            ))
+            await db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Geçersiz kullanıcı adı veya şifre",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+    bruteforce_guard.record_success("login", ip, identifier)
+    if email_verification_required() and not user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="E-posta adresin henüz doğrulanmamış. Gelen kutundaki 6 haneli kodu gir.",
+            headers={"X-Auth-Reason": "email_unverified"},
         )
     if not user.active:
         raise HTTPException(
@@ -170,8 +466,10 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
         access_token=access_token,
         refresh_token=refresh_token,
         token_type="bearer",
-        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
+        expires_in=get_settings().ACCESS_TOKEN_EXPIRE_MINUTES * 60
     )
+
+
 def _token_user_response(user: User) -> dict:
     """Access ve refresh token yükünü tek yerden üretir."""
     payload = {
@@ -184,15 +482,22 @@ def _token_user_response(user: User) -> dict:
         "access_token": create_access_token(data=payload),
         "refresh_token": create_refresh_token(data=payload),
         "token_type": "bearer",
-        "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "expires_in": get_settings().ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     }
+
+
 @router.post("/refresh", response_model=Token)
-async def refresh_token(request: RefreshTokenRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit(settings.LOGIN_RATE_LIMIT)
+async def refresh_token(
+    request: Request,
+    body: RefreshTokenRequest,
+    db: AsyncSession = Depends(get_db),
+):
     """
     Access token yenileme.
     - **refresh_token**: Geçerli refresh token
     """
-    payload = decode_token(request.refresh_token)
+    payload = decode_token(body.refresh_token)
     if payload is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -297,14 +602,14 @@ async def request_password_reset(
         link = f"{base}/sifre-sifirla?token={raw_token}"
         await send_mail(
             to=user.email,
-            subject="Ordexa Kulüp — şifre sıfırlama",
+            subject="CZAL Software — Kulüp Envanter: Şifre sıfırlama",
             body=(
                 f"Merhaba {user.full_name or user.username},\n\n"
-                "Ordexa Kulüp hesabın için şifre sıfırlama bağlantısı istendi.\n\n"
+                "CZAL Software — Kulüp Envanter hesabın için şifre sıfırlama bağlantısı istendi.\n\n"
                 f"Bağlantı ({RESET_TOKEN_TTL_MINUTES} dakika geçerli):\n{link}\n\n"
                 "Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin; "
                 "şifren değişmeyecek.\n\n"
-                "— Ordexa Kulüp"
+                "— CZAL Software — Kulüp Envanter"
             ),
         )
     return {"message": _RESET_SAME_ANSWER, "mail_enabled": True}
@@ -375,11 +680,12 @@ async def update_me(
 ):
     """Kullanıcı kendi profilindeki üyelik alanlarını güncelleyebilir; rol/active değişmez."""
     from app.core.security import get_password_hash as _hash
-    data = payload.model_dump(exclude_unset=True)
+    data = payload.model_dump(exclude_unset=True, exclude_none=True)
     data.pop("role", None)
     data.pop("active", None)
-    data.pop("is_owner", None)
     data.pop("grade", None)  # Sinif/bolum alani kaldirildi
+    data.pop("is_owner", None)
+    data.pop("email_verified", None)
     new_password = data.pop("password", None)
     if new_password:
         strength = password_strength(new_password)
@@ -461,15 +767,35 @@ async def reject_user(
     yalnızca GERÇEKten kayıt tutan şeyler (ekip üyeliği, zimmet) 409 verir
     ve ne yapılması gerektiğini açıkça yazar.
     """
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Kendi hesabınızı reddedemezsiniz")
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
+    if user.is_owner:
+        raise HTTPException(status_code=403, detail="Kurucu hesap silinemez")
+    if current_user.role != UserRole.ADMIN and user.role != UserRole.JUNIOR:
+        raise HTTPException(status_code=403, detail="Bu başvuruyu reddetme yetkin yok")
+    if user.role == UserRole.ADMIN and user.active:
+        remaining_admins = (
+            await db.execute(
+                select(User).where(
+                    User.role == UserRole.ADMIN,
+                    User.active == True,  # noqa: E712
+                    User.id != user.id,
+                )
+            )
+        ).scalars().all()
+        if not remaining_admins:
+            raise HTTPException(status_code=400, detail="Son aktif admin silinemez")
 
     # Başvuruyla gelen YAN VERİ önce temizlenir: kullanıcının notları ve
-    # sohbet mesajları. Bunlar reddedilen başvurunun parçasıdır; tutulacak
-    # bir şey değildir ve engel oluşturmamalıdır.
+    # sohbet mesajları + doğrulama kodları.
     await db.execute(delete(Note).where(Note.user_id == user.id))
     await db.execute(delete(ChatMessage).where(ChatMessage.user_id == user.id))
+    await db.execute(
+        delete(EmailVerificationToken).where(EmailVerificationToken.user_id == user.id)
+    )
 
     # Gerçekten silmeyi engelleyen kayıtlar (ekip üyeliği, ürün zimmeti).
     # Bunlar KULLANICIYA AİT operasyonel kayıtlardır; sessizce silinmez.
@@ -518,8 +844,12 @@ async def _bagli_kayit_sayilari(db: AsyncSession, user_id: int) -> dict[str, int
             sonuc[ad] = (
                 await db.execute(select(func.count()).where(getattr(model, sutun) == user_id))
             ).scalar_one()
-        except Exception:
-            sonuc[ad] = 0
+        except Exception as exc:
+            logger.warning("Bağlı kayıt sayısı okunamadı (%s, user_id=%s): %s", ad, user_id, exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Bağlı kayıtlar kontrol edilemedi. Lütfen tekrar deneyin.",
+            ) from exc
     return sonuc
 
 
@@ -591,6 +921,7 @@ async def create_user_by_staff(
         role=user_data.role,
         category=user_data.category,
         active=user_data.active,
+        email_verified=True,
         team_role=user_data.team_role,
         project_association=user_data.project_association,
         full_name=user_data.full_name,
@@ -600,12 +931,12 @@ async def create_user_by_staff(
     try:
         await db.commit()
         await db.refresh(user)
-    except IntegrityError as exc:
+    except IntegrityError:
         await db.rollback()
-        logger.warning("User persistence integrity error: %s", exc)
+        logger.warning("Panelden kullanıcı eklenirken IntegrityError (username=%s)", username)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Bu kullanıcı adı veya e-posta zaten kayıtlı olabilir; lütfen bilgileri kontrol edin.",
+            detail="Kayıt oluşturulamadı. Kullanıcı adı veya e-posta zaten kullanılıyor olabilir.",
         )
     return user
 @router.put("/users/{user_id}", response_model=UserRead)
@@ -622,6 +953,7 @@ async def update_user(
     # çevrildi; None olan alanlara dokunulmaz ("boş bırak → değiştirme").
     data = payload.model_dump(exclude_unset=True, exclude_none=True)
     data.pop("is_owner", None)
+    data.pop("email_verified", None)
     is_admin = current_user.role == UserRole.ADMIN
     password = data.pop("password", None)
     requested_role = data.get("role")
@@ -736,9 +1068,12 @@ async def delete_user(
         if not remaining_admins:
             raise HTTPException(status_code=400, detail="Son aktif admin silinemez")
 
-    # Yan veri (not, mesaj) kullanıcının eseri değil; silinmesi beklenen artık.
+    # Yan veri (not, mesaj, doğrulama kodu) kullanıcının eseri değil; silinmesi beklenen artık.
     await db.execute(delete(Note).where(Note.user_id == user.id))
     await db.execute(delete(ChatMessage).where(ChatMessage.user_id == user.id))
+    await db.execute(
+        delete(EmailVerificationToken).where(EmailVerificationToken.user_id == user.id)
+    )
 
     # Operasyonel geçmiş varsa silme: sessiz veri kaybı olmaz.
     bagli = await _bagli_kayit_sayilari(db, user.id)
@@ -830,11 +1165,11 @@ async def mail_test(
         raise HTTPException(status_code=400, detail="Alici adresi gerekli")
     ok, detail = await send_mail_detailed(
         to=to,
-        subject="Ordexa Kulup — e-posta testi",
+        subject="CZAL Software — Kulüp Envanter: E-posta testi",
         body=(
-            "Bu bir test e-postasidir.\n\n"
-            "Bu iletiyi gorduyseniz panelin e-posta gonderimi calisiyor.\n"
-            "— Ordexa Kulup"
+            "Bu bir test e-postasıdır.\n\n"
+            "Bu iletiyi gördüyseniz panelin e-posta gönderimi çalışıyor.\n"
+            "— CZAL Software — Kulüp Envanter"
         ),
     )
     return {"ok": ok, "to": to, "configured": mail_configured(), "detail": detail}

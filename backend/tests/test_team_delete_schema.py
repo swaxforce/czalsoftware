@@ -56,8 +56,8 @@ def test_pinned_kolonlari_team_messages_icin_de_migration_da_var():
     # eklendikten sonra head ilerledi: sabitleme migration'ı hâlâ zincirde
     # ve `alembic upgrade head` ona kadar geçiyor.
     head = revisions[0]
-    assert head.revision == "o3p4q5r6s7t8"  # private_messages (en yeni)
-    assert len(revisions) == 23
+    assert head.revision == "p4q5r6s7t8u9"  # email_verification_tokens + users.email_verified
+    assert len(revisions) == 24
     # n2o3p4q5r6s7 hâlâ head'e giden zincirin parçası:
     assert any(r.revision == "n2o3p4q5r6s7" for r in revisions)
 

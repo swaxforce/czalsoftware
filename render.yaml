@@ -20,7 +20,7 @@ services:
     #
     # Migration'i elle calistirmak istersen: Render > backend servisi > Shell
     #   cd backend && alembic upgrade head && alembic current
-    # (beklenen revizyon: k7l8m9n0o1p2)
+    # (beklenen revizyon: p4q5r6s7t8u9)
     envVars:
       # Veritabani baglantisi: ONCELIK SIRASI
       # 1) Render dashboard > Environment'da elle girilen DATABASE_URL (Neon/Supabase)
@@ -37,6 +37,13 @@ services:
         value: '["https://czal-software.onrender.com","https://klup-frontend.onrender.com","http://localhost:5173"]'
       - key: FRONTEND_URL
         value: 'https://czal-software.onrender.com'
+      # ── Güvenlik & Kaba Kuvvet (Brute-Force) Koruması ─────────────────
+      - key: BRUTEFORCE_PROTECTION_ENABLED
+        value: 'true'
+      - key: LOGIN_RATE_LIMIT
+        value: '10/minute'
+      - key: VERIFY_RATE_LIMIT
+        value: '10/minute'
       # Kalici admin hesabi.
       # Uygulama acilisinda yoksa olusturulur, varsa admin + active yapilir.
       # DIKKAT: E-posta ve sifreyi buraya yazmayin! Render dashboard >
@@ -52,25 +59,34 @@ services:
         sync: false
       - key: BOOTSTRAP_ADMIN_FULL_NAME
         value: 'Site Yöneticisi'
-      # ── E-posta: ÖNERİLEN YOL = Resend (ücretsiz, Render uyumlu) ──────
-      # Render ÜCRETSİZ planda SMTP çıkışını engelliyor; Gmail'e bağlanınca
-      #   OSError: [Errno 101] Network is unreachable
-      # çıkıyor (parola hatası DEĞİL, ağ katmanı). Resend ise HTTP API
-      # kullandığı için aynı ücretsiz planda ÇALIŞIR.
+      # ── E-posta: EN KOLAY ÜCRETSİZ YOL = Brevo HTTP API ───────────────
+      # Render ÜCRETSİZ planda SMTP çıkışını engelliyor (Errno 101).
+      # Brevo HTTPS (443) üzerinden çalışır, günde 300 e-posta ÜCRETSİZDİR ve
+      # özel alan adı ŞART DEĞİLDİR (tek bir doğrulanmış Gmail adresi yeter!).
       #
-      # Kurulum (kredi kartı GEREKMEZ, 3.000 e-posta/ay):
-      #   1) resend.com > Sign up
-      #   2) Domains > Add Domain (ör. czalsoftware.com) > doğrulama kayıtlarını ekle
-      #   3) API Keys > Create API Key → `re_...`
-      #   4) Aşağıdaki iki değişkeni Render dashboard > Environment'a girin.
+      # Kurulum (kredi kartı GEREKMEZ):
+      #   1) brevo.com > Sign up
+      #   2) Senders & IP > Senders > tek bir Gmail adresini doğrula
+      #   3) SMTP & API > API Keys > Generate a new API key → `xkeysib-...`
+      #   4) Render dashboard > Environment'a BREVO_API_KEY ve BREVO_FROM gir.
       #
-      # NOT: RESEND_API_KEY dolduğunda SMTP_USER/SMTP_PASSWORD GEREKMEZ ve
-      # SMTP'ye hiç bağlanılmaz (bkz. app/core/mailer.py).
+      # Öncelik sırası: Brevo -> Resend -> SMTP.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_FROM
+        sync: false
+      # E-posta doğrulama modu:
+      #   auto   = e-posta sağlayıcısı kuruluysa 6 haneli kod zorunlu (sıfır kırılma)
+      #   always = her zaman zorunlu
+      #   off    = kapalı
+      - key: EMAIL_VERIFICATION_MODE
+        value: 'auto'
+      # ── Alternatif 1: Resend (ücretsiz 3.000/ay, özel alan adı ister) ─
       - key: RESEND_API_KEY
         sync: false
       - key: RESEND_FROM
         sync: false
-      # ── Alternatif: SMTP (yalnız ücretli Render planında veya SMTP'yi
+      # ── Alternatif 2: SMTP (yalnız ücretli Render planında veya SMTP'yi
       #    engellemeyen bir platformda). Gmail kurulumu:
       #    1) Google Hesabı > Güvenlik > 2 Adımlı Doğrulama'yı AÇ
       #    2) Uygulama parolaları > "Mail" > 16 haneli parola (hesap şifresi ÇALIŞMAZ)

@@ -13,12 +13,15 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    # 23: private_messages — kisiler arasi ozel sohbet (DM) tablosu.
-    #      (Kulup sohbeti haftalik siliniyor; ozel mesaj gecmisi kalici.)
-    assert len(revisions) == 23
+    # 24: email_verification_tokens + users.email_verified.
+    assert len(revisions) == 24
 
-    # En son revision: ozel sohbet tablosu.
-    assert revisions[0].revision == "o3p4q5r6s7t8"
+    # En son revision: e-posta dogrulama tablosu ve kolonu.
+    assert revisions[0].revision == "p4q5r6s7t8u9"
+    verify_revision = next(r for r in revisions if r.revision == "p4q5r6s7t8u9")
+    assert "email_verification_tokens" in verify_revision.doc
+    assert "email_verified" in verify_revision.doc
+
     ozel_revision = next(r for r in revisions if r.revision == "o3p4q5r6s7t8")
     assert "private_messages" in ozel_revision.doc
 

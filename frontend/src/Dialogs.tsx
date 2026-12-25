@@ -577,7 +577,7 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
   if (!open) return null
   const rows: [string, string][] = [
     ['/', 'Arama kutusuna atla'],
-    ['Ctrl / ⌘ + K', 'Menüyü aç / kapat'],
+    ['Ctrl / ⌘ + K', 'Hızlı komut paleti ve arama'],
     ['R', 'Verileri yenile'],
     ['?', 'Bu yardımı göster'],
     ['Esc', 'Açık pencereyi kapat'],

@@ -292,3 +292,41 @@ async def test_item_delete_requires_admin():
         assert admin_delete.status_code == 204, admin_delete.text
 
 
+@pytest.mark.asyncio
+async def test_team_members_add_and_list_loads_user_without_lazy_error():
+    """Ekip üyesi ekleme ve listeleme async oturumda MissingGreenlet vermemeli."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        admin = await register(client, "tm_admin", "admin")
+        junior = await register(client, "tm_junior", "junior")
+
+        me_junior = await client.get("/api/v1/auth/me", headers=junior)
+        assert me_junior.status_code == 200
+        junior_id = me_junior.json()["id"]
+
+        team = await client.post(
+            "/api/v1/teams",
+            json={"name": "Eager Ekibi", "description": "selectinload testi"},
+            headers=admin,
+        )
+        assert team.status_code == 201, team.text
+        team_id = team.json()["id"]
+
+        added = await client.post(
+            f"/api/v1/teams/{team_id}/members",
+            json={"user_id": junior_id, "member_role": "uye"},
+            headers=admin,
+        )
+        assert added.status_code == 201, added.text
+        assert added.json()["user_id"] == junior_id
+        assert added.json()["user_name"] == "tm_junior"
+        assert added.json()["user_role"] == "junior"
+
+        # Ayrı HTTP isteği (yeni AsyncSession) -> eager-load olmadan MissingGreenlet verirdi.
+        listed = await client.get(f"/api/v1/teams/{team_id}/members", headers=junior)
+        assert listed.status_code == 200, listed.text
+        members = listed.json()
+        assert len(members) == 1
+        assert members[0]["user_id"] == junior_id
+        assert members[0]["user_name"] == "tm_junior"
+        assert members[0]["user_role"] == "junior"

@@ -7,6 +7,7 @@ import pytest_asyncio
 from sqlalchemy import text
 
 from app.core import config as config_module
+from app.core.bruteforce import bruteforce_guard
 from app.core.config import get_settings
 from app.db.session import init_db, engine
 from app.models.user import UserRole
@@ -39,6 +40,7 @@ async def _promote_first_admin():
 @pytest_asyncio.fixture(autouse=True)
 async def reset_test_database():
     """Testlerde eski SQLite veritabanı dosyasını temizleyip yeni şema ile başlat."""
+    bruteforce_guard.reset()
     settings = get_settings()
     db_url = settings.DATABASE_URL
 
@@ -60,6 +62,7 @@ async def reset_test_database():
 
     await init_db()
     yield
+    bruteforce_guard.reset()
     try:
         await engine.dispose()
     except Exception:

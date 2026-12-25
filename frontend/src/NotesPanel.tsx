@@ -380,6 +380,7 @@ export function NotesPanel({
         </div>
         <div className="defter-head-actions">
           <button
+            id="defter-new-page-btn"
             type="button"
             className="primary-button"
             disabled={creating}

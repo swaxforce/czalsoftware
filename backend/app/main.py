@@ -44,6 +44,7 @@ CRITICAL_TABLES = (
     "chat_messages", "private_messages", "notes", "stock_movements",
     "equipment_assignments", "loan_requests", "announcements",
     "achievements", "code_entries", "club_plans", "showroom_models",
+    "email_verification_tokens",
 )
 
 
@@ -360,21 +361,27 @@ app.add_exception_handler(
 # allow_origin_regex sayesinde Render uzerindeki CORS_ORIGINS env var'i eksik
 # kalsa bile Cloudflare Workers/Pages gibi yaygin platformlardan gelen
 # istekler (klup-frontend.<hesap>.workers.dev gibi) kabul edilir.
+_CORS_ALLOW_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
+_CORS_ALLOW_HEADERS = ["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"]
+_CORS_EXPOSE_HEADERS = ["Retry-After", "X-Auth-Reason"]
+
 cors_middleware = CORSMiddleware(
     app=None,
     allow_origins=settings.CORS_ORIGINS,
     allow_origin_regex=settings.CORS_ORIGIN_REGEX or None,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=_CORS_ALLOW_METHODS,
+    allow_headers=_CORS_ALLOW_HEADERS,
+    expose_headers=_CORS_EXPOSE_HEADERS,
 )
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_origin_regex=settings.CORS_ORIGIN_REGEX or None,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=_CORS_ALLOW_METHODS,
+    allow_headers=_CORS_ALLOW_HEADERS,
+    expose_headers=_CORS_EXPOSE_HEADERS,
 )
 
 
@@ -387,12 +394,13 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
+    response.headers.setdefault(
+        "Permissions-Policy", "camera=(), microphone=(), geolocation=()",
+    )
     response.headers.setdefault(
         "Content-Security-Policy",
         "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-    )
-    response.headers.setdefault(
-        "Permissions-Policy", "camera=(), microphone=(), geolocation=()",
     )
     # HSTS: yalnizca HTTPS uzerinden gelindiyse gonder (reverse-proxy dahil).
     if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https":

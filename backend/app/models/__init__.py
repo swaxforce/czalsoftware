@@ -21,6 +21,14 @@ from app.models.password_reset import (
     PasswordResetToken, RESET_TOKEN_TTL_MINUTES,
     generate_reset_token, hash_reset_token,
 )
+from app.models.email_verification import (
+    EmailVerificationToken,
+    VERIFY_CODE_TTL_MINUTES,
+    VERIFY_MAX_ATTEMPTS,
+    VERIFY_RESEND_COOLDOWN_SECONDS,
+    generate_verification_code,
+    hash_verification_code,
+)
 
 __all__ = [
 	"User", "UserRole", "Category", "Item", "ItemStatus", "Transaction",
@@ -37,4 +45,7 @@ __all__ = [
 	"ShowroomModel",
 	"PasswordResetToken", "RESET_TOKEN_TTL_MINUTES",
 	"generate_reset_token", "hash_reset_token",
+	"EmailVerificationToken", "VERIFY_CODE_TTL_MINUTES",
+	"VERIFY_MAX_ATTEMPTS", "VERIFY_RESEND_COOLDOWN_SECONDS",
+	"generate_verification_code", "hash_verification_code",
 ]

@@ -28,8 +28,8 @@ def test_user_table_columns():
     columns = {c.name for c in User.__table__.columns}
     expected = {
         "id", "username", "email", "password_hash", "role", "created_at",
-        "category", "active", "is_owner", "grade", "team_role", "project_association",
-        "full_name", "phone", "avatar_url",
+        "category", "active", "email_verified", "is_owner", "grade", "team_role",
+        "project_association", "full_name", "phone", "avatar_url",
     }
     assert columns == expected
 

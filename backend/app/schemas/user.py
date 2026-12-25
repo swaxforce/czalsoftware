@@ -68,13 +68,13 @@ class UserUpdate(BaseModel):
         return data
 class UserRead(UserBase):
     """Kullanıcı okuma şeması (yanıt için).
-    `is_owner` yalnızca OKUMA tarafında döner: kurucu hesap başka bir
-    yönetici tarafından düşürülemez. Yazma şemalarına bilerek eklenmedi;
-    böylece "owner" işareti API üzerinden değiştirilemez.
+    `is_owner` ve `email_verified` yalnızca OKUMA tarafında döner: yazma
+    şemalarına bilerek eklenmedi; API üzerinden doğrudan değiştirilemez.
     """
     id: int
     created_at: datetime
     is_owner: bool = False
+    email_verified: bool = True
     grade: Optional[str] = Field(None, max_length=50, description="Eski kayıtlar için sınıf/bölüm")
     model_config = ConfigDict(from_attributes=True)
 class DirectoryEntry(BaseModel):
@@ -100,6 +100,13 @@ class PasswordResetConfirm(BaseModel):
     """E-postadaki jetonla yeni sifre belirleme."""
     token: str = Field(..., min_length=20, max_length=200, description="E-postadaki sifre sifirlama jetonu")
     new_password: str = Field(..., min_length=8, max_length=100, description="Yeni sifre")
+class EmailVerificationConfirm(BaseModel):
+    """E-postaya gönderilen 6 haneli doğrulama kodunu onaylama."""
+    identifier: str = Field(..., min_length=3, max_length=100, description="Kullanıcı adı veya e-posta")
+    code: str = Field(..., min_length=1, max_length=12, description="6 haneli doğrulama kodu")
+class EmailVerificationResend(BaseModel):
+    """Doğrulama kodunu yeniden gönderme isteği."""
+    identifier: str = Field(..., min_length=3, max_length=100, description="Kullanıcı adı veya e-posta")
 class UserReadWithTokens(UserRead):
     """Token ile birlikte kullanıcı yanıtı."""
     access_token: str

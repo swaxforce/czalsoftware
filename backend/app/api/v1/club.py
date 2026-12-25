@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
 from app.api.v1.chat import _is_staff, _require_team_access
@@ -362,6 +363,7 @@ async def list_team_members(
     rows = (
         await db.execute(
             select(TeamMember)
+            .options(selectinload(TeamMember.user))
             .where(TeamMember.team_id == team_id)
             .order_by(TeamMember.created_at)
         )
@@ -405,6 +407,8 @@ async def add_team_member(
     db.add(member)
     await db.commit()
     await db.refresh(member)
+    # expire_on_commit=False; lazy-load (MissingGreenlet) oluşmasın diye kullanıcıyı elle bağla.
+    member.user = target
     return _member_read(member)
 
 
