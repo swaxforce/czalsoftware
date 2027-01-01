@@ -52,6 +52,8 @@ if(p.movement_type==='stock_out'&&p.quantity>a.quantity)return y({detail:'Stok m
 var once=a.quantity;a.quantity+=p.movement_type==='stock_in'?p.quantity:-p.quantity;
 var h={id:har.length+1,item_id:a.id,user_id:1,movement_type:p.movement_type,quantity:p.quantity,previous_quantity:once,new_quantity:a.quantity,reason:p.reason,timestamp:new Date().toISOString()};har.push(h);if(p.client_key)gor[p.client_key]=h;return y(h,201)})}
 return o.call(t,i,n)})}})()</script>
+<script>/* sifre sahte sunucu */(function(){var o=window.fetch,kul=false;window.__istek=[];window.fetch=function(i,n){var u=String(i.url||i);if(u.indexOf('/auth/password-reset/')<0)return o.call(this,i,n);var b=JSON.parse(n.body);__istek.push(u.split('/').pop());function y(c,s){return new Promise(function(r){setTimeout(function(){r(new Response(JSON.stringify(c),{status:s,headers:{'Content-Type':'application/json'}}))},400)})}
+if(/request$/.test(u))return y({message:'x',mail_enabled:true},200);if(kul)return y({detail:'Bu sıfırlama bağlantısı geçersiz veya süresi dolmuş. Lütfen tekrar iste.'},400);if(b.new_password.length<10)return y({detail:'Şifre çok zayıf. Sembol ekle.'},400);kul=true;return y({message:'ok'},200)}})()</script>
 <script>try{localStorage.removeItem('access_token')}catch(e){};addEventListener('focusin',function(){document.querySelectorAll('.gr input').forEach(function(i){i.required=false})})</script>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -136,8 +138,8 @@ return o.call(t,i,n)})}})()</script>
       } catch (e) { /* localStorage kapalıysa varsayılan koyu zemin kalır */ }
     </script>
     <style>html[data-theme=dark] body{color:#eef0fb;background:#04161b}html[data-theme=light] body{color:#151933;background:#f5f6fc}</style>
-    <script type="module" crossorigin src="./assets/index-D0Vtv7fy.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DSxxpg1U.css">
+    <script type="module" crossorigin src="./assets/index-CrJ9ySbO.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-oil57UXI.css">
   </head>
   <body>
     <div id="root"></div>
