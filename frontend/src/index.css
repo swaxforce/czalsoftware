@@ -1002,13 +1002,15 @@ html:has(.vt) {
   margin: 0 0 18px;
 }
 .vt ul.vt-sponsor {
+  display: grid;
+  gap: 14px;
   margin-top: 22px;
 }
 .vt-post > .vt-sponsor {
   padding: 0;
   list-style: none;
 }
-.vt-sponsor a {
+.vt-sponsor :is(a, div) {
   border: 2px solid var(--vt-line);
   background: #fff;
   border-radius: 20px;
@@ -1577,7 +1579,7 @@ html:has(.vt) {
   .vt-how {
     gap: 36px;
   }
-  .vt-sponsor a {
+  .vt-sponsor :is(a, div) {
     grid-template-columns: minmax(0, 1fr);
     padding: 24px;
   }
@@ -2278,10 +2280,12 @@ html:has(.vt) {
   }
 }
 .vt ul.vt-sponsor {
+  display: grid;
+  gap: 14px;
   max-width: 640px;
   margin-top: 18px;
 }
-.vt .vt-sponsor a {
+.vt .vt-sponsor :is(a, div) {
   border-width: 1px;
   border-radius: 14px;
   gap: 6px 24px;

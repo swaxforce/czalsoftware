@@ -1,12 +1,18 @@
-import { useMemo, useState } from 'react'
-import { tumProjeler } from './projeVerisi'
+import { useEffect, useMemo, useState } from 'react'
+import { panelProjeleri } from './projeVerisi'
 import { PROJE_TURLERI } from './projeTurleri'
 import { KucukSekmeler } from './KucukSekmeler'
 import { Icon } from '../ui/Icon'
 import { durumlar } from '../vitrin/icerik'
+import { icerikBirlestir, type Kayitlar } from '../vitrin/siteIcerigi'
 
-export function Projeler({ go }: any) {
-  const t = useMemo(() => tumProjeler(), [])
+export function Projeler({ go, request }: any) {
+  const [kayitlar, setKayitlar] = useState<Kayitlar>({})
+  useEffect(() => {
+    // Ziyaretçi ucundan farkı: üyelere özel projeler de gelir.
+    request('/api/v1/site-content/full').then(setKayitlar).catch(() => {})
+  }, [request])
+  const t = useMemo(() => panelProjeleri(icerikBirlestir(kayitlar).projects), [kayitlar])
   const [r, setR] = useState<any>('all')
   const [a, setA] = useState<any>('')
   const [s, setS] = useState<any>(null)

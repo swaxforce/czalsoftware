@@ -1,4 +1,5 @@
-// Ziyaretçi sitesinin içeriği. Metin değiştirmek için yalnız bu dosyayı düzenleyin.
+// Ziyaretçi sitesinin BAŞLANGIÇ içeriği. Panelde Yönetim > Site içeriği bölümünden kaydedilen
+// bir bölüm, buradaki karşılığının yerine geçer (bkz. siteIcerigi.ts).
 // Kaynak: CZAL Software Takım Tanıtım Raporu 2026–2027 (v37) ve sitenin önceki içeriği.
 // Görseller `vitrin/` klasöründe. Listede küçük resmi çıkan her görselin bir de `-k.webp` hâli olmalı.
 const INSTAGRAM = 'https://www.instagram.com/czal_software';
@@ -21,7 +22,7 @@ export const durumlar: any = {
 };
 
 // Ana sayfada bu sırayla görünür. İlk beşi açık, kalanı “Diğer projeler” altında.
-export const projeler: any = [
+const projeler: any = [
   {
     id: 'dijital-yoklama',
     name: 'Dijital Yoklama',
@@ -303,14 +304,26 @@ export const projeler: any = [
     public: true,
     link: { label: 'GitHub', href: 'https://github.com/AArda21/Kus_Bakisi-kuzgun-skydive-' },
   },
+  {
+    id: 'nasa',
+    name: 'NASA Space Apps · Astronot Sağlık İzleme',
+    tagline: 'Astronotların sağlık verilerini izleyen yazılım (yarışma projesi).',
+    visitorDetail: 'NASA Space Apps Challenge için ekipçe geliştirilen sağlık izleme yazılımı; arka uç Python ile yazıldı.',
+    kind: 'yazilim',
+    status: 'tamam',
+    stack: ['Python'],
+    public: false,
+  },
 ];
 
 // İlk haber büyük kartta, sonraki dördü açık listede, kalanı “Diğer haberler” altında.
-export const haberler: any = [
+const haberler: any = [
   {
     id: 'meb-robot-2026',
     tag: 'Yarışma',
     title: 'Yumurta Toplama’da Türkiye 6., 11. ve 15. olduk',
+    leadTitle: 'Antalya’dan üç dereceyle döndük',
+    leadText: '18. Uluslararası MEB Robot Yarışması, Mayıs 2026',
     projects: ['meb-robot'],
     ranks: ['6.', '11.', '15.'],
     ranksNote: 'Yumurta Toplama kategorisi, Türkiye sıralaması',
@@ -489,7 +502,7 @@ export const haberler: any = [
   },
 ];
 
-export const yillar: any = [
+const yillar: any = [
   { year: '2017', result: 'Kulüp kuruldu', text: 'Robotikle uğraşmak isteyen öğrenciler bir araya geldi.', club: true },
   { year: '2018', result: 'Türkiye 13’üncülüğü', text: 'Okulumuzun TEKNOFEST derecesi.' },
   { year: '2019', result: 'TEKNOFEST’te iki robot', text: 'YUMYUM ve KURTARIYOO. KURTARIYOO Afet Yönetimi kategorisinde finale kaldı.', club: true },
@@ -500,7 +513,7 @@ export const yillar: any = [
   { year: '2026', result: 'Türkiye 6., 11. ve 15.', text: 'MEB Robot Yarışması, Yumurta Toplama kategorisi.', club: true },
 ];
 
-export const robotHikayesi: any = [
+const robotHikayesi: any = [
   {
     title: 'Önce kablolar vardı',
     text: ['Önceki robotumuzun önünde üç sensör yan yana duruyor, bütün bağlantı kabloları aynı platformun üstünden geçiyordu.'],
@@ -531,3 +544,60 @@ export const robotHikayesi: any = [
     text: ['Her denemede robotu kurup sahaya koymak zaman alıyor. Bu yüzden 250 x 250 cm’lik sahayı bilgisayarda canlandıran Mevrobot Simülasyonu’nu yazıyoruz. Amacımız, 2027 robotunun kodunu robota yüklemeden önce orada denemek.'],
   },
 ];
+
+/** Panelden düzenlenebilen bölümler; adları ve alanları sunucudaki şemayla aynı. */
+export const BASLANGIC_ICERIGI: any = {
+  hero: {
+    title: 'Robot yapıyor, kod yazıyoruz',
+    text: '2017’den beri Fatsa Cahit Zarifoğlu Anadolu Lisesi’nin yazılım ve robotik kulübüyüz.',
+    image: {
+      src: 'vitrin/ekip.webp',
+      alt: 'Kulüp ekibi 18. Uluslararası MEB Robot Yarışması’nda, Antalya, Mayıs 2026',
+      real: true,
+    },
+  },
+  sponsors: [
+    {
+      name: 'ERD Çelik',
+      text: 'Fatsa’da çelik yapı, çatı, konteyner ve prefabrik işleri yapan firma.',
+      href: 'https://erdcelik.com/',
+    },
+  ],
+  club: {
+    text: 'Bir robotun yarışmaya çıkması için kod da gövde de gerekiyor. Bu yüzden iki ekip birlikte çalışıyor, yeni gelenler de onların yanında öğreniyor.',
+    teams: [
+      { name: 'Yazılım', text: 'Robot kodları, web siteleri, mobil ve masaüstü uygulamalar, yapay zekâ asistanları.' },
+      { prefix: 've', name: 'Mekanik', text: 'Şasi tasarımı, montaj, motor ve sensör yerleşimi, kablolama.' },
+      { prefix: 'yanlarında', name: 'Çömezler', text: 'Yeni gelen 9 ve 10. sınıflar; kıdemlileri izleyerek öğrenir, yavaş yavaş işe katılır.' },
+    ],
+  },
+  members: [],
+  alumni: [],
+  projects: projeler,
+  news: haberler,
+  years: yillar,
+  story: robotHikayesi,
+  join: {
+    text: 'Okulumuzun 9 ve 10. sınıfları gelip bizimle konuşuyor, çömez olarak başlıyor. Ücret yok, kendi bilgisayarını getirmen de gerekmiyor.',
+    steps: [
+      { title: 'Gel, konuşalım', text: 'Yanımıza gel, tanışalım. Sınav yapmıyoruz.' },
+      { title: 'Çömez olarak başla', text: 'Yeni başlayanlara çömez diyoruz. Kıdemlilerin yanında, onları izleyerek öğreniyorsun.' },
+      { title: 'İşe katıl', text: 'Yavaş yavaş görev alırsın: yazılımda kod, mekanikte gövde, motor ve sensör.' },
+    ],
+    parents: ['Kulüp ücretsiz.', 'Öğrencinin bilgisayar getirmesi gerekmiyor.', 'Çalışırken öğretmen her zaman yanımızda.'],
+  },
+  faq: [
+    { q: 'Hiç kod yazmadım, olur mu?', a: 'Olur. Yeni gelenler için ayrı bir çömez ekibi var, öğrenmeye orada başlarsın.' },
+    { q: 'Yalnızca kod mu yazılıyor?', a: 'Hayır. Mekanik ekibi robotun gövdesini tasarlıyor, parçaları birleştiriyor, motorları ve sensörleri yerleştiriyor.' },
+    { q: 'Danışman öğretmeniniz kim?', a: 'Danışman öğretmenimiz, Bilişim Teknolojileri öğretmeni Yusuf Dinç.' },
+  ],
+  support: {
+    text: 'Fatsa’da bir lise kulübüyüz. 2027 robotumuz için malzeme, bilgi ve yol desteği arıyoruz. 2026 MEB Robot Yarışması’nda Türkiye 6., 11. ve 15. olduk.',
+    ways: [
+      { title: 'Malzeme', text: 'Motor, sensör, pil, Arduino kartı, kablo ve gövde malzemesi. Robotları denedikçe parçalar eskiyor, yenilemek gerekiyor.' },
+      { title: 'Bilgi', text: 'Elektronik, mekanik ya da yazılım alanında çalışıyorsanız kulübe gelip deneyiminizi anlatabilirsiniz.' },
+      { title: 'Yarışma yolculuğu', text: 'Yarışmalar başka şehirlerde oluyor. 2026’da ekip ve robotlar Fatsa’dan Antalya’ya gitti.' },
+    ],
+  },
+  contact: { instagram: INSTAGRAM, school: 'https://fatsaczal.meb.k12.tr' },
+};

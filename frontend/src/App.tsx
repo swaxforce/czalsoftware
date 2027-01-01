@@ -388,7 +388,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     try {
       response = await fetch(`${API}${path}`, {
         ...options,
-        headers: { ...headers(Boolean(options.body)), ...(options.headers ?? {}) },
+        headers: { ...headers(typeof options.body === 'string'), ...(options.headers ?? {}) },
       })
     } catch {
       // Render ÜCRETSİZ plan konteyneri ~15 dk hareketsizlik sonrası UYUTUR.
@@ -1489,7 +1489,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
             ) : view === 'showroom' ? (
               <ShowroomPage request={request} me={me} />
             ) : view === 'projects' ? (
-              <Projeler go={go} />
+              <Projeler go={go} request={request} />
             ) : view === 'apps' ? (
               <Uygulamalar key={simOpen ? 'acik' : 'liste'} onOpen={openApp} />
             ) : view === 'room' ? (

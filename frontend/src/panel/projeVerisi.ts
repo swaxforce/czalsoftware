@@ -1,5 +1,3 @@
-import { projeler } from '../vitrin/icerik'
-
 export const ODA_DEMO_URL = 'oda/index.html'
 export const PROJE_AYRINTILARI = {
   'czal-software': {
@@ -42,25 +40,13 @@ export const PROJE_AYRINTILARI = {
     privateRepo: 'AArda21/Ders-Program-',
   },
 }
-export const EK_PROJELER = [
-  {
-    id: 'nasa',
-    name: 'NASA Space Apps · Astronot Sağlık İzleme',
-    tagline: 'Astronotların sağlık verilerini izleyen yazılım (yarışma projesi).',
-    detail: 'NASA Space Apps Challenge için ekipçe geliştirilen sağlık izleme yazılımı; arka uç Python ile yazıldı.',
-    kind: 'yazilim',
-    status: 'tamam',
-    stack: ['Python'],
-    public: false,
-  },
-]
-export const tumProjeler = () => [
-  ...projeler.map((e: any) => ({
+/** Site içeriğindeki projelere (gizliler dahil) yalnız panelde görünen ayrıntıları ekler. */
+export const panelProjeleri = (projeler: any) =>
+  projeler.map((e: any) => ({
     ...e,
+    detail: e.visitorDetail,
     ...(PROJE_AYRINTILARI as Record<string, object>)[e.id],
-  })),
-  ...EK_PROJELER,
-]
+  }))
 export const ODALAR = [
   {
     id: 'yazilim',

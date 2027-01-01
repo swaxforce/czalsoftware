@@ -43,7 +43,7 @@ status 127 verir, aşağıda açıklanıyor). Elle doğrulamak veya migration'ı
 ```bash
 cd backend
 alembic upgrade head
-alembic current     # beklenen: k7l8m9n0o1p2 (head)
+alembic current     # beklenen: `alembic heads` ile aynı
 ```
 
 > **Sonuç beklenmeyen bir sürüm çıkarsa** şemayı elle yamalamayın; önce

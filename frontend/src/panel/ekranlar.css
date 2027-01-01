@@ -1604,3 +1604,61 @@ html.lw-playing body {
     U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
     U+20A0-20AB, U+20AD-20C0;
 }
+
+/* ── Yönetim > Site içeriği ─────────────────────────────────── */
+.si { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px; align-items: start; }
+.si-bolumler { display: grid; gap: 2px; position: sticky; top: 84px; }
+.si-bolum {
+  border: 0; background: transparent; color: var(--ink-soft); text-align: left;
+  padding: 10px 12px; border-radius: var(--radius-sm); font-weight: 600; font-size: 14px;
+}
+.si-bolum:hover { background: var(--bg-soft); color: var(--ink); }
+.si-bolum[aria-current] { background: var(--ink); color: var(--paper); }
+.si-govde { display: grid; gap: 16px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.si-govde h3 { font-size: 18px; }
+.si-govde header p { margin-top: 4px; }
+.si-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 16px; align-items: start; }
+.si-genis { grid-column: 1 / -1; }
+.si-alan { display: grid; gap: 6px; min-width: 0; }
+.si-alan .field-hint, .si-grup .field-hint { font-style: normal; font-size: 12px; color: var(--muted); }
+.si-etiket { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.si-alan textarea { resize: vertical; line-height: 1.5; }
+.si-evet { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; min-height: 44px; }
+.si-evet input { width: 20px; height: 20px; }
+.si-grup { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px; display: grid; gap: 10px; min-width: 0; }
+.si-grup legend { font-size: 13px; font-weight: 700; padding: 0 6px; }
+.si-resim { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.si-resim img, .si-resim__bos { width: 120px; height: 84px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--bg-soft); }
+.si-resim img { object-fit: contain; }
+.si-resim__bos { display: grid; place-items: center; font-size: 12px; color: var(--muted); }
+.si-dosya { position: relative; cursor: pointer; display: inline-flex; align-items: center; }
+.si-dosya input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.si-dosya:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.si-dosya.is-busy { opacity: .6; }
+.si-liste { display: grid; gap: 10px; }
+.si-kayit { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); min-width: 0; }
+.si-kayit.is-open { border-color: var(--line-strong); }
+.si-kayit > .si-form { padding: 4px 14px 16px; }
+.si-satir { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; }
+.si-baslik { flex: 1; min-width: 0; border: 0; background: none; color: inherit; text-align: left; padding: 8px 0; display: grid; gap: 2px; }
+.si-baslik strong, .si-baslik small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-baslik small { color: var(--muted); font-size: 12px; }
+.si-dugmeler { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.si-satir .si-dugmeler { flex-wrap: nowrap; gap: 0; }
+.si-ikon { width: 40px; height: 40px; display: grid; place-items: center; border: 0; background: none; color: var(--ink-soft); border-radius: 10px; }
+.si-ikon:hover:not(:disabled) { background: var(--bg-soft); color: var(--ink); }
+.si-ikon:disabled { opacity: .25; }
+.si-sil:hover:not(:disabled) { color: var(--red); }
+.si-yukari { transform: rotate(180deg); }
+.si-kaydet { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 14px; border-top: 1px solid var(--line); }
+.si-kaydet .primary-button:disabled { opacity: .45; cursor: default; }
+.si-hata { color: var(--red); font-weight: 600; font-size: 14px; }
+.si-tamam { color: var(--ink); font-weight: 600; font-size: 14px; }
+@media (max-width: 860px) {
+  .si { grid-template-columns: minmax(0, 1fr); }
+  .si-bolumler { position: static; display: flex; overflow-x: auto; gap: 6px; padding-bottom: 6px; scrollbar-width: thin; }
+  .si-bolum { flex: none; border: 1px solid var(--line); min-height: 44px; }
+  .si-govde { padding: 14px; }
+  .si-satir { padding-left: 10px; }
+  .si-ikon { width: 36px; height: 44px; }
+}

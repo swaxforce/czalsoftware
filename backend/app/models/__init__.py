@@ -17,6 +17,7 @@ from app.models.chat import (
 from app.models.note import Note, NoteKind
 from app.models.private_message import PrivateMessage
 from app.models.showroom_model import ShowroomModel
+from app.models.site_content import SiteContent, SiteImage
 from app.models.password_reset import (
     PasswordResetToken, RESET_TOKEN_TTL_MINUTES,
     generate_reset_token, hash_reset_token,
@@ -43,6 +44,7 @@ __all__ = [
 	"Note", "NoteKind",
 	"PrivateMessage",
 	"ShowroomModel",
+	"SiteContent", "SiteImage",
 	"PasswordResetToken", "RESET_TOKEN_TTL_MINUTES",
 	"generate_reset_token", "hash_reset_token",
 	"EmailVerificationToken", "VERIFY_CODE_TTL_MINUTES",

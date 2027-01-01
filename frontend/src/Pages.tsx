@@ -14,6 +14,7 @@ import { STOK_SITESI, stokAdresi } from './site'
 import { DahaMenusu } from './panel/DahaMenusu'
 import { gunEtiketi, gunFarki, tariheCevir } from './panel/tarih'
 import { SayfaHatasi } from './panel/SayfaHatasi'
+import { SiteIcerigi } from './panel/SiteIcerigi'
 // three.js + drei ~600KB'dır; KULLANICI SAYFASI AÇILANA KADAR İNDİRİLMEZ.
 // Bu yüzden vitrin görünümü `React.lazy` ile ayrı parçaya (chunk) konur.
 const ModelViewer = lazy(() => import('./ModelViewer'))
@@ -30,7 +31,7 @@ export type Plan = { id: number; title: string; summary: string; content: string
 type Team = { id: number; name: string; description: string | null }
 type TeamTask = { id: number; team_id: number; title: string; description: string | null; assignee_id: number | null; created_by: number | null; due_date: string | null; progress: number; status: 'open' | 'in_progress' | 'done' }
 type TeamMessage = { id: number; team_id: number; user_id: number | null; content: string; kind: 'message' | 'announcement'; created_at: string }
-type AdminTab = 'approvals' | 'announcements' | 'achievements' | 'users' | 'categories' | 'plans' | 'code' | 'audit' | 'locations' | 'teams' | 'tasks'
+type AdminTab = 'approvals' | 'site' | 'announcements' | 'achievements' | 'users' | 'categories' | 'plans' | 'code' | 'audit' | 'locations' | 'teams' | 'tasks'
 /**
  * Yönetim paneli sekmelerinin açıklamaları.
  *
@@ -51,6 +52,11 @@ const adminTabInfo: Record<AdminTab, {
     icon: '👥', label: 'Kullanıcılar', group: 'Üyeler',
     title: 'Kullanıcılar ve roller',
     hint: 'Panel hesaplarını ve rollerini yönet. Tüm adminler eşit yetkilidir; yalnız kurucu hesabın rolü düşürülemez.',
+  },
+  site: {
+    icon: '🌐', label: 'Site içeriği', group: 'İçerik',
+    title: 'Site içeriği',
+    hint: 'Ziyaretçi sitesindeki sponsorlar, ekipler, projeler, haberler ve metinler. Değişiklik, “Siteye kaydet” deyince yayına girer.',
   },
   announcements: {
     icon: '📢', label: 'Duyurular', group: 'İçerik',
@@ -107,7 +113,7 @@ const ADMIN_TAB_GROUPS: Array<{ title: string; tabs: AdminTab[] }> = STOK_SITESI
   { title: 'Stok düzeni', tabs: ['categories', 'locations'] },
 ] : [
   { title: 'Üyeler', tabs: ['approvals', 'users'] },
-  { title: 'Yayın', tabs: ['announcements', 'achievements', 'code'] },
+  { title: 'Yayın', tabs: ['site', 'announcements', 'achievements', 'code'] },
   { title: 'Kulüp', tabs: ['teams', 'tasks', 'plans'] },
   { title: 'Kayıt', tabs: ['audit'] },
 ]
@@ -2266,6 +2272,7 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
   useEffect(() => {
     if (tab === 'approvals') { void request('/api/v1/auth/users/pending').then(setRows).catch(() => setRows([])); return }
     if (tab === 'audit') { void request('/api/v1/audit-logs?limit=200').then(setRows).catch(() => setRows([])); return }
+    if (tab === 'site') return
     const path = tab === 'categories' ? '/api/v1/categories' : cfg[tab].list
     void request(path).then(setRows).catch(() => setRows([]))
     // `veriSurumu` bağımlılığı: başka bir ekranda değişiklik yapıldığında
@@ -2309,13 +2316,14 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
     tab === 'plans' ? ['title', 'summary', 'content', 'image_url', 'start_date', 'end_date', 'status'] :
     tab === 'code' ? ['title', 'description', 'repository_url', 'language', 'version', 'image_url', 'published'] :
     ['username', 'email', 'role', 'category', 'team_role', 'project_association', 'avatar_url', 'active']
-  // 'approvals' ve 'audit' yazma akışı yoktur; onlar kendi ekranlarını çizer.
-  type WriteableTab = Exclude<AdminTab, 'approvals' | 'audit'>
+  // 'approvals', 'audit' ve 'site' bu formu kullanmaz; onlar kendi ekranlarını çizer.
+  type WriteableTab = Exclude<AdminTab, 'approvals' | 'audit' | 'site'>
   const tabPath = (t: AdminTab): string => {
     switch (t) {
       case 'categories': return '/api/v1/categories'
       case 'approvals': return '/api/v1/auth/users/pending'
       case 'audit': return '/api/v1/audit-logs'
+      case 'site': return '/api/v1/site-content/full'
       default: return cfg[t].list
     }
   }
@@ -2325,7 +2333,7 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
     t === 'tasks' && row?.team_id ? `/api/v1/teams/${row.team_id}/tasks` : writePath(t as WriteableTab)
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (tab === 'approvals' || tab === 'audit') return
+    if (tab === 'approvals' || tab === 'audit' || tab === 'site') return
     setSaving(true)
     setFeedback('')
     try {
@@ -2479,7 +2487,9 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
           <button onClick={() => setFeedback('')}>×</button>
         </p>
       )}
-      {tab === 'audit' ? (
+      {tab === 'site' ? (
+        <SiteIcerigi request={request} />
+      ) : tab === 'audit' ? (
         <AuditLogView
           rows={rows}
           request={request}

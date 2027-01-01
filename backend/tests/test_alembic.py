@@ -13,11 +13,14 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    # 24: email_verification_tokens + users.email_verified.
-    assert len(revisions) == 24
+    # 25: site_contents + site_images.
+    assert len(revisions) == 25
 
-    # En son revision: e-posta dogrulama tablosu ve kolonu.
-    assert revisions[0].revision == "p4q5r6s7t8u9"
+    # En son revision: panelden duzenlenen site icerigi.
+    assert revisions[0].revision == "q5r6s7t8u9v0"
+    assert "site_contents" in revisions[0].doc
+
+    # Onceki head: e-posta dogrulama tablosu ve kolonu.
     verify_revision = next(r for r in revisions if r.revision == "p4q5r6s7t8u9")
     assert "email_verification_tokens" in verify_revision.doc
     assert "email_verified" in verify_revision.doc

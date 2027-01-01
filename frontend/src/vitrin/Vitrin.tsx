@@ -1,35 +1,16 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { ekranGecisi, sayfaGecisi } from './gecis'
-import { durumlar, haberler, projeler, robotHikayesi, yillar } from './icerik'
+import { durumlar } from './icerik'
+import { useSiteIcerigi } from './siteIcerigi'
 import { API } from '../api'
 import { KOD_ARENA_URL } from '../site'
 import { PROJE_TURLERI } from '../panel/projeTurleri'
 
-export const EKSIKLERI_GOSTER = false
-export const kucukGorsel = (e: any) => e.replace(/\.webp$/, '-k.webp')
-export const EKIPLER = [
-  {
-    id: 'yazilim',
-    name: 'Yazılım',
-    text: 'Robot kodları, web siteleri, mobil ve masaüstü uygulamalar, yapay zekâ asistanları.',
-  },
-  {
-    id: 'mekanik',
-    name: 'Mekanik',
-    text: 'Şasi tasarımı, montaj, motor ve sensör yerleşimi, kablolama.',
-  },
-  {
-    id: 'comez',
-    name: 'Çömezler',
-    text: 'Yeni gelen 9 ve 10. sınıflar; kıdemlileri izleyerek öğrenir, yavaş yavaş işe katılır.',
-  },
-]
-export const OKUL_URL = 'https://fatsaczal.meb.k12.tr'
+export const kucukGorsel = (e: any) => (e.startsWith('vitrin/') ? e.replace(/\.webp$/, '-k.webp') : e)
 export const KAYNAKLAR = {
   school: 'https://fatsaczal.meb.k12.tr/52/04/757971/okulumuz_hakkinda.html',
   y2019: 'https://www.facebook.com/story.php?story_fbid=412040922849376&id=fatsasondakikahaber',
 }
-export const INSTAGRAM_URL = 'https://www.instagram.com/czal_software'
 export const rastgele = (e: any, t: any, n: any) => e + Math.floor(n() * (t - e + 1))
 export function yeniSoru(e?: any, t = Math.random) {
   const n = {
@@ -202,65 +183,6 @@ export function KapiDenemesi({ heading: Etiket = 'h3' }: any) {
     </section>
   )
 }
-export const UYELER = []
-export const MEZUNLAR = []
-export const KATILIM_ADIMLARI = [
-  {
-    title: 'Gel, konuşalım',
-    text: 'Yanımıza gel, tanışalım. Sınav yapmıyoruz.',
-  },
-  {
-    title: 'Çömez olarak başla',
-    text: 'Yeni başlayanlara çömez diyoruz. Kıdemlilerin yanında, onları izleyerek öğreniyorsun.',
-  },
-  {
-    title: 'İşe katıl',
-    text: 'Yavaş yavaş görev alırsın: yazılımda kod, mekanikte gövde, motor ve sensör.',
-  },
-]
-export const SIK_SORULANLAR = [
-  {
-    q: 'Hiç kod yazmadım, olur mu?',
-    a: 'Olur. Yeni gelenler için ayrı bir çömez ekibi var, öğrenmeye orada başlarsın.',
-  },
-  {
-    q: 'Yalnızca kod mu yazılıyor?',
-    a: 'Hayır. Mekanik ekibi robotun gövdesini tasarlıyor, parçaları birleştiriyor, motorları ve sensörleri yerleştiriyor.',
-  },
-  {
-    q: 'Danışman öğretmeniniz kim?',
-    a: 'Danışman öğretmenimiz, Bilişim Teknolojileri öğretmeni Yusuf Dinç.',
-  },
-]
-export const HIKAYE_EKSIGI =
-  'Robotun ilk hâlinden ve yapım aşamalarından 3-4 fotoğraf. Yarışmaya hazırlanırken ne bozuldu, nasıl çözdünüz?'
-export const DESTEK_YOLLARI = [
-  {
-    title: 'Malzeme',
-    text: 'Motor, sensör, pil, Arduino kartı, kablo ve gövde malzemesi. Robotları denedikçe parçalar eskiyor, yenilemek gerekiyor.',
-  },
-  {
-    title: 'Bilgi',
-    text: 'Elektronik, mekanik ya da yazılım alanında çalışıyorsanız kulübe gelip deneyiminizi anlatabilirsiniz.',
-  },
-  {
-    title: 'Yarışma yolculuğu',
-    text: 'Yarışmalar başka şehirlerde oluyor. 2026’da ekip ve robotlar Fatsa’dan Antalya’ya gitti.',
-  },
-]
-export const DESTEK_EKSIKLERI = {
-  ihtiyac: 'Bu sezonun ihtiyaç listesi (parça ve adet). Para desteği kabul ediliyor mu, ediliyorsa kim, nasıl alıyor?',
-  karsilik: 'Destek olana karşılığında ne sunuyorsunuz? Örneğin sitede logo, formada ad, sosyal medyada teşekkür.',
-}
-export const SPONSORLAR = [
-  {
-    name: 'ERD Çelik',
-    text: 'Fatsa’da çelik yapı, çatı, konteyner ve prefabrik işleri yapan firma.',
-    href: 'https://erdcelik.com/',
-  },
-]
-export const SPONSOR_EKSIGI =
-  'ERD Çelik kulübe ne verdi, nasıl destek oldu? Firma adının ve logosunun sitede yer almasına onay verdi mi? Onay varsa logo dosyası (PNG ya da SVG).'
 export const ROBOT_PARCALARI = [
   {
     name: 'Sarı ön tampon',
@@ -610,7 +532,13 @@ export function SanalSaha() {
     </section>
   )
 }
-export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
+export function Vitrin({ onLogin, onEnter, loggedIn, icerik }: any) {
+  const guncelIcerik = useSiteIcerigi()
+  const {
+    hero, sponsors, club, projects: projeler, news: haberler, years: yillar, story, join, faq, support, contact,
+    members, alumni,
+  } = icerik ?? guncelIcerik
+  const instagram = { href: contact.instagram, ...YENI_SEKME }
   const [r, setR] = useState<any>([])
   const [a, setA] = useState<any>([])
   const [s, setS] = useState(false)
@@ -664,7 +592,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
   const C = ne === 'yazi' ? haberler.find((e: any) => e.id === S) : undefined
   const w = ne === 'proje' ? projeler.find((e: any) => e.public && e.id === S) : undefined
   const re = x.match(/^#\/(robot|destek|ekip|mezunlar)$/)?.[1]
-  const ie = KISI_SAYFALARI.filter((e: any) => e.list.length > 0 || EKSIKLERI_GOSTER)
+  const ie = kisiSayfalari(members, alumni).filter((e: any) => e.list.length > 0)
   const ae = ie.find((e: any) => e.id === re)
   const T =
     C?.title ??
@@ -774,11 +702,9 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
     })),
   ]
   const [E, ...D] = haberler.filter((e: any) => e.tag !== 'Kulüp')
-  const Te = E.image
-  const Ee = HABER_OZETLERI[E.id] ?? {
-    title: E.title,
-    text: E.summary,
-  }
+  const Te = E?.image
+  const vitrinProjesi = (id: string) => ue.some((e: any) => e.id === id)
+  const okulYillari = yillar.filter((e: any) => !e.club).map((e: any) => e.year)
   const De = haberler.filter((e: any) => w && e.projects?.includes(w.id))
   const Oe = haberler.find((e: any) => e.tag === 'Kulüp')
   return (
@@ -811,7 +737,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
               {loggedIn ? 'Panele dön' : 'Üye girişi'}
             </button>
           ) : (
-            <a className="vt-btn vt-btn--white" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">
+            <a className="vt-btn vt-btn--white" {...instagram}>
               Instagram
             </a>
           )}
@@ -830,7 +756,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
               </a>
             )}
             <h1 tabIndex={-1}>{C.title}</h1>
-            <p className="vt-by">{[C.when, `Kaynak: ${C.source}`].filter(Boolean).join(', ')}</p>
+            <p className="vt-by">{[C.when, C.source && `Kaynak: ${C.source}`].filter(Boolean).join(', ')}</p>
             {C.image?.real && <Foto {...C.image} />}
             {C.ranks && <Dereceler item={C} />}
             {C.body.map((e: any, t: any) => (
@@ -852,7 +778,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
               <PaylasDugmesi key={C.id} title={C.title} />
             </div>
             <aside className="vt-next">
-              {C.projects && (
+              {ue.some((e: any) => C.projects?.includes(e.id)) && (
                 <Fragment>
                   <h2>İlgili proje</h2>
                   {ue
@@ -899,12 +825,6 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
               w.image?.real && <Foto {...w.image} />
             )}
             {w.id === 'robotik-oda' && <KapiDenemesi heading="h2" />}
-            {w.kind === 'robotik' && !w.video && (
-              <EksikNotu>
-                {w.name}
-                {' çalışırken 10-15 saniyelik video'}
-              </EksikNotu>
-            )}
             <p className="vt-intro">{w.tagline}</p>
             <p>{w.visitorDetail}</p>
             <aside className="vt-kunye" aria-label="Proje künyesi">
@@ -979,8 +899,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
             </a>
             <h1 tabIndex={-1}>{ae.title}</h1>
             <p className="vt-intro">{ae.text}</p>
-            <Kisiler list={ae.list} sample={ae.sample} />
-            {!ae.list.length && <EksikNotu>{ae.eksik}</EksikNotu>}
+            <Kisiler list={ae.list} />
             <aside className="vt-next">
               <h2>Devamı</h2>
               {ie
@@ -1009,7 +928,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
             </p>
             <RobotParcalari />
             <ol className="vt-story">
-              {robotHikayesi.map((e: any) => (
+              {story.map((e: any) => (
                 <li key={e.title}>
                   <h2>{e.title}</h2>
                   {e.when && <small>{e.when}</small>}
@@ -1021,12 +940,13 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
                 </li>
               ))}
             </ol>
-            <EksikNotu>{HIKAYE_EKSIGI}</EksikNotu>
             <PaylasDugmesi title={HIKAYE_BASLIGI} />
             <aside className="vt-next">
               <h2>Devamı</h2>
-              <a href="#/yazi/meb-robot-2026">Yarışma haberini oku</a>
-              <a href="#/proje/meb-robot">Robot ve simülasyon projesi</a>
+              {haberler.some((e: any) => e.id === 'meb-robot-2026') && (
+                <a href="#/yazi/meb-robot-2026">Yarışma haberini oku</a>
+              )}
+              {vitrinProjesi('meb-robot') && <a href="#/proje/meb-robot">Robot ve simülasyon projesi</a>}
               <a href="#/destek">Yeni sezona destek olun</a>
             </aside>
           </article>
@@ -1037,10 +957,9 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
             </a>
             <h1 tabIndex={-1}>{DESTEK_BASLIGI}</h1>
             <p className="vt-intro">
-              Fatsa’da bir lise kulübüyüz. 2027 robotumuz için malzeme, bilgi ve yol desteği arıyoruz. 2026 MEB Robot
-              Yarışması’nda Türkiye 6., 11. ve 15. olduk.
+              {support.text}
             </p>
-            <a className="vt-btn vt-btn--dark" {...instagramBaglantisi()}>
+            <a className="vt-btn vt-btn--dark" {...instagram}>
               {INSTAGRAM_METNI}
             </a>
             <Foto
@@ -1050,34 +969,36 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
             />
             <h2>Desteğiniz nerede işe yarar?</h2>
             <dl className="vt-needs">
-              {DESTEK_YOLLARI.map((e: any) => (
+              {support.ways.map((e: any) => (
                 <div key={e.title}>
                   <dt>{e.title}</dt>
                   <dd>{e.text}</dd>
                 </div>
               ))}
             </dl>
-            <EksikNotu>{DESTEK_EKSIKLERI.ihtiyac}</EksikNotu>
             <h2>Destek kime ulaşır?</h2>
             <p>
               Kulüp, Fatsa Cahit Zarifoğlu Anadolu Lisesi’nde çalışıyor. Öğrenciler ücret ödemiyor. Çalışırken
               başlarında her zaman öğretmen oluyor.
             </p>
-            <EksikNotu>{DESTEK_EKSIKLERI.karsilik}</EksikNotu>
-            <h2>Sponsorumuz</h2>
-            <Sponsorlar />
+            {sponsors.length > 0 && (
+              <Fragment>
+                <h2>{sponsorBasligi(sponsors)}</h2>
+                <Sponsorlar list={sponsors} />
+              </Fragment>
+            )}
             <h2>Nasıl başlarız?</h2>
             <p>
               {
                 'Bize yazın. İşinizi ve nasıl destek olmak istediğinizi kısaca anlatın, gerisini birlikte konuşalım. İsterseniz okulumuza '
               }
-              <a className="vt-inline" href={OKUL_URL} {...YENI_SEKME}>
+              <a className="vt-inline" href={contact.school} {...YENI_SEKME}>
                 resmî sayfasından
               </a>
               {' da ulaşabilirsiniz.'}
             </p>
             <div className="vt-cta">
-              <a className="vt-btn vt-btn--dark" {...instagramBaglantisi()}>
+              <a className="vt-btn vt-btn--dark" {...instagram}>
                 {INSTAGRAM_METNI}
               </a>
               <PaylasDugmesi title={DESTEK_BASLIGI} />
@@ -1103,10 +1024,10 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
               <div className="vt-wrap">
                 <div className="vt-hero__text">
                   <h1 id="anasayfa-b" tabIndex={-1}>
-                    Robot yapıyor, kod yazıyoruz
+                    {hero.title}
                   </h1>
                   <div>
-                    <p>2017’den beri Fatsa Cahit Zarifoğlu Anadolu Lisesi’nin yazılım ve robotik kulübüyüz.</p>
+                    <p>{hero.text}</p>
                     <div className="vt-cta">
                       <a className="vt-btn vt-btn--coral" href="#basarilar">
                         Neler başardık?
@@ -1118,27 +1039,33 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
                   </div>
                 </div>
                 <img
-                  src="vitrin/ekip.webp"
-                  srcSet="vitrin/ekip-750.webp 750w, vitrin/ekip-1200.webp 1200w, vitrin/ekip.webp 2000w"
+                  src={hero.image.src}
+                  srcSet={
+                    hero.image.src === 'vitrin/ekip.webp'
+                      ? 'vitrin/ekip-750.webp 750w, vitrin/ekip-1200.webp 1200w, vitrin/ekip.webp 2000w'
+                      : undefined
+                  }
                   sizes="(max-width: 1136px) calc(100vw - 24px), 1096px"
                   fetchPriority="high"
                   width={2e3}
                   height={1112}
-                  alt="Kulüp ekibi 18. Uluslararası MEB Robot Yarışması’nda, Antalya, Mayıs 2026"
+                  alt={hero.image.alt}
                 />
               </div>
             </section>
             <section className="vt-wrap vt-ach" id="basarilar" aria-labelledby="basarilar-b">
               <h2 id="basarilar-b">Başarılar</h2>
-              <a className="vt-lead" href={`#/yazi/${E.id}`}>
-                {Te && <img src={Te.src} alt={Te.alt} />}
-                <div>
-                  <h3>{Ee.title}</h3>
-                  <p>{Ee.text}</p>
-                  <span className="vt-more">Haberi oku</span>
-                </div>
-                <Dereceler item={E} />
-              </a>
+              {E && (
+                <a className="vt-lead" href={`#/yazi/${E.id}`}>
+                  {Te && <img src={Te.src} alt={Te.alt} />}
+                  <div>
+                    <h3>{E.leadTitle ?? E.title}</h3>
+                    <p>{E.leadText ?? E.summary}</p>
+                    <span className="vt-more">Haberi oku</span>
+                  </div>
+                  <Dereceler item={E} />
+                </a>
+              )}
               <HaberListesi list={D.slice(0, 4)} />
               {D.length > 4 && (
                 <details className="vt-fold" open={m} onToggle={(e: any) => setM(e.currentTarget.open)}>
@@ -1150,7 +1077,9 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
                 <summary>
                   <h3>Yıllar içinde</h3>
                 </summary>
-                <p>2018 ve 2021 okulumuzun TEKNOFEST dereceleri, diğerleri kulübümüzün.</p>
+                {okulYillari.length > 0 && (
+                  <p>{okulYillari.join(' ve ')} okulumuzun TEKNOFEST dereceleri, diğerleri kulübümüzün.</p>
+                )}
                 <ol>
                   {yillar.map((e: any) => (
                     <li key={e.year} className={e.club ? 'is-club' : undefined}>
@@ -1205,16 +1134,15 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
                 <div className="vt-club__intro">
                   <h2 id="kulup-b">Kulüpte kimler var?</h2>
                   <p>
-                    Bir robotun yarışmaya çıkması için kod da gövde de gerekiyor. Bu yüzden iki ekip birlikte çalışıyor,
-                    yeni gelenler de onların yanında öğreniyor.
+                    {club.text}
                     {Oe && <a href={`#/yazi/${Oe.id}`}>Kulübü daha yakından tanı</a>}
                   </p>
                 </div>
                 <div className="vt-teams">
-                  {EKIPLER.map((e: any) => (
-                    <article key={e.id}>
+                  {club.teams.map((e: any) => (
+                    <article key={e.name}>
                       <h3>
-                        {EKIP_ON_EKI[e.id] && <span>{EKIP_ON_EKI[e.id]} </span>}
+                        {e.prefix && <span>{e.prefix} </span>}
                         {e.name}
                       </h3>
                       <p>{e.text}</p>
@@ -1237,11 +1165,10 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
               <div>
                 <h2 id="katil-b">Kulübe nasıl katılırım?</h2>
                 <p className="vt-how__lead">
-                  Okulumuzun 9 ve 10. sınıfları gelip bizimle konuşuyor, çömez olarak başlıyor. Ücret yok, kendi
-                  bilgisayarını getirmen de gerekmiyor.
+                  {join.text}
                 </p>
                 <ol>
-                  {KATILIM_ADIMLARI.map((e: any) => (
+                  {join.steps.map((e: any) => (
                     <li key={e.title}>
                       <h3>{e.title}</h3>
                       <p>{e.text}</p>
@@ -1252,18 +1179,17 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
               <div className="vt-parent">
                 <h3>Veliyseniz</h3>
                 <ul>
-                  <li>Kulüp ücretsiz.</li>
-                  <li>Öğrencinin bilgisayar getirmesi gerekmiyor.</li>
-                  <li>Çalışırken öğretmen her zaman yanımızda.</li>
+                  {join.parents.map((e: any) => (
+                    <li key={e}>{e}</li>
+                  ))}
                 </ul>
                 <p>
                   {'Sorularınız için okulumuza '}
-                  <a className="vt-inline" href={OKUL_URL} {...YENI_SEKME}>
+                  <a className="vt-inline" href={contact.school} {...YENI_SEKME}>
                     resmî sayfasından
                   </a>
                   {' ulaşabilirsiniz.'}
                 </p>
-                <EksikNotu>Toplantı günü, saati ve yeri</EksikNotu>
               </div>
               <div className="vt-try">
                 <h3>Gelmeden önce denemek istersen</h3>
@@ -1274,23 +1200,27 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
                       <span>Kod yazma alıştırmaları, yeni sekmede açılır</span>
                     </a>
                   </li>
-                  <li>
-                    <a href="#/proje/robotik-oda">
-                      <b>Kapı denemesi</b>
-                      <span>Soruyu çöz, ekrandaki kapıyı aç</span>
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#/proje/meb-robot/dene">
-                      <b>Robotun sanal sahası</b>
-                      <span>Yedi satırlık koddaki hatayı bul</span>
-                    </a>
-                  </li>
+                  {vitrinProjesi('robotik-oda') && (
+                    <li>
+                      <a href="#/proje/robotik-oda">
+                        <b>Kapı denemesi</b>
+                        <span>Soruyu çöz, ekrandaki kapıyı aç</span>
+                      </a>
+                    </li>
+                  )}
+                  {vitrinProjesi('meb-robot') && (
+                    <li>
+                      <a href="#/proje/meb-robot/dene">
+                        <b>Robotun sanal sahası</b>
+                        <span>Yedi satırlık koddaki hatayı bul</span>
+                      </a>
+                    </li>
+                  )}
                 </ul>
               </div>
               <div className="vt-faq">
-                <h3>Sık sorulanlar</h3>
-                {SIK_SORULANLAR.filter((e: any) => e.a || true).map((e: any) => (
+                {faq.length > 0 && <h3>Sık sorulanlar</h3>}
+                {faq.map((e: any) => (
                   <details
                     key={e.q}
                     open={g.includes(e.q)}
@@ -1300,8 +1230,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
                     }}
                   >
                     <summary>{e.q}</summary>
-                    {e.a && <p>{e.a}</p>}
-                    {e.eksik && <EksikNotu>{e.eksik}</EksikNotu>}
+                    <p>{e.a}</p>
                   </details>
                 ))}
               </div>
@@ -1329,47 +1258,57 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
               </div>
               <div className="vt-pro__list">
                 <ul>{fe.slice(0, 5).map(projeSatiri)}</ul>
-                <button
-                  type="button"
-                  className="vt-pro__more"
-                  aria-expanded={s}
-                  aria-controls="diger-projeler"
-                  onClick={() => setS(!s)}
-                >
-                  Diğer projeler
-                </button>
-                <ul id="diger-projeler" className={s ? undefined : 'is-closed'}>
-                  {fe.slice(5).map(projeSatiri)}
-                </ul>
+                {fe.length > 5 && (
+                  <Fragment>
+                    <button
+                      type="button"
+                      className="vt-pro__more"
+                      aria-expanded={s}
+                      aria-controls="diger-projeler"
+                      onClick={() => setS(!s)}
+                    >
+                      Diğer projeler
+                    </button>
+                    <ul id="diger-projeler" className={s ? undefined : 'is-closed'}>
+                      {fe.slice(5).map(projeSatiri)}
+                    </ul>
+                  </Fragment>
+                )}
               </div>
               <KapiDenemesi />
             </section>
-            <section className="vt-wrap vt-section" id="sponsor" aria-labelledby="sponsor-b">
-              <h2 id="sponsor-b">Sponsorumuz</h2>
-              <Sponsorlar />
-              <a className="vt-inline vt-destek-link" href="#/destek">
-                Siz de destek olun
-              </a>
-              <EksikNotu>{SPONSOR_EKSIGI}</EksikNotu>
-            </section>
+            {sponsors.length > 0 && (
+              <section className="vt-wrap vt-section" id="sponsor" aria-labelledby="sponsor-b">
+                <h2 id="sponsor-b">{sponsorBasligi(sponsors)}</h2>
+                <Sponsorlar list={sponsors} />
+                <a className="vt-inline vt-destek-link" href="#/destek">
+                  Siz de destek olun
+                </a>
+              </section>
+            )}
             <section className="vt-join" id="iletisim" aria-labelledby="iletisim-b">
               <div className="vt-wrap">
                 <h2 id="iletisim-b">İletişim</h2>
                 <p>Destek, iş birliği ve haber için bizimle iletişime geçin.</p>
                 <div className="vt-ways">
-                  {ILETISIM_KARTLARI.map((e: any) => (
-                    <a key={e.title} {...(e.link ?? instagramBaglantisi())}>
+                  {iletisimKartlari(contact.school).map((e: any) => (
+                    <a key={e.title} {...(e.link ?? instagram)}>
                       <h3>{e.title}</h3>
                       <p>{e.text}</p>
                       <span className="vt-more">{e.action}</span>
                     </a>
                   ))}
                 </div>
-                {''}
-                <EksikNotu>Kulübün yeni e-posta adresi. Gelene kadar düğmeler Instagram’a gidiyor.</EksikNotu>
-                <a className="vt-btn vt-btn--dark" href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">
-                  Instagram’da takip et
-                </a>
+                <div className="vt-cta">
+                  <a className="vt-btn vt-btn--dark" {...instagram}>
+                    Instagram’da takip et
+                  </a>
+                  {contact.email && (
+                    <a className="vt-btn" href={`mailto:${contact.email}`}>
+                      {contact.email}
+                    </a>
+                  )}
+                </div>
               </div>
             </section>
             {oe && (
@@ -1421,16 +1360,18 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
             <p>Fatsa Cahit Zarifoğlu Anadolu Lisesi, Yazılım ve Robotik Kulübü. Fatsa, Ordu</p>
           </div>
           <nav aria-label="Dış bağlantılar">
-            {SPONSORLAR.map((e: any) => (
-              <a key={e.name} href={e.href} target="_blank" rel="noopener">
-                {'Sponsorumuz '}
-                {e.name}
-              </a>
-            ))}
-            <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">
+            {sponsors
+              .filter((e: any) => e.href)
+              .map((e: any) => (
+                <a key={e.name} href={e.href} {...YENI_SEKME}>
+                  {'Sponsorumuz '}
+                  {e.name}
+                </a>
+              ))}
+            <a {...instagram}>
               Instagram
             </a>
-            <a href={OKUL_URL} target="_blank" rel="noopener noreferrer">
+            <a href={contact.school} {...YENI_SEKME}>
               Okulun resmî sayfası
             </a>
           </nav>
@@ -1441,19 +1382,10 @@ export function Vitrin({ onLogin, onEnter, loggedIn }: any) {
   )
 }
 export const INSTAGRAM_METNI = 'Instagram’dan yazın'
-export const instagramBaglantisi = () => ({
-  href: INSTAGRAM_URL,
-  target: '_blank',
-  rel: 'noopener noreferrer',
-})
 export const sayfaBaglantilari = () => [...document.querySelectorAll<HTMLElement>('.vt main a')]
 export const BULUNAMADI = 'Bu sayfayı bulamadık'
 export const HIKAYE_BASLIGI = 'Robotumuzun hikâyesi'
 export const HIKAYE_GORSELI = 'vitrin/robot-yakin.webp'
-export const EKIP_ON_EKI: Record<string, string> = {
-  mekanik: 've',
-  comez: 'yanlarında',
-}
 export function ayniMetin(e: any) {
   return e
 }
@@ -1473,7 +1405,49 @@ export const YENI_SEKME = {
   target: '_blank',
   rel: 'noopener noreferrer',
 }
-export const ILETISIM_KARTLARI = [
+export const sponsorBasligi = (list: any) => (list.length > 1 ? 'Sponsorlarımız' : 'Sponsorumuz')
+export function Sponsorlar({ list }: any) {
+  return (
+    <ul className="vt-sponsor">
+      {list.map((e: any) => {
+        const ic = (
+          <Fragment>
+            {e.logo ? <img src={e.logo} alt={e.name} /> : <strong>{e.name}</strong>}
+            {e.text && <span>{e.text}</span>}
+            {e.href && <span className="vt-more">Sitesine git</span>}
+          </Fragment>
+        )
+        return (
+          <li key={e.name}>
+            {e.href ? (
+              <a href={e.href} {...YENI_SEKME}>
+                {ic}
+              </a>
+            ) : (
+              <div>{ic}</div>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+// Üye ve mezun sayfaları, panelden ilk kişi eklenince açılır.
+export const kisiSayfalari = (members: any, alumni: any) => [
+  {
+    id: 'ekip',
+    title: 'Ekibimiz',
+    text: 'Kulüpte kim ne yapıyor?',
+    list: members,
+  },
+  {
+    id: 'mezunlar',
+    title: 'Mezunlarımız',
+    text: 'Kulüpten sonra nereye gittiler, şimdi ne yapıyorlar?',
+    list: alumni,
+  },
+]
+export const iletisimKartlari = (school: string) => [
   {
     title: 'Öğrenciyim, sorum var',
     text: 'Aklına takılanı yaz: ne yapıyoruz, nasıl başlanıyor, sana uygun mu?',
@@ -1484,7 +1458,7 @@ export const ILETISIM_KARTLARI = [
     text: 'Kulüp ve öğrenciniz hakkındaki sorular için okulumuza ulaşın.',
     action: 'Okulun sayfasını aç',
     link: {
-      href: OKUL_URL,
+      href: school,
       ...YENI_SEKME,
     },
   },
@@ -1502,64 +1476,10 @@ export const ILETISIM_KARTLARI = [
     action: INSTAGRAM_METNI,
   },
 ]
-export function EksikNotu({ children }: any) {
-  return children && EKSIKLERI_GOSTER ? (
-    <p className="vt-eksik">
-      <b>Eksik bilgi</b> {children}
-    </p>
-  ) : null
-}
-export function Sponsorlar() {
-  return (
-    <ul className="vt-sponsor">
-      {SPONSORLAR.map((e: any) => (
-        <li key={e.name}>
-          <a href={e.href} target="_blank" rel="noopener">
-            {e.logo ? <img src={e.logo} alt={e.name} /> : <strong>{e.name}</strong>}
-            <span>{e.text}</span>
-            <span className="vt-more">Sitesine git</span>
-          </a>
-        </li>
-      ))}
-    </ul>
-  )
-}
-export const KISI_SAYFALARI = [
-  {
-    id: 'ekip',
-    title: 'Ekibimiz',
-    text: 'Kulüpte kim ne yapıyor?',
-    list: UYELER,
-    sample: {
-      name: 'Örnek kişi',
-      team: 'Yazılım',
-      does: 'Kulüpte ne yaptığı',
-    },
-    eksik: 'Her üye için sitede görünecek adı, ekibi, ne yaptığı ve isterse fotoğrafı',
-  },
-  {
-    id: 'mezunlar',
-    title: 'Mezunlarımız',
-    text: 'Kulüpten sonra nereye gittiler, şimdi ne yapıyorlar?',
-    list: MEZUNLAR,
-    sample: {
-      name: 'Örnek mezun',
-      year: '20..',
-      now: 'Hangi bölümde okuduğu ya da çalıştığı',
-    },
-    eksik: 'Instagram’daki mezun röportajlarının görselleri ya da yazıları',
-  },
-]
-export function Kisiler({ list, sample }: any) {
-  const n = list.length
-    ? list
-    : [1, 2, 3, 4].map((e: any) => ({
-        ...sample,
-        name: `${sample.name} ${e}`,
-      }))
+export function Kisiler({ list }: any) {
   return (
     <ul className="vt-people">
-      {n.map((e: any) => (
+      {list.map((e: any) => (
         <li key={e.name}>
           {e.photo ? (
             <img src={e.photo} alt="" loading="lazy" />
@@ -1683,12 +1603,6 @@ export function Izle({ video }: any) {
       {video.label}
     </a>
   ) : null
-}
-export const HABER_OZETLERI: Record<string, { title: string; text: string }> = {
-  'meb-robot-2026': {
-    title: 'Antalya’dan üç dereceyle döndük',
-    text: '18. Uluslararası MEB Robot Yarışması, Mayıs 2026',
-  },
 }
 export function HaberListesi({ list }: any) {
   return (
