@@ -427,3 +427,23 @@ describe('siteyi geliştiren', () => {
     expect(bos).not.toContain('Ordexa')
   })
 })
+
+describe('Kod Arena bölümü', () => {
+  const ciz = (arena: object) =>
+    renderToStaticMarkup(<Vitrin onLogin={() => {}} icerik={{ ...BASLANGIC_ICERIGI, arena: { ...BASLANGIC_ICERIGI.arena, ...arena } }} />)
+
+  it('tanıtımı, bağlantısı ve örnek sorusu ana sayfada', () => {
+    const html = ciz({})
+    expect(html).toContain('id="kod-arena"')
+    expect(html).toContain('Kod Arena’yı aç')
+    expect(html).toContain('print(yumurta)')
+  })
+
+  it('panelden kapatılınca bölüm, kodu silinince yalnız soru kalkar', () => {
+    expect(ciz({ show: false })).not.toContain('id="kod-arena"')
+    const sorusuz = ciz({ code: undefined })
+    expect(sorusuz).toContain('id="kod-arena"')
+    expect(sorusuz).not.toContain('vt-arena__soru')
+    expect(ciz({ answer: 'yok' })).not.toContain('vt-arena__soru')
+  })
+})

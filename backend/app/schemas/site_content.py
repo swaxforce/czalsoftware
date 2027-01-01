@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from pydantic import (
     AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter,
+    model_validator,
 )
 
 _SITE_GORSELI = re.compile(r"vitrin/[A-Za-z0-9_-]+\.(?:webp|png|jpg|jpeg)")
@@ -205,6 +206,28 @@ class HikayeAdimi(_Sema):
     image2: Gorsel | None = None
 
 
+class KodArena(_Sema):
+    show: bool = True
+    title: Kisa
+    text: Orta
+    features: list[Kisa] = Field(default_factory=list, max_length=12)
+    label: Kisa
+    href: Baglanti
+    note: Kisa | None = None
+    # Siteden ayrilmadan cozulen ornek soru; kod bossa cizilmez.
+    question: Kisa | None = None
+    code: Annotated[str, StringConstraints(max_length=600)] | None = None
+    options: Annotated[list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]], Field(max_length=6)] = Field(default_factory=list)
+    answer: Kisa | None = None
+    why: Kisa | None = None
+
+    @model_validator(mode="after")
+    def _cevap_siklarda(self):
+        if self.code and self.answer not in self.options:
+            raise ValueError("Doğru şık, şıklardan biriyle aynı yazılmalı")
+        return self
+
+
 class AydinlatmaMetni(_Sema):
     # Kapalıyken ne sitede ne kayıt formunda görünür, ziyaretçiye de gönderilmez.
     published: bool = False
@@ -234,6 +257,7 @@ BOLUMLER: dict[str, TypeAdapter] = {
     "join": TypeAdapter(Katilim),
     "faq": TypeAdapter(Annotated[list[Soru], Field(max_length=40), _benzersiz("q")]),
     "support": TypeAdapter(Destek),
+    "arena": TypeAdapter(KodArena),
     "contact": TypeAdapter(Iletisim),
     "privacy": TypeAdapter(AydinlatmaMetni),
 }

@@ -180,3 +180,17 @@ async def test_aydinlatma_metni_yayinlanana_kadar_gizli(client):
         f"{ADRES}/privacy", headers=admin, json={"data": {**metin, "published": True}, "version": 1}
     )
     assert (await client.get(ADRES)).json()["privacy"]["data"]["sections"][0]["title"] == "Taslak"
+
+
+def test_kod_arena_sorusunun_cevabi_siklarda_olmali():
+    import json
+    from pathlib import Path
+
+    import pytest
+    from pydantic import ValidationError
+
+    arena = json.loads((Path(__file__).parent / "veri" / "site_icerigi.json").read_text("utf-8"))["arena"]
+    BOLUMLER["arena"].validate_python(arena)
+    BOLUMLER["arena"].validate_python({**arena, "code": None, "answer": None, "options": []})
+    with pytest.raises(ValidationError):
+        BOLUMLER["arena"].validate_python({**arena, "answer": "12"})
