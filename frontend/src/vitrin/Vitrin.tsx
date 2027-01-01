@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { ekranGecisi, sayfaGecisi } from './gecis'
 import { durumlar } from './icerik'
+import { PilDugmesi } from './PilDugmesi'
 import { metinYayinda, useSiteIcerigi } from './siteIcerigi'
 import { API } from '../api'
 import { KOD_ARENA_URL } from '../site'
@@ -532,7 +533,7 @@ export function SanalSaha() {
     </section>
   )
 }
-export function Vitrin({ onLogin, onEnter, loggedIn, icerik }: any) {
+export function Vitrin({ onLogin, onEnter, loggedIn, icerik, theme = 'light', onToggleTheme }: any) {
   const guncelIcerik = useSiteIcerigi()
   const {
     hero, sponsors, club, projects: projeler, news: haberler, years: yillar, story, join, faq, support, contact,
@@ -709,7 +710,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik }: any) {
   const De = haberler.filter((e: any) => w && e.projects?.includes(w.id))
   const Oe = haberler.find((e: any) => e.tag === 'Kulüp')
   return (
-    <div className="vt">
+    <div className={theme === 'dark' ? 'vt vt--koyu' : 'vt'}>
       <a
         className="vt-skip"
         href="#icerik"
@@ -724,7 +725,9 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik }: any) {
         <div className="vt-wrap">
           <a href="#anasayfa" className="vt-brand" aria-label="CZAL Software ana sayfa">
             <img src="vitrin/cs-logo-k.webp" alt="" width={40} height={40} />
-            <span>CZAL Software</span>
+            <span className="vt-brand__ad">
+              <span>CZAL</span> <span>Software</span>
+            </span>
           </a>
           <nav className="vt-links" aria-label="Sayfa bölümleri">
             <a href="#basarilar">Başarılar</a>
@@ -733,6 +736,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik }: any) {
             <a href="#projeler">Projeler</a>
             <a href="#iletisim">İletişim</a>
           </nav>
+          {onToggleTheme && <PilDugmesi tema={theme} onToggle={onToggleTheme} />}
           {oe ? (
             <button className="vt-btn vt-btn--white vt-login" onClick={le}>
               {loggedIn ? 'Panele dön' : 'Üye girişi'}
@@ -1319,6 +1323,20 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik }: any) {
                     </a>
                   )}
                 </div>
+                {contact.developer && contact.developerEmail && (
+                  <div className="vt-yapan">
+                    <div>
+                      <h3>{contact.developer} ile iletişime geç</h3>
+                      <p>Kulüp üyeliği, ekipman talepleri ve iş birliği için siteyi geliştiren ekibe yazın.</p>
+                    </div>
+                    <a
+                      className="vt-btn vt-btn--soft"
+                      href={`mailto:${contact.developerEmail}?subject=${encodeURIComponent('CZAL Software: iletişim')}`}
+                    >
+                      {contact.developerEmail}
+                    </a>
+                  </div>
+                )}
               </div>
             </section>
             {oe && (
@@ -1386,7 +1404,10 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik }: any) {
             </a>
             {kvkk && <a href="#/gizlilik">KVKK aydınlatma metni</a>}
           </nav>
-          <small>© 2027 CZAL Software</small>
+          <small>
+            {contact.developer && `CZAL Software için ${contact.developer} tarafından geliştirildi. `}©{' '}
+            {new Date().getFullYear()} CZAL Software
+          </small>
         </div>
       </footer>
     </div>

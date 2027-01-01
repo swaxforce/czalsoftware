@@ -948,7 +948,9 @@
  },
  "contact": {
   "instagram": "https://www.instagram.com/czal_software",
-  "school": "https://fatsaczal.meb.k12.tr"
+  "school": "https://fatsaczal.meb.k12.tr",
+  "developer": "Ordexa Studios",
+  "developerEmail": "ordexastudios@gmail.com"
  },
  "privacy": {
   "published": false,

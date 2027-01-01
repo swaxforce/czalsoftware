@@ -27,6 +27,7 @@ import {
   ShowroomPage, TeamBoard, TeamDirectory, downloadIcs, isStaff, statusLabels, viewTitles,
   type Assignment, type Category, type DirectoryEntry, type Item, type Plan, type Publication,
 } from './Pages'
+import { kayitliTema, temaKaydet, tersTema, type Tema } from './tema'
 import { Vitrin } from './vitrin/Vitrin'
 import { ekranGecisi } from './vitrin/gecis'
 import { BolumSekmeleri } from './panel/BolumSekmeleri'
@@ -91,14 +92,14 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [view, setView] = useState<View>(() => (localStorage.getItem('access_token') ? adrestenGorunum() : 'overview'))
-  // Tema varsayılanı KOYU (kulüp teması): `index.html` önyükleyicisiyle aynı kural.
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    try {
-      const saved = localStorage.getItem('theme')
-      if (saved === 'light' || saved === 'dark') return saved
-    } catch { /* gizli mod: localStorage yasaklı */ }
-    return 'dark'
-  })
+  // Seçim yoksa panel KOYU (kulüp teması), ziyaretçi sitesi açık başlar (bkz. src/tema.ts).
+  const [secilenTema, setSecilenTema] = useState(kayitliTema)
+  const theme: Tema = secilenTema ?? 'dark'
+  const vitrinTemasi: Tema = secilenTema ?? 'light'
+  const setTheme = (tema: Tema) => {
+    setSecilenTema(tema)
+    temaKaydet(tema)
+  }
   // "Masadan kalktım" (uzaklaşma) ekranı: süre tarayıcıda saklanır (bkz. src/away.ts).
   const [awayUntil, setAwayUntil] = useState<number | null>(() => readAwayUntil())
   const [awayOpen, setAwayOpen] = useState(false)
@@ -110,7 +111,6 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   const [autoplay, setAutoplay] = useState<'on' | 'off'>(() => (localStorage.getItem('autoplay') as 'on' | 'off') || 'on')
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    localStorage.setItem('theme', theme)
   }, [theme])
   useEffect(() => {
     document.documentElement.dataset.motion = motion
@@ -1084,8 +1084,8 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
       autoplay={autoplay === 'on'}
       onEnter={() => setShowPublic(false)}
       onLogin={() => setShowPublic(false)}
-      theme={theme}
-      onToggleTheme={toggleTheme}
+      theme={vitrinTemasi}
+      onToggleTheme={() => setTheme(tersTema(vitrinTemasi))}
     />
     )
   }
@@ -1094,8 +1094,8 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     <Vitrin
       autoplay={autoplay === 'on'}
       onLogin={() => setShowLogin(true)}
-      theme={theme}
-      onToggleTheme={toggleTheme}
+      theme={vitrinTemasi}
+      onToggleTheme={() => setTheme(tersTema(vitrinTemasi))}
     />
     )
   }

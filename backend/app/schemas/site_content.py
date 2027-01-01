@@ -136,12 +136,18 @@ class Destek(_Sema):
     ways: list[Madde] = Field(max_length=12)
 
 
+Eposta = Annotated[
+    str, StringConstraints(pattern=r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$", max_length=160)
+]
+
+
 class Iletisim(_Sema):
     instagram: Baglanti
     school: Baglanti
-    email: Annotated[
-        str, StringConstraints(pattern=r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$", max_length=160)
-    ] | None = None
+    email: Eposta | None = None
+    # Siteyi gelistiren ekip; bos birakilirsa sitede gorunmez.
+    developer: Kisa | None = None
+    developerEmail: Eposta | None = None
 
 
 class Proje(_Sema):

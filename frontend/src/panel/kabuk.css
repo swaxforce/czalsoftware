@@ -118,6 +118,80 @@
 :root:not([data-theme="dark"]) .cz-brand em {
   color: #c2554b;
 }
+/* Menüde sayfa arama */
+.cz-ara {
+  color: var(--cz-side-muted);
+  background: color-mix(in srgb, var(--cz-side-ink) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cz-side-ink) 14%, transparent);
+  border-radius: 12px;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 14px 14px 0;
+  padding: 0 6px 0 14px;
+  display: flex;
+}
+.cz-ara:focus-within {
+  border-color: var(--cz-side-active-ink);
+  box-shadow: 0 0 0 1px var(--cz-side-active-ink);
+}
+.cz-ara input,
+.sidebar .cz-ara input:focus-visible {
+  appearance: none;
+  box-shadow: none !important;
+  color: var(--cz-side-ink);
+  background: 0 0;
+  border: 0;
+  outline: 0 !important;
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0;
+  font-size: 16px;
+}
+.cz-ara input::placeholder {
+  color: var(--cz-side-muted);
+  opacity: 1;
+}
+.cz-ara input::-webkit-search-cancel-button {
+  display: none;
+}
+.cz-ara button {
+  color: inherit;
+  background: 0 0;
+  border: 0;
+  border-radius: 8px;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+}
+.cz-ara__durum {
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  position: absolute;
+  overflow: hidden;
+}
+.cz-ara__bos {
+  color: var(--cz-side-muted);
+  margin: 8px 14px;
+  font-size: 15px;
+}
+.sidebar.cz-side .cz-sonuc .nav-text {
+  gap: 2px;
+  padding-block: 8px;
+  display: grid;
+}
+.cz-sonuc .nav-text em {
+  color: var(--cz-side-muted);
+  font-size: 13px;
+  font-style: normal;
+  line-height: 1.2;
+}
 .cz-side .cz-side__list {
   flex-direction: column;
   flex: 1;

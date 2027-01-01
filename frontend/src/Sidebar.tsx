@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { driveThumbnailUrl } from './imageUrl'
 import { ANA_SITE_URL, STOK_SITESI, stokAdresi } from './site'
 import { Icon, type IconName } from './ui/Icon'
@@ -140,6 +141,26 @@ const roleLabels: Record<string, string> = { admin: 'Admin', senior: 'Senior', j
 const grupAdi = (title: string) =>
   title === 'Genel' ? 'Genel bakış' : title === 'Defter' ? 'CZAL Defter' : title
 
+/**
+ * Aramaya uyan sayfalar. Sekme şeridindeki ve Uygulamalar listesindeki
+ * sayfalar da çıkar: menüde yalnız gruplar göründüğü için asıl onlar aranır.
+ */
+export function sayfaBul(query: string, staff: boolean): (NavItem & { grup: string })[] {
+  const q = query.trim()
+  if (!q) return []
+  const sayfalar = NAV_GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, grup: grupAdi(g.title) })))
+    .filter((i) => !i.staffOnly || staff)
+  const adinda = (i: NavItem) => matchesNav(q, { label: i.label, hint: '' })
+  // Bir iki harf açıklamaların çoğunda geçer; orada yalnız adlara bakılır.
+  const aciklamada = q.length < 3 ? [] : sayfalar.filter((i) => !adinda(i) && matchesNav(q, i))
+  return [...sayfalar.filter(adinda), ...aciklamada]
+}
+
+const STOK_BAGLANTISI = STOK_SITESI
+  ? { label: 'Kulüp sitesi', hint: 'Duyurular, görevler ve defter; yeni sekmede açılır' }
+  : { label: 'Stok takip', hint: 'Stok, ödünç, bakım ve yerleşim; yeni sekmede açılır' }
+const SOHBET = { label: 'Sohbet', hint: 'Kulüp ve ekip odalarında yazış' }
+
 /** Sol menü (masaüstünde sabit, mobilde soldan kayan çekmece). */
 export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogout, onOpenChat, chatUnread = 0, lastByGroup }: {
   view: View
@@ -163,6 +184,15 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogou
   const active = grupBul(view).title
   const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.staffOnly || staff) }))
     .filter((g) => g.items.length > 0)
+  const [query, setQuery] = useState('')
+  const araniyor = query.trim().length > 0
+  const sonuclar = sayfaBul(query, staff)
+  const baglantiVar = matchesNav(query, STOK_BAGLANTISI)
+  const sohbetVar = !!onOpenChat && matchesNav(query, SOHBET)
+  const ac = (v: View) => {
+    setQuery('')
+    go(v)
+  }
 
   return (
     <nav className={navOpen ? 'sidebar cz-side open' : 'sidebar cz-side'} aria-label="Ana menü">
@@ -178,8 +208,52 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogou
           <Icon name="close" />
         </button>
       </div>
+      <form
+        className="cz-ara"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (sonuclar.length > 0) ac(sonuclar[0].view)
+        }}
+      >
+        <Icon name="search" size={16} />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setQuery('') }}
+          placeholder="Sayfa ara"
+          aria-label="Menüde sayfa ara"
+          autoComplete="off"
+        />
+        {query && (
+          <button type="button" onClick={() => setQuery('')} aria-label="Aramayı temizle">
+            <Icon name="close" size={14} />
+          </button>
+        )}
+      </form>
       <div className="nav-scroll cz-side__list">
-        {groups.map((g) => {
+        <p className="cz-ara__durum" role="status">
+          {araniyor && `${sonuclar.length + Number(baglantiVar) + Number(sohbetVar)} sonuç`}
+        </p>
+        {araniyor && sonuclar.map((i) => (
+          <button
+            key={i.view}
+            className={i.view === view ? 'active nav-item cz-nav cz-sonuc' : 'nav-item cz-nav cz-sonuc'}
+            onClick={() => ac(i.view)}
+            title={i.hint}
+          >
+            <span className="nav-icon"><Icon name={i.icon} size={18} /></span>
+            <span className="nav-text">
+              <strong>{i.label}</strong>
+              {i.grup !== i.label && <em>{i.grup}</em>}
+            </span>
+          </button>
+        ))}
+        {araniyor && sonuclar.length === 0 && !baglantiVar && !sohbetVar && (
+          <p className="cz-ara__bos">“{query.trim()}” ile eşleşen sayfa yok.</p>
+        )}
+        {!araniyor && groups.map((g) => {
           const on = g.title === active
           const last = lastByGroup?.[g.title]
           const target = last && g.items.some((i) => i.view === last && !i.listeden) ? last : g.items[0].view
@@ -199,22 +273,22 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogou
             </button>
           )
         })}
-        <a
+        {baglantiVar && <a
           className="nav-item cz-nav"
           href={STOK_SITESI ? `${ANA_SITE_URL}/#panel/overview` : stokAdresi()}
           target="_blank"
           rel="noopener noreferrer"
-          title={STOK_SITESI ? 'Duyurular, görevler ve defter; yeni sekmede açılır' : 'Stok, ödünç, bakım ve yerleşim; yeni sekmede açılır'}
+          title={STOK_BAGLANTISI.hint}
         >
           <span className="nav-icon"><Icon name={STOK_SITESI ? 'globe' : 'package'} size={18} /></span>
-          <span className="nav-text"><strong>{STOK_SITESI ? 'Kulüp sitesi' : 'Stok takip'}</strong></span>
+          <span className="nav-text"><strong>{STOK_BAGLANTISI.label}</strong></span>
           <span className="cz-dis" aria-hidden="true">↗</span>
-        </a>
-        {onOpenChat && (
+        </a>}
+        {onOpenChat && sohbetVar && (
           <button
             className="nav-item nav-chat cz-nav"
-            onClick={() => { onOpenChat(); onClose() }}
-            title="Kulüp ve ekip odalarında yazış"
+            onClick={() => { setQuery(''); onOpenChat(); onClose() }}
+            title={SOHBET.hint}
           >
             <span className="nav-icon"><Icon name="chat" size={18} /></span>
             <span className="nav-text"><strong>Sohbet</strong></span>

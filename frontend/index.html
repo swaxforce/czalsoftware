@@ -73,20 +73,15 @@
         document.head.appendChild(l);
       }
     </script>
-    <!-- İlk boyamada tema flaşı olmasın: React (App.tsx) açılmadan önce
-         kayıtlı tercihi uygula. `try` sarmalı gizli modda (localStorage
-         yasaklı) patlamasın diye. Hiç tercih yoksa KOYU tema varsayılır —
-         kullanıcı koyu temada kalıyordu, açık zeminde "amber flaş" sanıyordu. -->
+    <!-- İlk boyamada zemin flaşı olmasın: kural src/tema.ts ile aynı. Seçim yoksa
+         panel koyu, ziyaretçi sitesi açıktır; ana sayfanın tepesi iki temada da
+         koyu olduğu için orada ilk kare koyu kalır. -->
     <script>
       try {
-        var t = localStorage.getItem('theme');
-        if (t !== 'light' && t !== 'dark') {
-          t = 'dark'; // varsayılan: kulüp teması
-        }
-        // Ziyaretçi alt sayfaları açık renkli başlar.
-        if (location.hash.indexOf('#/') === 0) t = 'light';
+        var t = localStorage.getItem('tema') || (localStorage.getItem('theme') === 'light' ? 'light' : '');
+        if (t !== 'light' && t !== 'dark') t = location.hash.indexOf('#/') === 0 ? 'light' : 'dark';
         document.documentElement.dataset.theme = t;
-      } catch (e) { /* localStorage kapalıysa varsayılan koyu tema kalır */ }
+      } catch (e) { /* localStorage kapalıysa varsayılan koyu zemin kalır */ }
     </script>
     <style>
       /* JS çalışmadan önceki ilk karede bile doğru zemin: beyaz flaş yok. */
