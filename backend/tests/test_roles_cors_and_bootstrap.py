@@ -77,6 +77,18 @@ async def test_cors_actual_request_has_allow_origin_header():
 
 
 @pytest.mark.asyncio
+async def test_cors_allows_both_sites():
+    """Ana site ve stok sitesi ayni API'yi kullanir; ikisinin adresi de taninmali."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        for origin in ("https://czal-software.onrender.com", "https://czal-stok.onrender.com"):
+            response = await client.get("/health", headers={"Origin": origin})
+            assert response.headers.get("access-control-allow-origin") == origin
+        # Benzer gorunen baska bir adres kabul edilmemeli.
+        response = await client.get("/health", headers={"Origin": "https://czal-stok.onrender.com.kotu.example"})
+        assert "access-control-allow-origin" not in response.headers
+
+
+@pytest.mark.asyncio
 async def test_cors_rejects_unknown_origin():
     async with _client() as client:
         response = await client.options(

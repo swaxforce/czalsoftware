@@ -123,7 +123,7 @@ export function Envanter({
               <input
                 ref={searchRef}
                 type="search"
-                aria-label="Envanterde ara"
+                aria-label="Stokta ara"
                 placeholder="Parça, raf, kategori ya da seri no"
                 value={search}
                 onChange={(e: any) => {
@@ -241,8 +241,8 @@ export function Envanter({
                   <p>
                     {items.length === 0
                       ? staff
-                        ? 'Envanter boş. İlk ürünü ekleyerek başla.'
-                        : 'Envantere henüz ürün eklenmemiş.'
+                        ? 'Stok boş. İlk ürünü ekleyerek başla.'
+                        : 'Stoğa henüz ürün eklenmemiş.'
                       : j
                         ? `${search ? `“${search}” için sonuç yok.` : 'Bu kategoride ürün yok.'} Yazımı kontrol et ya da filtreyi kaldır.`
                         : 'Azalan ürün yok, stoklar yerinde.'}

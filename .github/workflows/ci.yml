@@ -50,6 +50,8 @@ jobs:
         run: npm ci
       - name: Tip kontrolu + derleme
         run: npm run build
+      - name: Stok sitesi derlemesi
+        run: npm run build:stok
       - name: Frontend testleri
         run: npm test
       - name: Frontend lint

@@ -1323,7 +1323,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
                       onClick: () => setQrItem(visibleItems[0] ?? null),
                     },
                     {
-                      label: 'Envanter CSV',
+                      label: 'Stok CSV',
                       icon: 'download',
                       onClick: () => downloadCsv('inventory'),
                     },
@@ -2075,12 +2075,21 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
         </div>
       </section>
       <aside className="gr-side">
-        <img
-          src="vitrin/ekip.webp"
-          width={2000}
-          height={1112}
-          alt="Kulüp ekibi 18. Uluslararası MEB Robot Yarışması’nda, Antalya, Mayıs 2026"
-        />
+        {STOK_SITESI ? (
+          <img
+            src="vitrin/robot.webp"
+            width={1080}
+            height={670}
+            alt="Kulübün yarışma robotu: sarı ön tampon, mesafe sensörleri ve kablolar"
+          />
+        ) : (
+          <img
+            src="vitrin/ekip.webp"
+            width={2000}
+            height={1112}
+            alt="Kulüp ekibi 18. Uluslararası MEB Robot Yarışması’nda, Antalya, Mayıs 2026"
+          />
+        )}
         <h2>{STOK_SITESI ? 'Burada ne yapılır?' : 'Panelde neler var?'}</h2>
         <dl>
           {GIRIS_TANITIMI.map(([baslik, metin]) => (

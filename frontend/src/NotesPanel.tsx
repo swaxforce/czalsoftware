@@ -14,6 +14,7 @@ import {
   type DefterBlockType,
   type DefterTemplate,
 } from './defterBlocks'
+import { gunEtiketi } from './panel/tarih'
 
 /**
  * CZAL Defter — Notion tarzı blok çalışma alanı + yapılacaklar + kulüp takvimi.
@@ -61,9 +62,12 @@ const PLAN_STATUS_META: Record<string, { label: string; cls: string }> = {
 }
 
 function formatPlanRange(p: DefterPlan): string {
-  if (p.start_date && p.end_date) return `${p.start_date} → ${p.end_date}`
-  if (p.start_date) return `${p.start_date}’den itibaren`
-  if (p.end_date) return `${p.end_date}’e kadar`
+  const bugun = new Date()
+  if (p.start_date && p.end_date && p.end_date !== p.start_date) {
+    return `${gunEtiketi(p.start_date, bugun)} → ${gunEtiketi(p.end_date, bugun)}`
+  }
+  if (p.start_date) return gunEtiketi(p.start_date, bugun)
+  if (p.end_date) return `Son gün: ${gunEtiketi(p.end_date, bugun)}`
   return 'Tarih belirtilmedi'
 }
 

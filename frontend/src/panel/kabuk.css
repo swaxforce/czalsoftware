@@ -257,7 +257,7 @@
   font-size: 14px;
   overflow: hidden;
 }
-.cz-menu button {
+.cz-menu :is(button, a) {
   width: 100%;
   min-height: 40px;
   color: var(--c-ink-2);
@@ -271,12 +271,12 @@
   font-size: 14px;
   display: flex;
 }
-.cz-menu button:hover,
-.cz-menu button:focus-visible {
+.cz-menu :is(button, a):hover,
+.cz-menu :is(button, a):focus-visible {
   background: var(--c-surface-2);
   color: var(--c-ink);
 }
-.cz-menu button svg {
+.cz-menu :is(button, a) svg {
   color: var(--c-muted);
 }
 .cz-menu .cz-menu__danger,
@@ -759,4 +759,28 @@
 }
 .app-shell .admin-tabgroup button {
   white-space: normal;
+}
+
+/* ── İki site arasındaki bağlantılar ─────────────────────────────── */
+a.cz-nav,
+a.gn-btn,
+.cz-menu a {
+  text-decoration: none;
+}
+/* Yeni sekmede açıldığını gösteren ok. */
+.cz-dis {
+  margin-left: auto;
+  color: var(--c-muted);
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Ekip panosu: üye listesi ve mesaj kutusu panelin kenarına yapışmasın. */
+.team-members-panel > :not(.panel-head),
+.chat-panel .chat-form {
+  margin-inline: 20px;
+}
+.team-members-panel > :last-child,
+.chat-panel .chat-form {
+  margin-bottom: 16px;
 }

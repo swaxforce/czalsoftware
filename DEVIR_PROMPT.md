@@ -11,6 +11,20 @@ Aşağıdaki talimatları birebir uygula:
 > ## Proje
 > "klup_proje" (Kulüp Envanter Sistemi / CZAL SOFTWARE): bir üniversite kulübünün bilgisayarlarını, elektronik ve mekanik ekipmanlarını, raf/konumlarını, stoklarını, zimmet (ödünç) işlemlerini, bakım kayıtlarını, duyurularını, ekip panosunu ve sohbetini yöneten tam bir web uygulaması. Üretimde Render + Neon (PostgreSQL) üzerinde.
 >
+> ## İki site, tek kod (ÖNEMLİ)
+> Aynı `frontend/` klasöründen **iki ayrı site** derlenir; ikisi de aynı API'yi, aynı veritabanını ve aynı üye hesaplarını kullanır.
+>
+> | Site | Komut | Adres | İçinde ne var |
+> | --- | --- | --- | --- |
+> | Ana site | `npm run dev` / `npm run build` | `czal-software.onrender.com` | Ziyaretçi sayfası, kulüp, uygulamalar, Defter, sohbet, hesap, yönetim |
+> | Stok sitesi | `npm run dev:stok` / `npm run build:stok` | `czal-stok.onrender.com` | Stok, ödünç, bakım, yerleşim, stok yönetimi |
+>
+> - Hangi sitede olduğunu `src/site.ts` içindeki `STOK_SITESI` söyler (derleme sırasında `VITE_SITE=stok` ile sabitlenir). Adresler: `VITE_ANA_SITE_URL`, `VITE_STOK_SITE_URL`.
+> - Menüler `src/Sidebar.tsx` içinde: `ANA_MENU` ve `STOK_MENU`. **Depo ile ilgili yeni sayfa stok sitesine, geri kalan her şey ana siteye eklenir.** `siteAyrimi.test.tsx` bu ayrımı korur.
+> - Her sitede ayrı giriş yapılır (hesap aynı). Oturum anahtarı adres çubuğuyla taşınmaz, taşıma.
+> - Eski `#panel/inventory|loans|maintenance|map` bağlantıları ana sitede açılırsa stok sitesine yönlenir.
+> - Render `czal-stok` adını veremeyip sonuna ek koyarsa yeni adresi üç yere yaz: `render.yaml` içinde `VITE_STOK_SITE_URL` ve `CORS_ORIGINS`, `backend/app/core/config.py`.
+>
 > ## Yığın (DEĞİŞTİRME — bunlar kullanımda)
 > - **Backend:** Python 3.13 + FastAPI + SQLAlchemy 2.0 (async, typed `Mapped`/`mapped_column`) + Alembic + Pydantic v2. Test: pytest + httpx AsyncClient.
 > - **Frontend:** React 19 + TypeScript + Vite. **Düz CSS** (`frontend/src/App.css`) — Tailwind veya TanStack Query **yok**, veri çekimi `App.tsx` içindeki özel `request()` fonksiyonu + `useState`/`usePolling` hook'larıyla yapılır. Test: vitest + `renderToStaticMarkup`. Lint: oxlint.
@@ -23,18 +37,21 @@ Aşağıdaki talimatları birebir uygula:
 > - `backend/app/models/` — SQLAlchemy modelleri; `models/__init__.py`'ye import + `__all__` eklemeyi unutma.
 > - `backend/alembic/versions/` — migration zinciri. En son head: `i5e6f7a8b901_add_code_archive_image.py`. **Yeni migration yazarken `down_revision` = mevcut head.** `tests/test_alembic.py` revision sayısını ve head'i assert eder — migration ekleyince bu testi de güncelle.
 > - `backend/tests/conftest.py` — her testte DB sıfırlanır; rol atayıp login eden `register()` helper'ı dosyalarda tanımlıdır.
-> - `frontend/src/App.tsx` (~3100 satır) — ana bileşen: state, `request()`, görünüm yönlendirme (`view` union tipi + `go(view)` + `viewTitles`), sidebar nav, topbar, ana sayfa. **Yeni sayfa eklerken 4 yere dokun:** (1) `useState<...>` union'ı, (2) `viewTitles`, (3) sidebar nav butonu, (4) render zincirindeki `: view === 'x' ? (...)` dalı.
+> - `frontend/src/main.tsx` — ziyaretçiye yalnız vitrini yükler; panel kodu (`App.tsx`) ayrı parça olarak gelir.
+> - `frontend/src/vitrin/` — herkese açık site (`Vitrin.tsx`), haberler, projeler ve robot hikâyesi.
+> - `frontend/src/App.tsx` — panelin kabuğu: state, `request()`, giriş ekranı, görünüm yönlendirme (`view` union tipi + `go(view)` + `viewTitles`), topbar. **Yeni sayfa eklerken 4 yere dokun:** (1) `View` union'ı, (2) `viewTitles`, (3) `Sidebar.tsx` içindeki menü, (4) render zincirindeki `: view === 'x' ? (...)` dalı.
+> - `frontend/src/Pages.tsx` — panel sayfaları (kulüp akışı, üyeler, ekip panosu, kod arşivi, hesap, yönetim). `frontend/src/panel/` — genel bakış, stok özeti, envanter, simülatör ve `kabuk.css`.
 > - `frontend/src/` — diğer bileşenler: `Modules.tsx` (LoansPanel, MaintenancePanel, StatsBoard, ChatWidget, `Request` tipi), `AddItem.tsx`, `ShelfBoard.tsx` + `shelf.ts` (raf kodu sistemi), `NotesPanel.tsx` (kişisel not/plan), `ClubSpaces.tsx`, `Dialogs.tsx`, `Notifications.tsx`, `hooks.ts`.
 
 > ## Sürdürülen kararlar (bunları bozma)
 > 1. **Yetki rolleri:** `admin` > `senior` (ekleme/düzenleme) > `junior` (görüntüleme/arama/talep). Silme işlemleri çoğu zaman admin'e özel. Backend'de doğrula.
-> 2. **Ürün ekleme:** yalnızca Envanter ekranındaki aç/kapa `AddItemPanel`'den (üst barda veya ana sayfada "Ürün ekle" düğmesi YOK — bilerek kaldırıldı). Form tür bazlı alan (Bilgisayar/Elektronik/Mekanik) ve raf kodu üretir.
+> 2. **Ürün ekleme:** yalnızca stok sitesindeki Stok ekranının aç/kapa `AddItemPanel`'inden (üst barda veya ana sayfada "Ürün ekle" düğmesi YOK — bilerek kaldırıldı). Form tür bazlı alan (Bilgisayar/Elektronik/Mekanik) ve raf kodu üretir.
 > 3. **Raf kodu:** `shelf.ts` parse/normalize/groupBy; `specs.tur` alanında saklanır, şemaya kolon eklenmedi.
 > 4. **Kişisel notlar:** `/api/v1/notes` — her üye yalnızca kendi notunu görür (başkasının notu **404**, varlık sızıntısı yok). `kind`: `note` | `plan`, `done` işaretleme.
 > 5. **Kısa adlar:** "Sarf Malzemeleri" → "Mekanik Eşya" (`bootstrap.migrate_legacy_names()`).
 > 6. **Mobil:** `@media (max-width: 900px)` ve `640px` blokları (`App.css` "Duyarlı" bölümü) topbar wrap, tek kolon grid'ler, tablo→kart dönüşümü içermektedir. Yeni UI eklerken bu bloklara da ekle.
 > 7. **Sadeleşmiş ana sayfa:** hızlı işlem kartları minimal (Ödünç/Arıza/Yönetim); menüde tekrar eden şerit (`quick-row nav-dup`) kaldırıldı.
-> 8. **Güvenlik:** hata detayları üretime sızdırılmaz (`main.py` exception handler), CORS `CORS_ORIGIN_REGEX` + `CORS_ORIGINS` (Render: `czal-software.onrender.com`, `klup-frontend.onrender.com`), bootstrap admin şifresi sadece env'den.
+> 8. **Güvenlik:** hata detayları üretime sızdırılmaz (`main.py` exception handler), CORS `CORS_ORIGIN_REGEX` + `CORS_ORIGINS` (Render: `czal-software.onrender.com`, `czal-stok.onrender.com`, `klup-frontend.onrender.com`), bootstrap admin şifresi sadece env'den.
 > 9. **Kurucu (owner) koruması:** tüm adminler **eşit yetkilidir**; tek istisna `users.is_owner` (bootstrap admini). Kurucu başka bir yönetici tarafından **düşürülemez / pasifleştirilemez / düzenlenemez**; kurucu da kendi rolünü ve aktifliğini düşüremez (kazara kilitlenme olmasın). `is_owner` yalnızca `UserRead`'de döner — yazma şemalarında YOK, yani API'den değiştirilemez. Frontend'de 👑 rozeti + kilitli alanlar. **Sohbette de aynı kural:** `chat.py` → `_may_touch_message`; kurucunun mesajına başka admin bile dokunamaz (düzenleme/silme/sabitleme 403) ve toplu temizlikte korunur. Arayüz düğmeleri `can_modify=false` ile gizlenir.
 > 10. **Sohbet sayaçları (tek kaynak):** `chatSeen.ts` → `chat_seen_at` anahtarı, `parseStamp` (zaman dilimsiz ISO = **UTC**, yoksa tarayıcı +03:00 kaydırıp sayacı bozuyordu), `readChatSeenAt` (kayıt yoksa **şimdi**, 0 DEĞİL), `markChatSeen` (+ `chat-seen` olayı ile aynı sekmedeki zil/rozet senkronu), `freshIds` (okunmamışlar **mesaj kimliğiyle** tutulur → tekrar sayıp şişmez), **`baselineChatSeen` + `latestStamp`** (sayfa açılışında o an var olan mesajların tamamı okunmuş sayılır → "siteye girince eski mesaj yeni gibi bildiriliyor" şikâyetinin çözümü; taban `max(enYeniDamga, şimdi)` ile saat farkına da dayanıklı). ChatWidget ve NotificationCenter `baselined` ref'i ile **bir kez** taban alır. `chatSeen.test.ts` bu davranışları korur.
 > 11. **Sohbet tam ekran:** menüdeki "Sohbet" girdisi sohbeti **tam ekran** açar (`is-fullscreen` → `inset: 0`); başlıktaki ⛶ düğmesi kutu moduna döner. Yüzen FAB her zaman kutu modunu açar (ekranı kaplamaz). `chatdrawer.test.tsx` bu sözleşmeyi sabitler.
@@ -50,13 +67,13 @@ Aşağıdaki talimatları birebir uygula:
 >
 > ## Doğrulama komutları (her işin SONUNDA çalıştır, hepsini geçir)
 > ```
-> cd frontend && npx tsc -b --force && npx oxlint src && npx vitest run && npm run build
+> cd frontend && npx tsc -b --force && npx oxlint src && npx vitest run && npm run build && npm run build:stok
 > cd backend  && python -m pytest -q
 > ```
-> Şu an hepsi yeşil: frontend 66 test, backend 54 test.
+> Bitti demeden önce hepsi yeşil olmalı; CI aynı adımları çalıştırır.
 >
 > ## Render/Neon notları
-> - Render servis adı = `onrender.com` alt alan adı; servis adında alt tire (`_`) geçerli değil, tire (`-`) kullan. Frontend servisi `czal-software` (→ `czal-software.onrender.com`), backend `klup-envanter-api`.
+> - Render servis adı = `onrender.com` alt alan adı; servis adında alt tire (`_`) geçerli değil, tire (`-`) kullan. Frontend servisleri `czal-software` (ana site) ve `czal-stok` (stok sitesi), backend `klup-envanter-api`.
 > - `render.yaml` değişince Render Blueprint sync "changes to apply" listesini kontrol et; yeni servis görünüirse eskisini önce blueprint'ten çıkar.
 > - `DATABASE_URL` Render dashboard'dan elle girilir; `?sslmode=require` şart.
 >

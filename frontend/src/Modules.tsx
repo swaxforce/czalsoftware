@@ -810,6 +810,8 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
 }) {
   const [loans, setLoans] = useState<Loan[]>([])
   const [items, setItems] = useState<any[]>([])
+  /** Parça listesi geldi mi? Gelmeden "ürün yok" denmez. */
+  const [yuklendi, setYuklendi] = useState(false)
   const [filter, setFilter] = useState<'all' | Loan['status']>('all')
   const [itemQuery, setItemQuery] = useState('')
   const [busyId, setBusyId] = useState<number | null>(null)
@@ -824,6 +826,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
    *   ürün yok" görüyordu ve hiç talepte bulunamıyordu.) */
   async function loadItems() {
     try { setItems(await request('/api/v1/items?limit=200')) } catch { setItems([]) }
+    setYuklendi(true)
   }
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez yükle
   useEffect(() => { void load() }, [])
@@ -1030,24 +1033,25 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
                 </button>
               </article>
             ))}
-            {available.length === 0 && (
+            {!yuklendi && <p className="muted" role="status">Parçalar getiriliyor…</p>}
+            {yuklendi && available.length === 0 && (
               <p className="empty">
                 <span className="empty-illustration" aria-hidden="true"><Icon name="package" size={18} /></span>
                 {items.length === 0
-                  ? 'Stokta henüz ürün yok. Yetkili bir arkadaşın envantere ürün eklemesi gerekiyor.'
+                  ? 'Stokta henüz ürün yok.'
                   : (query ? 'Aramana uyan ürün yok.' : 'Şu an talep edilebilir stokta ürün yok.')}
               </p>
             )}
-            {available.length === 0 && items.length === 0 && (
+            {yuklendi && available.length === 0 && items.length === 0 && (
               <p className="hint">
-                Ürün ekleme <b>Envanter</b> ekranındaki <b>“Ürün ekle”</b> panelinde yapılır
+                Ürün ekleme <b>Stok</b> sayfasındaki <b>“Ürün ekle”</b> düğmesiyle yapılır
                 (senior ve admin yetkisi). Buradan yalnızca talep oluşturulur.
               </p>
             )}
             {available.length === 0 && items.length > 0 && !query && staff && (
               <p className="hint">
-                Stoktaki tüm ürünler şu an başka üyelerde görünüyor — yeni ürün eklemek için
-                <b> Envanter</b> ekranındaki <b>“Ürün ekle”</b> panelini aç.
+                Stoktaki tüm ürünler şu an başka üyelerde görünüyor. Yeni ürün eklemek için
+                <b> Stok</b> sayfasındaki <b>“Ürün ekle”</b> düğmesine bas.
               </p>
             )}
           </div>
@@ -1104,7 +1108,7 @@ export function MaintenancePanel({ request, items, staff, motion, askForm, setNo
             value: String(i.id),
             label: i.serial_number ? `${i.name} · ${i.serial_number}` : i.name,
           })),
-          hint: items.length === 0 ? 'Envanterde ürün yok.' : undefined,
+          hint: items.length === 0 ? 'Stokta ürün yok.' : undefined,
         },
         {
           name: 'kind', label: 'Kayıt tipi', type: 'select', defaultValue: 'repair',

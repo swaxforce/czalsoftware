@@ -1,20 +1,13 @@
-name: Keep-alive (Render uyutmasın)
+name: Backend'i uyandır (elle)
 
-# AMAÇ: Render Free ~15 dk isteksizlikte konteyneri UYUTUR; ilk ziyaretçi
-# 30-60 sn bekler (cold start → "ilk girişteki bekleme" şikâyeti).
-# Bu workflow 5 dakikada bir /healthz'e ucuz bir istek atar; konteyner
-# sıcak kalır, herkes hızlı girer. Maliyet $0 (Actions public repo'da ücretsiz).
-#
-# Neden /ready DEĞİL /healthz: /healthz DB'ye hiç dokunmaz ve yalnızca
-# "OK" metni döner (en hafif uç). /ready DB sorgular ve log şişirir.
-#
-# Sınır: GitHub Actions cron zamanlaması yoğunlukta gecikebilir; tam
-# kesintisiz garanti için cron-job.org veya Cloudflare Worker eklenebilir.
+# Zamanlanmış çalışma KALDIRILDI. GitHub "5 dakikada bir" yazsa da bu işi
+# 3-8 saatte bir çalıştırıyordu: gündüz siteyi sıcak tutamıyor, gece de
+# boşuna uyandırıp ortak 750 saatlik ücretsiz Render bütçesini harcıyordu.
+# Düzenli istek artık cron-job.org'da (bkz. infra/keepalive/README.md).
+# Bu dosya yalnız elle denemek için duruyor: Actions → Run workflow.
 
 on:
-  schedule:
-    - cron: '*/5 * * * *'
-  workflow_dispatch: {}  # Elle tetikleme (Actions sekmesinden "Run workflow")
+  workflow_dispatch: {}
 
 jobs:
   ping:
@@ -32,7 +25,7 @@ jobs:
           fi
           echo "healthz yanıt kodu: $kod"
           # 200: sıcak. 502/503/504: konteyner uyanıyor — bir kez daha bekle,
-          # uyanırsa tamam (sonraki cron yine deneyecek, endişe yok).
+          # uyanırsa tamam.
           if [ "$kod" = "200" ]; then
             echo "Backend sıcak ✓"
           else

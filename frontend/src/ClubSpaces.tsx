@@ -239,7 +239,7 @@ export function ClubSpaces({
           <ShelfBoard
             items={items}
             locations={l}
-            emptyHint="Henüz raf kodu girilmemiş. Envanterde ürün eklerken “A3” gibi bir kod yaz — satır kendiliğinden oluşur."
+            emptyHint="Henüz raf kodu girilmemiş. Ürün eklerken “A3” gibi bir kod yaz, satır kendiliğinden oluşur."
           />
         </Reveal>
       )}
@@ -332,12 +332,12 @@ export function ClubSpaces({
                   </span>
                   {C(S.id).length === 0
                     ? staff
-                      ? 'Bu alana henüz ekipman atanmamış. Envanterdeki “Ürün ekle” panelinden raf koduyla ekleyebilirsin.'
+                      ? 'Bu alana henüz ekipman atanmamış. Stok sayfasındaki “Ürün ekle” düğmesiyle raf kodu yazarak ekleyebilirsin.'
                       : 'Bu alana henüz ekipman atanmamış. Ürün ekleme yetkisi senior ve admin rolünde.'
                     : 'Aramana uyan ekipman yok.'}
                   {C(S.id).length === 0 && staff && onAddItem && (
                     <button className="primary-button small" onClick={onAddItem}>
-                      ＋ Envanterde ürün ekle
+                      Ürün ekle
                     </button>
                   )}
                 </p>

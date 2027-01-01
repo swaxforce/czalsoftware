@@ -12,7 +12,7 @@ import { GMAIL_BRIDGE_SCRIPT, formatMailProvider, type AuthConfig } from './Emai
 import { NAV_GROUPS, type View } from './Sidebar'
 import { STOK_SITESI, stokAdresi } from './site'
 import { DahaMenusu } from './panel/DahaMenusu'
-import { gunFarki, tariheCevir } from './panel/tarih'
+import { gunEtiketi, gunFarki, tariheCevir } from './panel/tarih'
 // three.js + drei ~600KB'dır; KULLANICI SAYFASI AÇILANA KADAR İNDİRİLMEZ.
 // Bu yüzden vitrin görünümü `React.lazy` ile ayrı parçaya (chunk) konur.
 const ModelViewer = lazy(() => import('./ModelViewer'))
@@ -276,7 +276,7 @@ export function ClubFeed({ feed, staff }: ClubProps) {
                 onClick={() => setOpen(isOpen ? null : p.id)}
               >
                 <span className="timeline-head-text">
-                  <small>{p.date}</small>
+                  <small><time dateTime={p.date}>{gunEtiketi(p.date, new Date())}</time></small>
                   <strong>{p.title}</strong>
                   {!isOpen && p.summary && <small className="timeline-teaser">{p.summary}</small>}
                 </span>
@@ -1870,7 +1870,7 @@ export function SettingsPanel({ me, request, setNotice, setError, theme, setThem
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
             </select>
-            <small className="hint">Yazılım / Mekanik / Karışık / Diğer — filigran buna göre çizilir.</small>
+            <small className="hint">Ekip rehberinde bu bölümün altında görünürsün.</small>
           </label>
           <label>Profil fotoğrafı (isteğe bağlı)
             <input
@@ -2334,7 +2334,6 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
       }
       if (tab === 'users' && !editing) {
         // Panelden kullanici olusturma: rol secilebilir, hesap aninda aktif olur.
-        payload.password = payload.password || 'Degistir123!'
         payload.category = payload.category || 'student'
         await request('/api/v1/auth/users', {
           method: 'POST',
@@ -2509,7 +2508,7 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
           label="Dışa aktar"
           items={STOK_SITESI ? [
             { label: 'Kategorileri CSV indir', icon: 'download', onClick: () => onExport('categories') },
-            { label: 'Envanteri CSV indir', icon: 'download', onClick: () => onExport('inventory') },
+            { label: 'Stok listesini CSV indir', icon: 'download', onClick: () => onExport('inventory') },
             { label: 'Stok hareketlerini CSV indir', icon: 'download', onClick: () => onExport('movements') },
           ] : [
             { label: 'Üyeleri CSV indir', icon: 'download', onClick: () => onExport('members') },
@@ -2616,12 +2615,16 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
               onChange={(e) => setForm({ ...form, password: e.target.value })}
               placeholder={editing
                 ? 'Boş bırakılırsa mevcut şifre değişmez'
-                : 'Yeni kullanıcı için: Degistir123!'}
+                : 'En az 8 karakter'}
+              // Eskiden boş bırakılınca herkesçe bilinen tek bir şifre
+              // atanıyordu; o hesaplara isteyen girebilirdi.
+              required={!editing}
+              minLength={8}
             />
             <em className="field-hint">
               {editing
                 ? 'Admin olarak bu kullanıcının şifresini değiştirebilirsin. Boş bırakırsan dokunulmaz.'
-                : 'Kullanıcıya güvenli bir şekilde iletilmeli; en az 8 karakter.'}
+                : 'Her üyeye ayrı bir geçici şifre yaz ve kendisine ilet; Hesabım sayfasından değiştirsin.'}
             </em>
           </label>
         )}

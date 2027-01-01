@@ -14,6 +14,18 @@
 4. Oluşan API adresini not edin.
 5. Render dashboard'da `CORS_ORIGINS` değerini gerçek frontend adresiyle değiştirin.
 
+### İki site: `czal-software` ve `czal-stok`
+
+`render.yaml` üç servis tanımlar: API (`klup-envanter-api`), ana site
+(`czal-software`) ve stok sitesi (`czal-stok`). İki site de ücretsiz statik
+sitedir; aynı API'yi ve aynı üye hesaplarını kullanır, veri taşınmaz.
+
+Dosya `main`'e girince Blueprint yeni servisi kendisi açar. Otomatik senkron
+kapalıysa Render'da **Blueprints > (bu depo) > Manual sync** deyin. Sonra
+`czal-stok` servisinin adresine bakın: `czal-stok.onrender.com` değilse yeni
+adresi `render.yaml` (`VITE_STOK_SITE_URL`, `CORS_ORIGINS`) ve
+`backend/app/core/config.py` içine yazın.
+
 ### Alembic migration (unutulursa site "no such column" ile açılır)
 
 Backend **Docker** ile kurulduğu için migration'ı `backend/Dockerfile` içindeki
