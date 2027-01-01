@@ -1495,7 +1495,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
             ) : view === 'room' ? (
               <RobotikOdasi />
             ) : view === 'arena' ? (
-              <KodArena />
+              <KodArena request={request} />
             ) : view === 'team' ? (
               <TeamDirectory members={activeMembers} me={me} />
             ) : view === 'resume' ? (

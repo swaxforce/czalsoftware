@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { jsonOku, jsonYaz } from './projeVerisi'
+import type { Request } from '../Modules'
 import { KOD_ARENA_URL } from '../site'
 import { Icon } from '../ui/Icon'
 import { KucukSekmeler } from './KucukSekmeler'
@@ -38,40 +39,31 @@ console.log(komut);`,
   },
 ]
 export const ISINMA_ANAHTARI = 'czal-arena-isinma'
-export function KodArena() {
+export function KodArena({ request }: { request: Request }) {
   const [e, setE] = useState<any>(null)
   const [n, setN] = useState<any>(null)
   const [i, setI] = useState<any>('')
   const [o, setO] = useState(0)
   const [c, setC] = useState<any>(null)
   const [u, setU] = useState<any>(() => jsonOku(ISINMA_ANAHTARI, []))
+  // Kod Arena tarayıcıdan başka sitelere izin vermez; sıralama kendi API'mizden okunur.
   useEffect(() => {
-    let e = true
-    const n = new AbortController()
-    const i = window.setTimeout(() => n.abort(), 45e3)
-    const o = (e: any) =>
-      fetch(`${KOD_ARENA_URL}${e}`, {
-        signal: n.signal,
-      }).then((e: any) => (e.ok ? e.json() : Promise.reject(Error(String(e.status)))))
-    Promise.allSettled([o('/api/leaderboard'), o('/api/club/config')]).then(([n, i]: any) => {
-      if (e) {
-        if (n.status === 'fulfilled' && Array.isArray(n.value?.leaderboard)) {
-          setE(n.value.leaderboard)
-        } else {
-          setE([])
-          setI('Kod Arena şu an cevap vermiyor. Ücretsiz sunucu uyanıyor olabilir, biraz sonra yenile.')
-        }
-        if (i.status === 'fulfilled') {
-          setN(i.value)
-        }
-      }
-    })
+    let acik = true
+    request('/api/v1/kod-arena')
+      .then((veri: any) => {
+        if (!acik) return
+        setE(Array.isArray(veri?.leaderboard) ? veri.leaderboard : [])
+        setN(veri)
+      })
+      .catch(() => {
+        if (!acik) return
+        setE([])
+        setI('Kod Arena şu an cevap vermiyor. Ücretsiz sunucu uyanıyor olabilir, biraz sonra yenile.')
+      })
     return () => {
-      e = false
-      n.abort()
-      window.clearTimeout(i)
+      acik = false
     }
-  }, [])
+  }, [request])
   const p = ISINMA_SORULARI[o]
   const m = (e: any) => {
     setC(e)
@@ -81,7 +73,7 @@ export function KodArena() {
       jsonYaz(ISINMA_ANAHTARI, e)
     }
   }
-  const h = (e ?? []).filter((e: any) => !e.banned).slice(0, 10)
+  const h: any[] = e ?? []
   return (
     <section className="cl-page">
       <header className="cl-hero cl-hero--arena">
@@ -127,10 +119,12 @@ export function KodArena() {
         <div className="cl-card">
           <div className="cl-card__head">
             <h2>Kulüp sıralaması</h2>
-            <span className="cl-live">
-              <i />
-              canlı
-            </span>
+            {h.length > 0 && (
+              <span className="cl-live">
+                <i />
+                canlı
+              </span>
+            )}
           </div>
           {e === null ? (
             <div className="cl-skeleton" aria-busy="true">
