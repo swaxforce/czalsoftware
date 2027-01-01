@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-theme="dark">
+<html lang="tr" data-theme="dark" data-site="stok">
   <!-- Stok sitesinin sayfası (`npm run build:stok`). Derlenince index.html olur;
        bkz. vite.config.ts. Ana sitenin sayfası index.html. -->
   <head>
@@ -58,7 +58,8 @@ return o.call(t,i,n)})}})()</script>
 if(/request$/.test(u))return y({message:'x',mail_enabled:true},200);if(kul)return y({detail:'Bu sıfırlama bağlantısı geçersiz veya süresi dolmuş. Lütfen tekrar iste.'},400);if(b.new_password.length<10)return y({detail:'Şifre çok zayıf. Sembol ekle.'},400);kul=true;return y({message:'ok'},200)}})()</script>
 <script>try{localStorage.removeItem('access_token')}catch(e){};addEventListener('focusin',function(){document.querySelectorAll('.gr input').forEach(function(i){i.required=false})})</script>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="48x48" href="./favicon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="manifest" href="./stok.webmanifest" />
     <meta name="theme-color" content="#04161b" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -72,15 +73,20 @@ if(/request$/.test(u))return y({message:'x',mail_enabled:true},200);if(kul)retur
     <meta name="robots" content="noindex" />
     <title>CZAL Stok | Parça ve ödünç takibi</title>
     <meta name="description" content="CZAL Software üyeleri için parça, ödünç ve bakım takibi." />
+    <!-- Etiket bağlantısı sohbete atılınca çıkan kart. -->
+    <meta property="og:title" content="CZAL Stok" />
+    <meta property="og:description" content="CZAL Software üyeleri için parça, ödünç ve bakım takibi." />
+    <meta property="og:image" content="https://czal-software.onrender.com/paylasim.jpg" />
+    <meta property="og:locale" content="tr_TR" />
     <script>
       try {
-        var t = localStorage.getItem('theme');
+        var t = localStorage.getItem('tema') || (localStorage.getItem('theme') === 'light' ? 'light' : 'dark');
         document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
       } catch (e) { /* localStorage kapalıysa varsayılan koyu tema kalır */ }
     </script>
-    <style>html[data-theme=dark] body{color:#eef0fb;background:#04161b}html[data-theme=light] body{color:#151933;background:#f5f6fc}</style>
-    <script type="module" crossorigin src="./assets/index-B8aQlppZ.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-oil57UXI.css">
+    <style>html[data-theme=dark] body{color:#eef0fb;background:#04161b}html[data-theme=light] body{color:#12323a;background:#f4f8f8}</style>
+    <script type="module" crossorigin src="./assets/index-DiSHZrbA.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DSxxpg1U.css">
   </head>
   <body>
     <div id="root"></div>
