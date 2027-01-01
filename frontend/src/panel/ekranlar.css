@@ -1180,6 +1180,9 @@
 .gr .gr-back:hover {
   background: #d5e5e7;
 }
+.gr .gr-back {
+  white-space: nowrap;
+}
 a.gr-back {
   align-items: center;
   text-decoration: none;
@@ -1540,6 +1543,27 @@ a.gr-back {
     animation: 0.28s cubic-bezier(0.22, 0.8, 0.24, 1) gr-gel;
   }
 }
+@media (width<=480px) {
+  .gr .gr-top {
+    gap: 8px;
+    padding: 14px 16px;
+  }
+  .gr .gr-brand {
+    flex: 0 1 auto;
+    gap: 9px;
+    font-size: 17px;
+    line-height: 1.1;
+  }
+  .gr .gr-top .vt-pil {
+    width: 80px;
+    margin-left: auto;
+    padding: 0;
+  }
+  .gr .gr-top .gr-back {
+    padding: 0 0 0 6px;
+    font-size: 15px;
+  }
+}
 /* Giriş ekranının koyu hali: ziyaretçi pili söktüyse burada da sökük. */
 .gr--koyu {
   --gr-ink: #e6f0f1;
@@ -1594,8 +1618,8 @@ a.gr-back {
   .gr--koyu .gr-sheet {
     background: #0b2730;
   }
-  .gr--koyu .gr-back:not(#_),
-  .gr--koyu .gr-back:not(#_):hover {
+  .gr--koyu .gr-main .gr-top .gr-back:not(#_),
+  .gr--koyu .gr-main .gr-top .gr-back:not(#_):hover {
     background: 0 0;
   }
 }

@@ -280,6 +280,9 @@
   color: var(--cz-coral);
   font-weight: 600;
 }
+:root:not([data-theme="dark"]) :is(.gn, .ev) .is-late {
+  color: var(--c-danger);
+}
 .gn .gn-box--duz {
   background: 0 0;
   border: 0;

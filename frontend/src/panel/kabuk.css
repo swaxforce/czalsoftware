@@ -417,6 +417,27 @@
   font-size: 14px;
   display: flex;
 }
+.cz-menu .vt-pil:not(#_) {
+  width: 98px;
+  height: 44px;
+  margin: 0;
+  padding: 0 4px;
+}
+.cz-menu :is(button, a):not(.vt-pil):not(#_) {
+  font-size: 15px;
+}
+/* En dar telefonda başlık sığsın: stok araması zaten sayfanın içinde. */
+@media (width<=400px) {
+  :root[data-site="stok"] .cz-top .topbar-actions > .more-btn {
+    display: none;
+  }
+}
+:root[data-theme="dark"] .cz-top .notice-count.warn {
+  color: #2b0f0b;
+}
+:root:not([data-theme="dark"]) .admin-tabgroup-title {
+  color: var(--c-muted) !important;
+}
 /* Dar üst barda yer yok; pil orada profil menüsünün içinde. */
 @media (width<=760px) {
   .cz-top .topbar-actions > .vt-pil {
