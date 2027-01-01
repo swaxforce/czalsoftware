@@ -1,3 +1,4 @@
+import { durumlar, haberler, projeler, robotHikayesi, yillar } from "./icerik.js";
 const __vite__mapDeps = (i, m = __vite__mapDeps, d = m.f || (m.f = ["./App-DhQwVwSs.js", "./App-XKhdCAUX.css"])) => i.map((i) => d[i]);
 var e = Object.create,
   t = Object.defineProperty,
@@ -11822,6 +11823,8 @@ function le(e, t, n, r, i = ``) {
       }),
     (ue = l));
 }
+// true yapılırsa sitede eksik kalan bilgiler sarı notlarla görünür.
+var EKSIKLERI_GOSTER = false;
 var ue = null,
   de = (() => {
     let e = `https://demo-api.czal`;
@@ -11830,281 +11833,22 @@ var ue = null,
     return !t || t === `localhost` || /^[\d.]+$/.test(t) ? `http://127.0.0.1:8000` : `https://klup-envanter-api.onrender.com`;
   })(),
   fe = de.endsWith(`/api/v1`) ? de : `${de}/api/v1`,
-  pe = { aktif: `Kullanımda`, gelistirme: `Geliştiriliyor`, planlama: `Planlanıyor`, tamam: `Tamamlandı` },
+  pe = durumlar,
   me = { yazilim: `Yazılım`, robotik: `Robotik`, "yapay-zeka": `Yapay zekâ`, okul: `Okul sistemi` },
   he = (e) => e.replace(/\.webp$/, `-k.webp`),
   ge = `https://kodarena-wk2j.onrender.com`,
-  _e = [
-    {
-      id: `czal-software`,
-      name: `CZAL Software Platformu`,
-      tagline: `Bu site ve üyelerin paneli, ikisini de kendimiz geliştiriyoruz.`,
-      visitorDetail: `Şu an gezdiğiniz site ve yalnızca üyelere açılacak panel. Panelin amacı hangi parçadan kaç tane olduğunu, kime ne verildiğini, görevleri ve duyuruları tek yerde toplamak.`,
-      how: [`Malzeme, ödünç, görev ve duyuru ekranları yalnızca üyeler için.`, `Üye hesaplarını yöneticiler onaylıyor.`],
-      now: `Tanıtım sayfası açık, üye panelini geliştirmeye devam ediyoruz.`,
-      kind: `yazilim`,
-      status: `aktif`,
-      stack: [`React`, `TypeScript`, `FastAPI`, `PostgreSQL`],
-      public: !0,
-      link: { label: `GitHub`, href: `https://github.com/swaxforce/czalsoftware` },
-      view: `inventory`,
-    },
-    {
-      id: `kuzgun`,
-      name: `Kuzgun AI`,
-      tagline: `Kulübün Türkçe konuşan sesli asistanı.`,
-      visitorDetail: `Kulüpteki işlere yardım etmesi için yazdığımız bir asistan. Önceliğimiz, dosya bulması ve yeni üyelere yardım etmesi.`,
-      how: [
-        `Sesle de yazıyla da komut verilebiliyor.`,
-        `Söyleneni yazıya çeviriyor, cevabı Türkçe seslendiriyor.`,
-        `Basit işleri kendi bilgisayarımızda çözüyor, zor işlerde internetteki yapay zekâ modellerini kullanıyor.`,
-      ],
-      now: `Geliştirmeye devam ediyoruz.`,
-      kind: `yapay-zeka`,
-      status: `gelistirme`,
-      stack: [`Python`, `Ollama`, `Whisper`, `Piper`],
-      public: !0,
-    },
-    {
-      id: `kus-bakisi`,
-      name: `Kuş Bakışı`,
-      tagline: `Bilgisayarı ve telefonu sesle, eller serbest kullanmayı hedefleyen asistan.`,
-      visitorDetail: `Bilgisayara ve telefona dokunmadan, yalnızca konuşarak iş yaptırmayı hedefleyen bir uygulama.`,
-      how: [
-        `Ekranda ne olduğuna bakıp sıradaki adıma kendisi karar veriyor.`,
-        `Tek cümlede söylenen birden çok işi anlaması hedefleniyor.`,
-      ],
-      now: `Windows ve Android sürümleri geliştiriliyor. İleride Kuzgun AI ile birlikte çalışması planlanıyor.`,
-      kind: `yapay-zeka`,
-      status: `gelistirme`,
-      stack: [`Windows`, `Android`],
-      public: !0,
-      link: { label: `GitHub`, href: `https://github.com/AArda21/Kus_Bakisi-kuzgun-skydive-` },
-    },
-    {
-      id: `robotik-oda`,
-      name: `Fonksiyonlu Kapı ve Robotik Odası`,
-      tagline: `Alkışla yanan ışık ve soru çözülerek açılan kapı.`,
-      visitorDetail: `Kulüp odamızın kapısını ve ışığını kendi geliştirdiğimiz sistem yönetiyor. İçeri girmek için önce küçük bir fonksiyon sorusu çözmek gerekiyor.`,
-      image: { src: `vitrin/circuit.webp`, alt: `Arduino ve devre tahtası (temsilî görsel)` },
-      how: [`Sorunun cevabı kapıdaki tuş takımına yazılıyor. Cevap doğruysa kapı açılıyor.`, `Işık alkış sesiyle yanıyor.`],
-      now: `Kulüp odamızın kapısında kullanılıyor.`,
-      kind: `robotik`,
-      status: `aktif`,
-      stack: [`Arduino`, `TypeScript`, `Lit`, `Capacitor`],
-      public: !0,
-      view: `room`,
-    },
-    {
-      id: `kod-arena`,
-      name: `Kod Arena`,
-      tagline: `Kodlama alıştırmaları, günlük bulmaca, oyunlar ve kulüp sıralaması.`,
-      visitorDetail: `Kod yazmayı deneyerek öğrenmek için hazırladığımız site. Yeni başlayanlar da burada pratik yapıyor.`,
-      how: [
-        `Python, C# ve Arduino alıştırmaları çözülüyor.`,
-        `Çalışma odasında altı dilde serbestçe kod yazılabiliyor.`,
-        `Günlük bulmaca, çok oyunculu yarışmalar ve haftalık bir sıralama var.`,
-      ],
-      now: `Kulüp üyeleri kullanıyor.`,
-      kind: `yazilim`,
-      status: `aktif`,
-      stack: [`React`, `Node.js`, `Socket.IO`],
-      public: !0,
-      link: { label: `Kod Arena`, href: ge },
-      view: `arena`,
-    },
-    {
-      id: `meb-robot`,
-      name: `Yumurta Toplama Robotu ve Simülatörü`,
-      tagline: `Yarışma robotumuz ve kodunu denemek için yazdığımız fizik simülatörü.`,
-      visitorDetail: `MEB Robot Yarışması’nın Yumurta Toplama kategorisi için hazırladığımız robot ve onun kodunu denemek için yazdığımız fizik simülatörü.`,
-      image: { src: `vitrin/robot.webp`, alt: `Yarışma robotumuz: sarı ön tampon, mesafe sensörleri ve kablolar`, real: !0 },
-      how: [
-        `Robotun mekaniğini ve kodunu ayrı kişiler hazırlıyor.`,
-        `Arduino kodu, gerçek robota yüklenmeden önce 250 x 250 cm’lik sanal sahada denenecek.`,
-        `Robotun farklı sürümlerini aynı sahada karşılaştırabilmek de hedefimiz.`,
-      ],
-      now: `Bu yılki robotumuzun adı Yum Yum. Robot da simülatör de geliştiriliyor.`,
-      kind: `robotik`,
-      status: `gelistirme`,
-      stack: [`Arduino`, `Fizik motoru`, `Web`],
-      public: !0,
-      link: { label: `GitHub`, href: `https://github.com/AArda21/2025-2026-Meb-Robot` },
-    },
-    {
-      id: `supurge`,
-      name: `Otonom Süpürge Robotu`,
-      tagline: `Engellerden kaçarak yerleri temizleyen robot.`,
-      visitorDetail: `Zemini kendi başına dolaşarak temizliyor. İstendiğinde telefondan da sürülebiliyor.`,
-      how: [
-        `Önündeki dönen fırça yerleri temizliyor.`,
-        `Sensörleriyle engelleri fark edip onlardan kaçıyor.`,
-        `Telefondan komut gelince kendi başına gitmeyi bırakıyor, elle sürülüyor.`,
-      ],
-      now: `Tamamlandı ve çalışıyor.`,
-      kind: `robotik`,
-      status: `tamam`,
-      stack: [`Arduino`, `L298N`, `Bluetooth`],
-      public: !0,
-    },
-    {
-      id: `ders-programi`,
-      name: `Ders Programı Üretici`,
-      tagline: `Müdür yardımcısının ders programı hazırlama süresini kısaltan yapay zekâ destekli araç.`,
-      visitorDetail: `Okullarda ders programı hazırlamak uzun sürüyor. Bu aracı, müdür yardımcısının işini kolaylaştırmak için yazıyoruz.`,
-      how: [
-        `Öğretmenlerin isteklerini yapay zekâ yardımıyla anlıyor.`,
-        `Bu isteklere en iyi uyan ders programını arıyor.`,
-        `Windows’ta çalışan bir uygulama olarak hazırlanıyor.`,
-      ],
-      now: `Geliştiriliyor. İlk hedef, kendi okulumuzda kullanılması.`,
-      kind: `okul`,
-      status: `gelistirme`,
-      stack: [`Python`, `OR-Tools`, `React`, `Gemini`],
-      public: !0,
-    },
-  ],
+  _e = projeler,
   ve = [
-    { id: `yazilim`, name: `Yazılım`, text: `Robot kodları, web ve uygulamalar, yapay zekâ asistanları.` },
-    { id: `mekanik`, name: `Mekanik`, text: `Gövde tasarımı, montaj, motor ve sensör yerleşimi.` },
+    { id: `yazilim`, name: `Yazılım`, text: `Robot kodları, web siteleri, mobil ve masaüstü uygulamalar, yapay zekâ asistanları.` },
+    { id: `mekanik`, name: `Mekanik`, text: `Şasi tasarımı, montaj, motor ve sensör yerleşimi, kablolama.` },
     { id: `comez`, name: `Çömezler`, text: `Yeni gelen 9 ve 10. sınıflar; kıdemlileri izleyerek öğrenir, yavaş yavaş işe katılır.` },
   ],
-  ye = [
-    {
-      id: `meb-robot-2026`,
-      tag: `Yarışma`,
-      title: `Yumurta Toplama’da Türkiye 6., 11. ve 15. olduk`,
-      projects: [`meb-robot`],
-      ranks: [`6.`, `11.`, `15.`],
-      ranksNote: `Yumurta Toplama kategorisi, Türkiye sıralaması`,
-      summary: `Antalya’daki 18. Uluslararası MEB Robot Yarışması’nda üç ayrı derece aldık.`,
-      source: `Ünyekent`,
-      href: `https://unyekent.com/haber/ordulu-ogrencilerden-uluslararasi-meb-robot-yarismasinda-buyuk-basari-68654`,
-      when: `6-8 Mayıs 2026`,
-      image: { src: `vitrin/robot.webp`, alt: `Yarışma robotumuz: sarı ön tampon, mesafe sensörleri ve kablolar`, real: !0 },
-      extra: {
-        src: `vitrin/arena.webp`,
-        alt: `Yarışma salonu; önde otonom araç pisti`,
-        caption: `Yarışma salonu. Önde görünen pist otonom araç kategorisinin.`,
-        real: !0,
-      },
-      body: [
-        `Antalya’da düzenlenen 18. Uluslararası MEB Robot Yarışması’nda okulumuz adına, CZAL Software Takımı olarak Yumurta Toplama kategorisinde yarıştık.`,
-        `Bu kategoride Türkiye 6., 11. ve 15. olduk. Yarışma MEB, TÜBİTAK ve TİKA iş birliğiyle düzenleniyor. 2026’nın teması "Yeşil Vatan, Mavi Gelecek" idi. Ordu’dan 105 takım finale davet edildi.`,
-        `Robotumuzun kodunu robota yüklemeden önce deneyebilmek için bir fizik simülatörü de geliştiriyoruz. Bu çalışma Projelerimiz bölümünde.`,
-      ],
-    },
-    {
-      id: `mezunlar`,
-      tag: `Kulüp hayatı`,
-      title: `Mezunlarımız şu an nerede, ne yapıyorlar?`,
-      summary: `Mezunlarımızla röportaj yaptık.`,
-      source: `Instagram`,
-      href: `https://www.instagram.com/czal_software`,
-      when: `25 Kasım 2026`,
-      body: [
-        `2017’den beri çalışıyoruz ve bu sürede mezunlar verdik. Kulüpten sonra neler yaptıklarını kendilerine sorduk.`,
-        `Mezunlarımızla yaptığımız röportajları Instagram hesabımızda okuyabilirsiniz.`,
-      ],
-    },
-    {
-      id: `nasa-2026`,
-      tag: `Yarışma`,
-      title: `NASA Space Apps Challenge’a katıldık`,
-      summary: `Astronotlar için sağlık izleme yazılımı geliştirdik.`,
-      source: `Instagram`,
-      href: `https://www.instagram.com/czal_software`,
-      when: `17 Kasım 2026`,
-      image: { src: `vitrin/nasa.webp`, alt: `Dünya ve uydu (temsilî görsel)` },
-      body: [
-        `Dünya genelinde düzenlenen NASA Space Apps Challenge’a 2026’da katıldık.`,
-        `Seçtiğimiz görev, uzay görevindeki astronotların sağlığını izleyen bir yazılım geliştirmekti.`,
-      ],
-    },
-    {
-      id: `ilce-mem-ziyareti`,
-      tag: `Ziyaret`,
-      title: `Yeni yarışma sezonunu İlçe Millî Eğitim Müdürü’ne anlattık`,
-      summary: `Görüşmenin ana konusu 2026-2027 MEB Robot Yarışması hazırlığıydı.`,
-      source: `Ünyeden Haber`,
-      href: `https://www.unyedenhaber.com/ordu/fatsa/fatsanin-genc-yazilimcilarindan-evine-ziyaret/`,
-      when: `22 Temmuz 2026`,
-      image: { src: `vitrin/robot-yakin.webp`, alt: `Yarışma robotunun sensörleri yakından`, real: !0 },
-      projects: [`meb-robot`],
-      body: [
-        `Okul yönetimimiz ve danışman öğretmenimizle birlikte Fatsa İlçe Millî Eğitim Müdürü’nü makamında ziyaret ettik.`,
-        `Okulumuzda yürütülen yazılım ve teknoloji çalışmalarını konuştuk. Asıl gündem, 2026-2027 eğitim öğretim yılındaki MEB Robot Yarışması’na hazırlıktı.`,
-      ],
-    },
-    {
-      id: `unye-4006`,
-      tag: `Etkinlik`,
-      title: `Ünye’de TÜBİTAK 4006 fuarındaydık`,
-      summary: `Yusuf Bahri Anadolu İmam Hatip Lisesi’nin bilim fuarına katıldık.`,
-      source: `Instagram`,
-      href: `https://www.instagram.com/czal_software`,
-      when: `12 Mayıs 2026`,
-      image: { src: `vitrin/fuar.webp`, alt: `Fuarın giriş kapısındaki karşılama pankartı`, real: !0 },
-      body: [
-        `Ünye Yusuf Bahri Anadolu İmam Hatip Lisesi’nin düzenlediği TÜBİTAK 4006 fuarına CZAL Software olarak gittik.`,
-        `Fuardan kareler Instagram hesabımızda.`,
-      ],
-    },
-    {
-      id: `belediye-ziyareti`,
-      tag: `Ziyaret`,
-      title: `Fatsa Belediye Başkanı kulübümüzü ziyaret etti`,
-      image: { src: `vitrin/circuit.webp`, alt: `Devre çalışması (temsilî görsel)` },
-      summary: `Belediye Başkanı ve İlçe Millî Eğitim Şube Müdürü, yazılım, inovasyon ve dijital üretim çalışmalarımızı yerinde inceledi.`,
-      source: `Fatsa Gazetesi`,
-      href: `https://www.fatsagazetesi.net/gundem/gencler-gelecegi-kodluyor-63266`,
-      body: [
-        `Fatsa Belediye Başkanı İbrahim Etem Kibar kulübümüzü ziyaret etti, üyelerimizle bir araya geldi.`,
-        `İlçe Millî Eğitim Şube Müdürü de ziyaretteydi. Yazılım, inovasyon ve dijital üretim alanındaki çalışmalarımızı yerinde incelediler.`,
-        `Haberin tamamı için aşağıdaki bağlantıdan Fatsa Gazetesi’ne bakabilirsiniz.`,
-      ],
-    },
-    {
-      id: `teknofest`,
-      tag: `Etkinlik`,
-      title: `TEKNOFEST toplantısına katıldık`,
-      image: { src: `vitrin/arm.webp`, alt: `Robot kol (temsilî görsel)` },
-      summary: `Okulumuzun resmî sayfası toplantıyı duyurdu. Projelerimizle TEKNOFEST’te yer almak istiyoruz.`,
-      source: `Okulun resmî sayfası`,
-      href: `https://fatsaczal.meb.k12.tr/icerikler/czal-software-yazilim-ve-robotik-kodlama-teknofest-toplantisi-yapildi_15927871.html`,
-      when: `8 Şubat 2025`,
-      body: [
-        `Yazılım ve Robotik Kodlama ekibimizle TEKNOFEST toplantısına katıldık. Toplantı, okulumuzun resmî sayfasında duyuruldu.`,
-        `Duyuruda, projelerimizle TEKNOFEST’te yer almak istediğimiz de yazıyor.`,
-      ],
-    },
-    {
-      id: `czal-nedir`,
-      tag: `Kulüp`,
-      title: `CZAL Software nedir?`,
-      projects: [`czal-software`],
-      summary: `Fatsa Cahit Zarifoğlu Anadolu Lisesi’nin Yazılım ve Robotik Kulübüyüz.`,
-      source: `Okulun resmî sayfası`,
-      href: `https://fatsaczal.meb.k12.tr`,
-      image: { src: `vitrin/circuit.webp`, alt: `Devre kartı (temsilî görsel)` },
-      body: [
-        `Biz, Ordu’nun Fatsa ilçesindeki Cahit Zarifoğlu Anadolu Lisesi’nin Yazılım ve Robotik Kulübüyüz. 2017’den beri çalışıyoruz. Okulumuzun resmî sayfası bizi "CZAL gençliği geleceğini kodluyor" diye tanıtıyor.`,
-        `Yazılım, robotik ve yapay zekâ üzerine çalışıyoruz. Robotlar tasarlıyor, onları Arduino ile kodluyoruz. Bu siteyi de kendimiz geliştiriyoruz.`,
-        `İş birliği yapmak için ana sayfadaki iletişim bölümünden bize ulaşabilirsiniz.`,
-      ],
-    },
-  ],
+  ye = haberler,
   be = `https://fatsaczal.meb.k12.tr`,
-  xe = [
-    { year: `2018`, result: `Türkiye 13’üncülüğü`, text: `Okulumuzun TEKNOFEST derecesi.` },
-    { year: `2019`, result: `İlk 25 takım arasında`, text: `MEB Robot Yarışması Yumurta Toplama kategorisinde iki robotla.` },
-    { year: `2021`, result: `Türkiye 17’nciliği`, text: `Okulumuzun TEKNOFEST derecesi.` },
-    { year: `2024`, result: `Finale katılma hakkı`, text: `MEB Robot Yarışması, TEKNOFEST finalleri.` },
-    { year: `2026`, result: `Türkiye 6., 11. ve 15.`, text: `MEB Robot Yarışması’nda, CZAL Software Takımı adıyla.`, club: !0 },
-  ],
+  xe = yillar,
   Se = {
     school: `https://fatsaczal.meb.k12.tr/52/04/757971/okulumuz_hakkinda.html`,
-    y2019: `https://www.fatsasozgazetesi.com/2019/04/17/fatsa-cahit-zarifoglu-anadolu-lisesiuluslararsi-basarisi/`,
+    y2019: `https://www.facebook.com/story.php?story_fbid=412040922849376&id=fatsasondakikahaber`,
   },
   Ce = `https://www.instagram.com/czal_software`,
   we = (e, t, n) => e + Math.floor(n() * (t - e + 1));
@@ -12274,40 +12018,9 @@ var ke = [],
       q: `Yalnızca kod mu yazılıyor?`,
       a: `Hayır. Mekanik ekibi robotun gövdesini tasarlıyor, parçaları birleştiriyor, motorları ve sensörleri yerleştiriyor.`,
     },
-    { q: `Danışman öğretmeniniz kim?`, a: `Danışman öğretmenimiz Yusuf Dinç.` },
+    { q: `Danışman öğretmeniniz kim?`, a: `Danışman öğretmenimiz, Bilişim Teknolojileri öğretmeni Yusuf Dinç.` },
   ],
-  Ne = [
-    {
-      title: `Gövde bir ekipten, kod öbüründen`,
-      text: [
-        `Yarışmaya çıkmak için gövdenin de kodun da aynı anda hazır olması gerekiyor.`,
-        `Mekanik ekibi gövdeyi kurdu, motorları ve sensörleri yerleştirdi; yazılım ekibi Arduino kodunu yazdı. Robotun içinde bir Arduino Mega ile bir Arduino Nano birlikte çalıştı.`,
-      ],
-      image: { src: `vitrin/robot-yakin.webp`, alt: `Yarışma robotunun kabloları ve sensörleri yakından`, real: !0 },
-    },
-    {
-      title: `Antalya’da sahaya çıktık`,
-      when: `6-8 Mayıs 2026`,
-      text: [`18. Uluslararası MEB Robot Yarışması’nda Yumurta Toplama kategorisinde Türkiye 6., 11. ve 15. olduk.`],
-      image: {
-        src: `vitrin/arena.webp`,
-        alt: `Yarışma salonu; önde otonom araç pisti`,
-        caption: `Yarışma salonu. Önde görünen pist otonom araç kategorisinin.`,
-        real: !0,
-      },
-    },
-    {
-      title: `Kodu önce sanal sahada denemek için`,
-      text: [
-        `Her denemede robotu kurup sahaya koymak zaman alıyor. Bu yüzden 250 x 250 cm’lik sahayı bilgisayarda canlandıran bir fizik simülatörü yazıyoruz. Amacımız, kodu robota yüklemeden önce orada denemek.`,
-      ],
-    },
-    {
-      title: `Sırada Yum Yum var`,
-      when: `2026-2027 sezonu`,
-      text: [`Bu yılki robotumuzun adı Yum Yum. Gövdesi ve kodu şu an hazırlanıyor.`],
-    },
-  ],
+  Ne = robotHikayesi,
   Pe = `Robotun ilk hâlinden ve yapım aşamalarından 3-4 fotoğraf. Yarışmaya hazırlanırken ne bozuldu, nasıl çözdünüz?`,
   Fe = [
     {
@@ -12599,7 +12312,7 @@ function nt() {
       }),
       (0, O.jsx)(`p`, {
         className: `vt-saha__note`,
-        children: `Bu sadeleştirilmiş bir deneme. Kulübün simülatörü ve yarışma sahası bundan farklı.`,
+        children: `Bu sadeleştirilmiş bir deneme. Kulübün simülasyonu ve yarışma sahası bundan farklı.`,
       }),
     ],
   });
@@ -12647,7 +12360,7 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
     C = ne === `yazi` ? ye.find((e) => e.id === S) : void 0,
     w = ne === `proje` ? _e.find((e) => e.public && e.id === S) : void 0,
     re = x.match(/^#\/(robot|destek|ekip|mezunlar)$/)?.[1],
-    ie = vt.filter((e) => e.list.length > 0 || !0),
+    ie = vt.filter((e) => e.list.length > 0 || EKSIKLERI_GOSTER),
     ae = ie.find((e) => e.id === re),
     T = C?.title ?? w?.name ?? (re === `robot` ? ct : re === `destek` ? pt : ae?.title) ?? (x.startsWith(`#/`) ? st : void 0);
   ((0, v.useEffect)(() => {
@@ -12778,21 +12491,24 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                 C.ranks && (0, O.jsx)(Ot, { item: C }),
                 C.body.map((e, t) => (0, O.jsx)(`p`, { children: e }, t)),
                 C.extra && (0, O.jsx)(Tt, { ...C.extra }),
+                (0, O.jsx)(Bolumler, { list: C.sections }),
                 (0, O.jsxs)(`div`, {
                   className: `vt-cta`,
                   children: [
-                    (0, O.jsx)(`a`, {
-                      className: `vt-btn vt-btn--dark`,
-                      href: C.href,
-                      target: `_blank`,
-                      rel: `noopener noreferrer`,
-                      children:
-                        C.source === `Instagram`
-                          ? `Instagram’da gör`
-                          : C.source === `Okulun resmî sayfası`
-                            ? `Okulun sayfasında gör`
-                            : `Haberi kaynağında oku`,
-                    }),
+                    (0, O.jsx)(Izle, { video: C.watch }),
+                    C.href &&
+                      (0, O.jsx)(`a`, {
+                        className: `vt-btn vt-btn--dark`,
+                        href: C.href,
+                        target: `_blank`,
+                        rel: `noopener noreferrer`,
+                        children:
+                          C.source === `Instagram`
+                            ? `Instagram’da gör`
+                            : C.source === `Okulun resmî sayfası`
+                              ? `Okulun sayfasında gör`
+                              : `Haberi kaynağında oku`,
+                      }),
                     (0, O.jsx)(xt, { title: C.title }, C.id),
                   ],
                 }),
@@ -12862,6 +12578,7 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                       (0, O.jsxs)(`div`, {
                         className: `vt-cta`,
                         children: [
+                          (0, O.jsx)(Izle, { video: w.watch }),
                           w.link &&
                             (0, O.jsx)(`a`, {
                               className: `vt-btn vt-btn--dark`,
@@ -12887,6 +12604,7 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                       children: (0, O.jsx)(`a`, { className: `vt-inline`, href: `#/robot`, children: `Robotun hikâyesini oku` }),
                     }),
                   w.id === `meb-robot` && (0, O.jsx)(nt, {}),
+                  (0, O.jsx)(Bolumler, { list: w.sections }),
                   w.now &&
                     (0, O.jsxs)(O.Fragment, {
                       children: [(0, O.jsx)(`h2`, { children: `Şu an ne durumda?` }), (0, O.jsx)(`p`, { children: w.now })],
@@ -12951,6 +12669,7 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                                 e.when && (0, O.jsx)(`small`, { children: e.when }),
                                 e.text.map((e) => (0, O.jsx)(`p`, { children: e }, e)),
                                 e.image && e.image.src !== `vitrin/robot-yakin.webp` && (0, O.jsx)(Tt, { ...e.image }),
+                                e.image2 && (0, O.jsx)(Tt, { ...e.image2 }),
                               ],
                             },
                             e.title,
@@ -12964,7 +12683,7 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                         children: [
                           (0, O.jsx)(`h2`, { children: `Devamı` }),
                           (0, O.jsx)(`a`, { href: `#/yazi/meb-robot-2026`, children: `Yarışma haberini oku` }),
-                          (0, O.jsx)(`a`, { href: `#/proje/meb-robot`, children: `Robot ve simülatör projesi` }),
+                          (0, O.jsx)(`a`, { href: `#/proje/meb-robot`, children: `Robot ve simülasyon projesi` }),
                           (0, O.jsx)(`a`, { href: `#/destek`, children: `Yeni sezona destek olun` }),
                         ],
                       }),
@@ -12978,7 +12697,7 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                         (0, O.jsx)(`h1`, { tabIndex: -1, children: pt }),
                         (0, O.jsx)(`p`, {
                           className: `vt-intro`,
-                          children: `Fatsa’da bir lise kulübüyüz. Yeni robotumuz Yum Yum için malzeme, bilgi ve yol desteği arıyoruz. 2026 MEB Robot Yarışması’nda Türkiye 6., 11. ve 15. olduk.`,
+                          children: `Fatsa’da bir lise kulübüyüz. 2027 robotumuz için malzeme, bilgi ve yol desteği arıyoruz. 2026 MEB Robot Yarışması’nda Türkiye 6., 11. ve 15. olduk.`,
                         }),
                         (0, O.jsx)(`a`, { className: `vt-btn vt-btn--dark`, ...at(`Kulübe destek`), children: it }),
                         (0, O.jsx)(Tt, {
@@ -13110,15 +12829,15 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                                   (0, O.jsx)(Ot, { item: E }),
                                 ],
                               }),
-                              (0, O.jsx)(Dt, { list: D.slice(0, 3) }),
-                              D.length > 3 &&
+                              (0, O.jsx)(Dt, { list: D.slice(0, 4) }),
+                              D.length > 4 &&
                                 (0, O.jsxs)(`details`, {
                                   className: `vt-fold`,
                                   open: m,
                                   onToggle: (e) => h(e.currentTarget.open),
                                   children: [
-                                    (0, O.jsxs)(`summary`, { children: [`Diğer haberler (`, D.length - 3, `)`] }),
-                                    (0, O.jsx)(Dt, { list: D.slice(3) }),
+                                    (0, O.jsxs)(`summary`, { children: [`Diğer haberler (`, D.length - 4, `)`] }),
+                                    (0, O.jsx)(Dt, { list: D.slice(4) }),
                                   ],
                                 }),
                               (0, O.jsxs)(`details`, {
@@ -13128,7 +12847,7 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                                 children: [
                                   (0, O.jsx)(`summary`, { children: (0, O.jsx)(`h3`, { children: `Yıllar içinde` }) }),
                                   (0, O.jsx)(`p`, {
-                                    children: `Okulumuzun robot ve teknoloji yarışmalarındaki geçmişi. 2026’daki dereceler CZAL Software adıyla alındı.`,
+                                    children: `2018 ve 2021 okulumuzun TEKNOFEST dereceleri, diğerleri kulübümüzün.`,
                                   }),
                                   (0, O.jsx)(`ol`, {
                                     children: xe.map((e) =>
@@ -13156,12 +12875,7 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                                         children: `okulun resmî sayfası`,
                                       }),
                                       `, 2019 için `,
-                                      (0, O.jsx)(`a`, {
-                                        href: Se.y2019,
-                                        target: `_blank`,
-                                        rel: `noopener noreferrer`,
-                                        children: `Fatsa Söz Gazetesi`,
-                                      }),
+                                      (0, O.jsx)(`a`, { href: Se.y2019, ...mt, children: `Fatsa Son Dakika Haber` }),
                                     ],
                                   }),
                                 ],
@@ -13381,7 +13095,7 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                                 (0, O.jsxs)(`div`, {
                                   children: [
                                     (0, O.jsx)(`h2`, { id: `robot-b`, children: ct }),
-                                    (0, O.jsx)(`p`, { children: `Atölyeden Antalya’ya, oradan yeni sezonun robotu Yum Yum’a.` }),
+                                    (0, O.jsx)(`p`, { children: `Atölyeden Antalya’ya, oradan yeni sezonun şasilerine.` }),
                                     (0, O.jsx)(`span`, { className: `vt-more`, children: `Hikâyeyi oku` }),
                                   ],
                                 }),
@@ -13398,7 +13112,7 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                                 children: [
                                   (0, O.jsx)(`h2`, { id: `projeler-b`, children: `Projelerimiz` }),
                                   (0, O.jsx)(`p`, {
-                                    children: `Yarışma robotlarından okulun işini kolaylaştıran programlara kadar üzerinde çalıştıklarımız.`,
+                                    children: `Çoğu, okulda ya da çevremizde gördüğümüz bir ihtiyaçtan doğdu.`,
                                   }),
                                 ],
                               }),
@@ -13554,7 +13268,7 @@ function rt({ onLogin: e, onEnter: t, loggedIn: n }) {
                 (0, O.jsx)(`a`, { href: be, target: `_blank`, rel: `noopener noreferrer`, children: `Okulun resmî sayfası` }),
               ],
             }),
-            (0, O.jsx)(`small`, { children: `© 2026 CZAL Software` }),
+            (0, O.jsx)(`small`, { children: `© 2027 CZAL Software` }),
           ],
         }),
       }),
@@ -13569,8 +13283,7 @@ var it = `Instagram’dan yazın`,
   lt = `vitrin/robot-yakin.webp`,
   ut = { mekanik: `ve`, comez: `yanlarında` };
 function dt(e) {
-  let t = (e) => (e.id === `meb-robot` ? 0 : e.status === `aktif` || e.status === `tamam` ? 1 : 2);
-  return [...e].sort((e, n) => t(e) - t(n));
+  return e;
 }
 function ft(e) {
   return (0, O.jsx)(
@@ -13611,7 +13324,9 @@ var pt = `Kulübe destek olun`,
     { title: `Haber yapmak istiyorum`, text: `Basın ve okul yayınları için bilgi ve röportaj istekleri.`, action: it },
   ];
 function gt({ children: e }) {
-  return e ? (0, O.jsxs)(`p`, { className: `vt-eksik`, children: [(0, O.jsx)(`b`, { children: `Eksik bilgi` }), ` `, e] }) : null;
+  return e && EKSIKLERI_GOSTER
+    ? (0, O.jsxs)(`p`, { className: `vt-eksik`, children: [(0, O.jsx)(`b`, { children: `Eksik bilgi` }), ` `, e] })
+    : null;
 }
 function _t() {
   return (0, O.jsx)(`ul`, {
@@ -13731,15 +13446,41 @@ function wt(e) {
   let t = new Date(e);
   return Number.isNaN(t.getTime()) ? e : t.toLocaleDateString(`tr-TR`, { day: `numeric`, month: `long`, year: `numeric` });
 }
-function Tt({ src: e, alt: t, real: n, caption: r }) {
+function Tt({ src: e, alt: t, real: n, caption: r, full: i }) {
   return (0, O.jsxs)(`figure`, {
-    className: `vt-photo`,
+    className: i ? `vt-photo vt-photo--tam` : `vt-photo`,
     children: [
       (0, O.jsx)(`img`, { src: e, alt: t, loading: `lazy` }),
       !n && (0, O.jsx)(`figcaption`, { className: `vt-note`, children: `Görsel temsilîdir` }),
       n && r && (0, O.jsx)(`figcaption`, { children: r }),
     ],
   });
+}
+// Proje ve yazı sayfalarındaki başlıklı bölümler (icerik.js > sections)
+function Bolumler({ list: e }) {
+  return (e ?? []).map((e) =>
+    (0, O.jsxs)(
+      `section`,
+      {
+        className: `vt-bolum`,
+        children: [
+          (0, O.jsx)(`h2`, { children: e.title }),
+          e.text?.map((e) => (0, O.jsx)(`p`, { children: e }, e)),
+          e.rows &&
+            (0, O.jsx)(`dl`, {
+              children: e.rows.map(([e, t]) =>
+                (0, O.jsxs)(`div`, { children: [(0, O.jsx)(`dt`, { children: e }), (0, O.jsx)(`dd`, { children: t })] }, e),
+              ),
+            }),
+          e.image && (0, O.jsx)(Tt, { ...e.image }),
+        ],
+      },
+      e.title,
+    ),
+  );
+}
+function Izle({ video: e }) {
+  return e ? (0, O.jsx)(`a`, { className: `vt-btn vt-btn--coral`, href: e.href, ...mt, children: e.label }) : null;
 }
 var Et = { "meb-robot-2026": { title: `Antalya’dan üç dereceyle döndük`, text: `18. Uluslararası MEB Robot Yarışması, Mayıs 2026` } };
 function Dt({ list: e }) {

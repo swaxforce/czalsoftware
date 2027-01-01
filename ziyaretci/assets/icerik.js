@@ -140,6 +140,7 @@ export const projeler = [
     status: 'aktif',
     stack: ['React', 'TypeScript', 'FastAPI', 'PostgreSQL'],
     public: true,
+    view: 'inventory',
     link: { label: 'GitHub', href: 'https://github.com/swaxforce/czalsoftware' },
   },
   {
@@ -171,6 +172,7 @@ export const projeler = [
     status: 'aktif',
     stack: ['Arduino', 'LCD ekran', 'Tuş takımı', 'Ses sensörü'],
     public: true,
+    view: 'room',
   },
   {
     id: 'meb-robot',
@@ -257,6 +259,7 @@ export const projeler = [
     status: 'aktif',
     stack: ['React', 'Node.js', 'Socket.IO'],
     public: true,
+    view: 'arena',
     link: { label: 'Kod Arena', href: 'https://kodarena-wk2j.onrender.com' },
   },
   {
