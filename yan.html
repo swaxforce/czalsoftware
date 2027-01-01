@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;background:#888;display:flex;flex-wrap:wrap;gap:8px}div{overflow:hidden;background:#fff}iframe{border:0;transform-origin:0 0}</style>
+<body><script>
+var q=new URLSearchParams(location.search),w=+q.get('w')||1280,h=+q.get('h')||860,s=+q.get('s')||.55,y=+q.get('y')||0;
+q.get('u').split('|').forEach(function(u){var d=document.createElement('div');d.style.cssText='width:'+w*s+'px;height:'+h*s+'px';var f=document.createElement('iframe');f.style.cssText='width:'+w+'px;height:'+h+'px;transform:scale('+s+')';f.src=u.replace('~','/index.html#');if(y)f.onload=function(){setTimeout(function(){var t=f.contentDocument.querySelector('.content');f.contentWindow.scrollTo(0,y);if(t)t.scrollTop=y},2500)};d.append(f);document.body.append(d)})
+</script>
