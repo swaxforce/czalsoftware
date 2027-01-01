@@ -40,7 +40,7 @@ services:
         generateValue: true
       # Acilista eski mesajlar: encrypt = sifrele, decrypt = duz metne dondur
       - key: MESSAGE_ENCRYPTION_BACKFILL
-        value: 'off'
+        value: encrypt
       - key: CORS_ORIGINS
         value: '["https://czal-software.onrender.com","https://czal-stok.onrender.com","https://klup-frontend.onrender.com","http://localhost:5173"]'
       - key: FRONTEND_URL
