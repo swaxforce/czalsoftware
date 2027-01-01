@@ -6,9 +6,9 @@ services:
     plan: free
     healthCheckPath: /healthz
     # COLD START NOTU: Render Free ~15 dk isteksizlikte konteyneri uyutur;
-    # ilk kullanici 30-60 sn bekler. Ucretsiz cozum: Cloudflare Worker cron
-    # 5 dk'da bir /health'e ping atar (konteyner hic uyumaz).
-    # Kurulum: infra/keepalive/README.md  (npx wrangler deploy)
+    # ilk kullanici 30-60 sn bekler. cron-job.org gun icinde 10 dk'da bir
+    # /healthz'e istek atar. Gece bilerek uyur: ucretsiz 750 saat/ay TUM
+    # servislerin ortak butcesidir. Ayrinti: infra/keepalive/README.md
     # NOT: `dockerCommand` BURAYA YAZILMAZ.
     # Render bunu shell degil TEK bir calistirilabilir olarak yorumlar ve
     #   sh: 1: alembic upgrade head && exec uvicorn ...: not found
@@ -34,7 +34,7 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: '["https://czal-software.onrender.com","https://klup-frontend.onrender.com","http://localhost:5173"]'
+        value: '["https://czal-software.onrender.com","https://czal-stok.onrender.com","https://klup-frontend.onrender.com","http://localhost:5173"]'
       - key: FRONTEND_URL
         value: 'https://czal-software.onrender.com'
       # ── Güvenlik & Kaba Kuvvet (Brute-Force) Koruması ─────────────────
@@ -109,7 +109,7 @@ services:
       - key: SMTP_FROM
         sync: false
   - type: web
-    # Render static site adi = alt alan adi: czal-software.onrender.com
+    # ANA SITE. Render static site adi = alt alan adi: czal-software.onrender.com
     # (Render'da alt tire "_" kabul etmez; yalnizca harf/rakam/tire.)
     name: czal-software
     runtime: static
@@ -120,7 +120,49 @@ services:
       - type: rewrite
         source: /*
         destination: /index.html
+    headers:
+      # Sayfa baska bir sitenin icine gomulup uzerine tiklatilamasin.
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
     envVars:
       - key: VITE_API_URL
         value: 'https://klup-envanter-api.onrender.com'
-
+      - key: VITE_STOK_SITE_URL
+        value: 'https://czal-stok.onrender.com'
+  - type: web
+    # STOK SITESI: ayni kodun ikinci derlemesi (bkz. frontend/src/site.ts).
+    # Ayni API, ayni veritabani, ayni uye hesaplari. Statik site ucretsizdir ve
+    # 750 saatlik butceyi kullanmaz. Ad alinmissa Render sonuna ek koyar; o
+    # zaman yeni adres VITE_STOK_SITE_URL, CORS_ORIGINS ve config.py'ye yazilir.
+    name: czal-stok
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build:stok
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      # Sayfa baska bir sitenin icine gomulup uzerine tiklatilamasin.
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+    envVars:
+      - key: VITE_API_URL
+        value: 'https://klup-envanter-api.onrender.com'
+      - key: VITE_ANA_SITE_URL
+        value: 'https://czal-software.onrender.com'

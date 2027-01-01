@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import SwipeToast from './ui/SwipeToast'
+import { STOK_SITESI } from './site'
 
 /**
  * Tarayıcının `window.prompt` / `window.confirm` kutuları yerine
@@ -576,8 +577,8 @@ export function ShortcutHelp({ open, onClose }: { open: boolean; onClose: () => 
   }, [open, onClose])
   if (!open) return null
   const rows: [string, string][] = [
-    ['/', 'Arama kutusuna atla'],
-    ['Ctrl / ⌘ + K', 'Hızlı komut paleti ve arama'],
+    ['/', STOK_SITESI ? 'Stokta ara' : 'Ara'],
+    ['Ctrl / ⌘ + K', STOK_SITESI ? 'Sayfa, ürün, raf ve işlem ara' : 'Sayfa, uygulama ve işlem ara'],
     ['R', 'Verileri yenile'],
     ['?', 'Bu yardımı göster'],
     ['Esc', 'Açık pencereyi kapat'],

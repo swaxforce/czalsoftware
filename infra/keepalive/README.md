@@ -1,51 +1,35 @@
-# klup-keepalive — cold start "üçkağıdı"
+# Siteyi gün içinde uyanık tutmak
 
-## Sorun
+Render'ın ücretsiz planı, 15 dakika istek gelmeyen sunucuyu uyutur; sonra
+giren ilk kişi 30-60 saniye bekler. Bunu önlemek için dışarıdan düzenli istek
+atılır.
 
-Render **Free** plan, ~15 dakika istek gelmezse konteyneri uyutur. Konteyner
-uyuduğunda siteye giren ilk kişi 30-60 sn bekler (cold start). Bu platform
-kısıtı; kodla **tamamen** kaldırılamaz — ama konteyneri **hiç uyutmak**
-kaldırılabilir.
+## Kurulu düzen: cron-job.org
 
-## Çözüm (ücretsiz)
+| İş | Adres | Saat (Europe/Istanbul) |
+| --- | --- | --- |
+| `czal_site` | `https://klup-envanter-api.onrender.com/healthz` | 07:00-23:59, 10 dakikada bir |
+| `uyanik_tutma_kodarena` | Kod Arena sitesi | 16:00-20:59, 10 dakikada bir |
 
-Cloudflare Worker'ın ücretsiz **cron trigger**'ı 5 dakikada bir backend'in
-`/healthz` ucuna çok ucuz bir GET atar (yalnızca `200 OK` / `"OK"` döner,
-DB'ye dokunmaz). Render bunu trafik sayar, konteyner sıcak kalır, cold
-start gerçekleşmez.
+`/healthz` veritabanına dokunmaz, yalnız `OK` döner.
 
-```
-*/5 * * * *   →   GET https://klup-envanter-api.onrender.com/healthz
-```
+## Neden gece çalışmıyor?
 
-Maliyet: **$0** (Cloudflare Workers free plan).
+Render ayda **750 saat** ücretsiz çalışma verir ve bu süre hesaptaki bütün
+sunucuların **ortak** bütçesidir. İki sunucu bütün gün açık kalsa ayda yaklaşık
+1.490 saat eder; bütçe ay ortasında biter ve iki site de ay sonuna kadar
+kapanır. Yukarıdaki saatler ayda en fazla 690 saat tutar. Yeni bir iş
+eklemeden ya da saatleri uzatmadan önce bu toplamı hesapla.
 
-## Kurulum (bir kez, ~2 dakika)
+Statik siteler (`czal-software`, `czal-stok`) bu bütçeyi kullanmaz.
 
-```powershell
-cd infra\keepalive
-npx wrangler login
-npx wrangler deploy
-```
+## Bir iş kendiliğinden kapandıysa
 
-Dağıtımdan sonra Worker panelinde (Workers & Pages → klup-keepalive →
-Triggers) cron'un aktif olduğunu görürsün.
+cron-job.org üst üste hata alan işi devre dışı bırakır. Aralık 2026'da iki iş
+de böyle kapanmıştı. cron-job.org → iş → **History** hatayı gösterir; adres
+`200 OK` dönüyorsa işi yeniden etkinleştirmek yeterlidir.
 
-## Alternatif (kod çalıştırmadan)
+## Yedek: Cloudflare Worker
 
-- **[cron-job.org](https://cron-job.org)** → **Create cronjob** → URL:
-  `https://klup-envanter-api.onrender.com/healthz`, Execution schedule:
-  **Every 5 minutes**, Method: **GET**.
-- **[UptimeRobot](https://uptimerobot.com)** → **Add Monitor** → HTTP(s),
-  URL `https://klup-envanter-api.onrender.com/healthz`, interval **5 dakika**.
-  Ücretsiz plan 50 monitör destekler; aynı işi panelden yapar.
-
-## Sınır ve güvenlik notları
-
-- `/health` istekleri DB'ye dokunmaz (ucuz); Render'ın `healthCheckPath`
-  ile aynı uçtur.
-- Uçlar 5 dakikada bir uyandırmaz, yalnızca sıcak tutar; backend'e yük binmez.
-- Konteyner yine de **deploy sırasında** bir kez yeniden başlar; o anda
-  tek bir cold start yaşanır (normaldir).
-- Alternatif olarak Render **Starter** plana geçmek cold start'ı tamamen
-  kaldırır ($7/ay) — ama bu çözüm ücretsizdir.
+Bu klasördeki `worker.js` aynı işi yapar ama kurulu değildir. cron-job.org ile
+**birlikte çalıştırma**: 5 dakikada bir, gece dahil istek atar ve bütçeyi aşar.

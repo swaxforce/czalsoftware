@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:stok": "VITE_SITE=stok vite",
     "build": "tsc -b && vite build",
+    "build:stok": "tsc -b && VITE_SITE=stok vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "icons": "node scripts/make-icons.mjs",

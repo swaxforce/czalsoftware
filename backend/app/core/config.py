@@ -64,6 +64,8 @@ class Settings(BaseSettings):
         # Canli (Render) ortami icin bilinen frontend adresleri
         "https://klup-frontend.keremberkboy2.workers.dev",
         "https://czal-software.onrender.com",
+        # Stok takip sitesi (ayni API, ayni hesaplar).
+        "https://czal-stok.onrender.com",
         "https://klup-frontend.onrender.com",
     ]
     # CORS_ORIGINS listesini elle guncellemek zorunda kalmamak icin ek regex.
@@ -75,6 +77,7 @@ class Settings(BaseSettings):
         r"|https://klup-frontend\.onrender\.com"
         # Yeni alan adi (Render servis adi degistirildiginde kullanilir).
         r"|https://czal-software\.onrender\.com"
+        r"|https://czal-stok\.onrender\.com"
         r"|https://czalsoftware\.pages\.dev"
         r"|http://(localhost|127\.0\.0\.1)(:\d+)?"
         r")$"

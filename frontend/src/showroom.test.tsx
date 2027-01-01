@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NAV_GROUPS } from './Sidebar'
-import { SHOWROOM_MODELS, SHOWROOM_VIEWER_PROPS, viewTitles } from './App'
+import { SHOWROOM_MODELS, SHOWROOM_VIEWER_PROPS, viewTitles } from './Pages'
 import { defaultChatResetAt } from './Modules'
 import { DEPARTMENT_ORDER, normalizeDepartment } from './departments'
 
@@ -14,9 +14,13 @@ import { DEPARTMENT_ORDER, normalizeDepartment } from './departments'
  * Bu Vite'ın yerleşik yeteneğidir, ek paket gerekmez ve tipleri hâlâ
  * `string` olarak doğru çözülür.
  */
-import appSource from './App.tsx?raw'
+import appKabugu from './App.tsx?raw'
+import sayfalar from './Pages.tsx?raw'
 import viewerSource from './ModelViewer.tsx?raw'
 import modulesSource from './Modules.tsx?raw'
+
+/** Kabuk (App) + sayfalar (Pages): eskiden tek dosyaydı, kurallar ikisi için de geçerli. */
+const appSource = `${appKabugu}\n${sayfalar}`
 
 /**
  * Sohbet geri sayımı: backend mesajları her PAZARTESİ 00:00'da siler.
@@ -384,9 +388,10 @@ describe('görev %100 olunca panodan düşer', () => {
   })
 
   it('sayfa yenilendiğinde %100\'lü görevler tekrar gelmiyor', () => {
-    expect(appSource, 'refreshBoard filtresi yok').toMatch(
-      /filter\(\(t: TeamTask\) => Number\(t\.progress\) < 100\)/,
-    )
+    // Hem ilk açılış hem yenileme aynı süzgeçten geçmeli: ilk açılışta
+    // süzülmüyordu, biten görevler sayfaya her girişte geri geliyordu.
+    expect(appSource).toMatch(/const acikGorevler = [\s\S]{0,160}Number\(t\.progress\) < 100/)
+    expect(appSource.match(/setTasks\(acikGorevler\(tk\)\)/g)).toHaveLength(2)
   })
 
   it('filtre gerçekten yalnız %100\'ü eliyor', () => {

@@ -198,19 +198,23 @@ export function AddItemPanel({ request, categories, locations, open, onToggle, o
 
   return (
     <section className={open ? 'panel add-item open' : 'panel add-item'}>
-      <div className="add-item-head">
-        <button
-          type="button"
-          className={open ? 'add-item-toggle active' : 'add-item-toggle'}
-          onClick={() => onToggle(!open)}
-          aria-expanded={open}
-        >
-          <span aria-hidden="true">{open ? '▲' : '＋'}</span> {open ? 'Ürün ekle (kapat)' : 'Ürün ekle'}
-        </button>
-        <p className="hint">
-          Raf için liste yok: <b>A3</b> yazman yeterli (A alanı, 3. göz) — olmayan satır kendiliğinden açılır.
-        </p>
-      </div>
+      {open ? (
+        <div className="panel-head">
+          <div>
+            <h2>Ürün ekle</h2>
+            <p className="muted">
+              Raf için liste yok: <b>A3</b> yazman yeterli (A alanı, 3. göz). Olmayan satır kendiliğinden açılır.
+            </p>
+          </div>
+          <button type="button" onClick={() => onToggle(false)}>Kapat</button>
+        </div>
+      ) : (
+        <div className="add-item-head">
+          <button type="button" className="add-item-toggle" onClick={() => onToggle(true)} aria-expanded={false}>
+            <span aria-hidden="true">＋</span> Ürün ekle
+          </button>
+        </div>
+      )}
 
       {open && (
         <form className="add-item-body" onSubmit={submit}>
@@ -247,7 +251,7 @@ export function AddItemPanel({ request, categories, locations, open, onToggle, o
                 Bu yuzden once aciklamasi, sonra secici geliyor. */}
             <label className="field wide">Grup adı <span className="field-help">
               Sadece düzen için. Ürünü gruplar (örn. Elektronik, Motor, Kablo).
-              Boş bırakabilirsin — hiçbir şeyi etkilemez.
+              Boş bırakabilirsin, hiçbir şeyi etkilemez.
             </span>
               <select value={category} onChange={(e) => setCategory(e.target.value)}>
                 <option value="">Grup seçmedim</option>

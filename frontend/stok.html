@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="tr" data-theme="dark">
+  <!-- Stok sitesinin sayfası (`npm run build:stok`). Derlenince index.html olur;
+       bkz. vite.config.ts. Ana sitenin sayfası index.html. -->
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/stok.webmanifest" />
+    <meta name="theme-color" content="#04161b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="CZAL Stok" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- Yalnız üyeler için: arama sonuçlarında çıkmasın. -->
+    <meta name="robots" content="noindex" />
+    <title>CZAL Stok | Parça ve ödünç takibi</title>
+    <meta name="description" content="CZAL Software üyeleri için parça, ödünç ve bakım takibi." />
+    <script>
+      try {
+        var t = localStorage.getItem('theme');
+        document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
+      } catch (e) { /* localStorage kapalıysa varsayılan koyu tema kalır */ }
+    </script>
+    <style>
+      html[data-theme='dark'] body { background: #04161b; color: #eef0fb; }
+      html[data-theme='light'] body { background: #f5f6fc; color: #151933; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Stok takibini görmek için JavaScript’i açın.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -164,7 +164,7 @@ def test_model_url_leri_kendi_sunucumuzu_gosterir():
 
     kaynak = (
         Path(__file__).resolve().parent.parent.parent
-        / "frontend" / "src" / "App.tsx"
+        / "frontend" / "src" / "Pages.tsx"
     ).read_text(encoding="utf-8")
 
     # Yorum satirlari disinda gercekten bir CDN adresi kalmali olmamali.

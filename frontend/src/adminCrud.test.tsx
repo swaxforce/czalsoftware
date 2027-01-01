@@ -11,7 +11,11 @@
  * sözleşmeyi sabitler (projede `node:fs` yasağı var → Vite'ın `?raw` sorgusu).
  */
 import { describe, expect, it } from 'vitest'
-import appSource from './App.tsx?raw'
+import appKabugu from './App.tsx?raw'
+import sayfalar from './Pages.tsx?raw'
+
+/** Kabuk (App) + sayfalar (Pages): eskiden tek dosyaydı, kurallar ikisi için de geçerli. */
+const appSource = `${appKabugu}\n${sayfalar}`
 
 describe('yönetim paneli: denetim kaydı silme', () => {
   it('satır bazlı ve toplu silme uçları çağrılıyor', () => {
@@ -34,20 +38,30 @@ describe('yönetim paneli: denetim kaydı silme', () => {
 describe('yönetim paneli: her şey silinebilir / düzenlenebilir', () => {
   it('panelde raf, ekip ve görev sekmeleri tanımlı', () => {
     expect(appSource).toContain("| 'locations' | 'teams' | 'tasks'")
-    // "Kulüp" grubunda üçü birden görünmeli.
-    expect(appSource).toMatch(/title: 'Kulüp', tabs: \['locations', 'teams', 'tasks'\]/)
+    // Ekip ve görevler ana sitede; raflar ve kategoriler stok sitesinde yönetilir.
+    expect(appSource).toMatch(/title: 'Kulüp', tabs: \['teams', 'tasks', 'plans'\]/)
+    expect(appSource).toMatch(/title: 'Stok düzeni', tabs: \['categories', 'locations'\]/)
   })
 
   it('her yeni sekme kendi kayıt yolunu kullanıyor', () => {
     expect(appSource).toContain("locations: { list: '/api/v1/locations'")
     expect(appSource).toContain("teams: { list: '/api/v1/teams'")
-    expect(appSource).toContain("tasks: { list: '/api/v1/tasks/all'")
+    expect(appSource).toContain("tasks: { list: '/api/v1/teams/tasks/all'")
   })
 
   it('görev yolu satırın ekip kimliğinden kuruluyor (yoksa 404)', () => {
     // Görevler /teams/{team_id}/tasks altında; satırsız yol kurulamaz.
     expect(appSource).toContain('const writePathForRow')
     expect(appSource).toMatch(/writePathForRow\(tab, row\)/)
+    // `request` adresin başına API'yi kendisi ekler; tam adres verilirse
+    // "https://api…https://api…" olur ve görev hiç kaydedilmez/silinmez.
+    expect(appSource).not.toMatch(/\$\{API_BASE\}\/teams/)
+  })
+
+  it('ekip ve görev PATCH ile güncellenir, durum adları sunucuyla aynı', () => {
+    expect(appSource).toContain("tab === 'tasks' || tab === 'teams' ? 'PATCH' : 'PUT'")
+    expect(appSource).toContain("open: 'Başlanmadı', in_progress: 'Sürüyor', done: 'Tamamlandı'")
+    expect(appSource).not.toContain("todo: 'Başlanmadı'")
   })
 
   it('yeni sekmelerin düzenlenebilir alanları tanımlı', () => {

@@ -1,20 +1,13 @@
-import { useState } from 'react'
 import { driveThumbnailUrl } from './imageUrl'
+import { ANA_SITE_URL, STOK_SITESI, stokAdresi } from './site'
 import { Icon, type IconName } from './ui/Icon'
-
-/**
- * Sol menünün TEK kaynağı.
- *
- * Neden böyle? Menü eskiden App.tsx içinde elle yazılmış 16 ayrı butondu:
- * adlar muğlaktı ("Kaldığım yer", "Ekip panosu"), ne işe yaradıkları yazmıyordu
- * ve arama yoktu — bu yüzden sayfa bulmak zorlaşıyordu.
- */
 
 /** Uygulamadaki tüm görünümler (App.tsx'teki `view` state'i ile aynı). */
 export type View =
   | 'overview' | 'resume' | 'inventory' | 'plans' | 'notes' | 'board'
   | 'loans' | 'map' | 'club' | 'team' | 'members' | 'maintenance'
   | 'code' | 'admin' | 'settings' | 'showroom'
+  | 'apps' | 'projects' | 'room' | 'arena'
 
 export type NavItem = {
   view: View
@@ -24,94 +17,116 @@ export type NavItem = {
   hint: string
   /** Yalnızca senior/admin görür. */
   staffOnly?: boolean
+  /** Sekme şeridinde değil, Uygulamalar listesinden açılır. */
+  listeden?: boolean
 }
 
-export type NavGroup = { title: string; blurb: string; items: NavItem[] }
+export type NavGroup = { title: string; blurb: string; icon: IconName; items: NavItem[] }
 
-export const KOD_ARENA_URL = 'https://kodarena-wk2j.onrender.com'
-
-export type ExternalNavItem = {
-  id: string
-  group: string
-  href: string
-  label: string
-  hint: string
-}
-
-export const EXTERNAL_NAV_ITEMS: ExternalNavItem[] = [
+/**
+ * Menünün TEK kaynağı. Sol menüde yalnız gruplar görünür; grubun sayfaları
+ * sayfanın üstündeki sekme şeridinden (panel/BolumSekmeleri) açılır.
+ */
+export const ANA_MENU: NavGroup[] = [
   {
-    id: 'kod-arena',
-    group: 'Kod',
-    href: KOD_ARENA_URL,
-    label: 'Kod Arena',
-    hint: 'Kodlama yarışmaları ve pratik platformu',
-  },
-]
-
-export const NAV_GROUPS: NavGroup[] = [
-  {
-    title: 'Bugün',
-    blurb: 'Güne başlarken ilk baktığın 3 sayfa',
+    title: 'Genel',
+    blurb: 'Bugünün özeti ve kaldığın yer',
+    icon: 'dashboard',
     items: [
-      { view: 'overview', icon: 'dashboard', label: 'Panel özeti', hint: 'Bugünün durumu: stok, bekleyen onay, son hareketler' },
+      { view: 'overview', icon: 'dashboard', label: 'Genel bakış', hint: 'Bugünün durumu: yaklaşan etkinlikler ve haberler' },
       { view: 'resume', icon: 'clock', label: 'Devam et', hint: 'Yarım kalan işin ve son açtığın sayfa' },
-      { view: 'notes', icon: 'note', label: 'CZAL Defter', hint: 'Notion tarzı sayfalar, yapılacaklar ve kulüp takvimi' },
-    ],
-  },
-  {
-    title: 'Depo',
-    blurb: 'Eşya al, ver, onar',
-    items: [
-      { view: 'inventory', icon: 'package', label: 'Stok listesi', hint: 'Ürün ekle; adet, durum ve raf kodunu düzenle' },
-      { view: 'loans', icon: 'transfer', label: 'Ödünç (zimmet)', hint: 'Ödünç al, onayla, iade et — kayıt altında' },
-      { view: 'maintenance', icon: 'wrench', label: 'Bakım', hint: 'Bozulanı bildir, bakım tarihini takip et' },
-      { view: 'map', icon: 'location', label: 'Yerleşim', hint: 'Hangi ürün hangi rafta: görsel oda haritası' },
     ],
   },
   {
     title: 'Kulüp',
-    blurb: 'Birlikte yaptıklarımız',
+    blurb: 'Duyurular, görevler ve kişiler',
+    icon: 'team',
     items: [
       { view: 'club', icon: 'megaphone', label: 'Duyurular', hint: 'Kulüp akışı: duyurular, başarılar ve taslaklar' },
       { view: 'board', icon: 'tasks', label: 'Görevler', hint: 'Ekip görevleri: sorumlu, durum, ilerleme' },
-    ],
-  },
-  {
-    // Kod arşivi kendi kategorisinde: yönetim panelinden kaldırıldı ama
-    // üyeler depoları görmeye devam etsin. Kulüp kategorisine koysaydık
-    // "duyuru/görev/takvim" ile karışırdı.
-    title: 'Kod',
-    blurb: 'Üyelere açık depolar',
-    items: [
-      { view: 'code', icon: 'code', label: 'Kod arşivi', hint: 'Kulüp depoları ve projeleri; kopyalayıp geliştirebilirsin' },
-    ],
-  },
-  {
-    title: 'Kişiler',
-    blurb: 'Kimi, ney için arayabilirim',
-    items: [
       { view: 'members', icon: 'members', label: 'Üyeler', hint: 'Aktif üyeler, görevleri ve iletişim kartları' },
-      { view: 'team', icon: 'team', label: 'Ekip rehberi', hint: 'Kim hangi ekipte, kiminle iletişim kurulur' },
+      { view: 'team', icon: 'team', label: 'Ekipler', hint: 'Kim hangi ekipte, kiminle iletişim kurulur' },
     ],
   },
   {
-    // 3B vitrin: React Bits ModelViewer (three.js). Üyeler modeli
-    // döndürebilir/yakınlaştırabilir; kulübün "vitrin" temasına uygun.
-    title: 'Vitrin',
-    blurb: 'Kulüp 3B sahnesi',
+    title: 'Uygulamalar',
+    blurb: 'Kulübün uygulamaları ve projeleri',
+    icon: 'robot',
     items: [
-      { view: 'showroom', icon: 'cube', label: 'Vitrin (3B)', hint: 'Araba modelini döndür, yakınlaştır ve ekran görüntüsü al' },
+      { view: 'apps', icon: 'dashboard', label: 'Uygulamalar', hint: 'Simülatör, Kod Arena, Robotik Odası ve diğer uygulamalar' },
+      { view: 'projects', icon: 'robot', label: 'Projeler', hint: 'Kulübün yazılım, robotik ve yapay zekâ projeleri' },
+      { view: 'room', icon: 'computer', label: 'Robotik Odası', hint: 'Işık, kapı ve 14 bilgisayarın durumu; kapı uygulaması demosu', listeden: true },
+      { view: 'arena', icon: 'keyboard', label: 'Kod Arena', hint: 'Kulüp sıralaması, ısınma soruları ve arena duyuruları', listeden: true },
+      { view: 'code', icon: 'code', label: 'Kod arşivi', hint: 'Kulüp depoları ve projeleri; kopyalayıp geliştirebilirsin', listeden: true },
+      { view: 'showroom', icon: 'cube', label: '3B vitrin', hint: 'Araba modelini döndür, yakınlaştır ve ekran görüntüsü al', listeden: true },
     ],
   },
   {
-    title: 'Ayarlar',
-    blurb: 'Hesabın ve kulübün yönetimi',
+    title: 'Defter',
+    blurb: 'Notlar, yapılacaklar ve takvim',
+    icon: 'note',
     items: [
-      { view: 'admin', icon: 'settings', label: 'Yönetim', hint: 'Başvuru onayı, içerik, kullanıcı ve ayarlar', staffOnly: true },
+      { view: 'notes', icon: 'note', label: 'CZAL Defter', hint: 'Notion tarzı sayfalar, yapılacaklar ve kulüp takvimi' },
+    ],
+  },
+  {
+    title: 'Hesap',
+    blurb: 'Profilin ve kulüp yönetimi',
+    icon: 'settings',
+    items: [
       { view: 'settings', icon: 'user', label: 'Hesabım', hint: 'Profil, şifre, tema ve bildirim tercihi' },
+      { view: 'admin', icon: 'settings', label: 'Yönetim', hint: 'Başvuru onayı, içerik, kullanıcı ve ayarlar', staffOnly: true },
     ],
   },
 ]
+
+/** Stok sitesi: az sayfa olduğu için her sayfa menüde doğrudan durur. */
+export const STOK_MENU: NavGroup[] = [
+  {
+    title: 'Özet',
+    blurb: 'Azalan stok, bekleyen talep ve sende olanlar',
+    icon: 'dashboard',
+    items: [{ view: 'overview', icon: 'dashboard', label: 'Özet', hint: 'Azalan stok, bekleyen talep ve sende olanlar' }],
+  },
+  {
+    title: 'Stok',
+    blurb: 'Parça bul, ekle ve zimmetle',
+    icon: 'package',
+    items: [{ view: 'inventory', icon: 'package', label: 'Stok', hint: 'Ürün ekle; adet, durum ve raf kodunu düzenle' }],
+  },
+  {
+    title: 'Ödünç',
+    blurb: 'Ödünç al, onayla, iade et',
+    icon: 'transfer',
+    items: [{ view: 'loans', icon: 'transfer', label: 'Ödünç', hint: 'Ödünç al, onayla, iade et; hepsi kayıt altında' }],
+  },
+  {
+    title: 'Bakım',
+    blurb: 'Bozulanı bildir, tamiri takip et',
+    icon: 'wrench',
+    items: [{ view: 'maintenance', icon: 'wrench', label: 'Bakım', hint: 'Bozulanı bildir, bakım tarihini takip et' }],
+  },
+  {
+    title: 'Yerleşim',
+    blurb: 'Hangi ürün hangi rafta',
+    icon: 'location',
+    items: [{ view: 'map', icon: 'location', label: 'Yerleşim', hint: 'Hangi ürün hangi rafta: raflar ve odalar' }],
+  },
+  {
+    title: 'Yönetim',
+    blurb: 'Kategoriler, raflar ve dışa aktarma',
+    icon: 'settings',
+    items: [{ view: 'admin', icon: 'settings', label: 'Yönetim', hint: 'Kategoriler, raflar ve odalar', staffOnly: true }],
+  },
+]
+
+export const NAV_GROUPS: NavGroup[] = STOK_SITESI ? STOK_MENU : ANA_MENU
+
+/** Görünümün ait olduğu menü grubu (takvim, Defter'in bir sekmesidir). */
+export function grupBul(view: string): NavGroup {
+  const v = view === 'plans' ? 'notes' : view
+  return NAV_GROUPS.find((g) => g.items.some((i) => i.view === v)) ?? NAV_GROUPS[0]
+}
 
 /** Menü arama: ad veya açıklamada geçiyorsa eşleşir (Türkçe küçük harf duyarlı). */
 export function matchesNav(query: string, item: Pick<NavItem, 'label' | 'hint'>): boolean {
@@ -122,255 +137,114 @@ export function matchesNav(query: string, item: Pick<NavItem, 'label' | 'hint'>)
 
 const roleLabels: Record<string, string> = { admin: 'Admin', senior: 'Senior', junior: 'Junior' }
 
-/**
- * Sol menü (masaüstünde sabit, mobilde soldan kayan çekmece).
- *
- * Karışıklığı önlemek için üç kural:
- *  1. Her grubun altında o grubun ne işe yaradığı (blurb) yazar.
- *  2. Her maddenin altında tek satır açıklama vardır.
- *  3. Gruplar açılıp kapatılabilir; arama ad VEYA açıklamadan bulur.
- */
-export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, theme, onToggleTheme, onShowPublic, onLogout, onOpenChat, chatUnread = 0 }: {
+const grupAdi = (title: string) =>
+  title === 'Genel' ? 'Genel bakış' : title === 'Defter' ? 'CZAL Defter' : title
+
+/** Sol menü (masaüstünde sabit, mobilde soldan kayan çekmece). */
+export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogout, onOpenChat, chatUnread = 0, lastByGroup }: {
   view: View
   go: (next: View) => void
   me: any | null
-  /** Düşük stoklu ürün sayısı: menüde hatırlatıcı olarak görünür. */
   lowStockCount: number
   navOpen: boolean
   onClose: () => void
-  theme: 'light' | 'dark'
-  onToggleTheme: () => void
-  onShowPublic: () => void
   onLogout: () => void
-  /** Yuzen sohbet balonunu acar (ekstra menu girdisi). */
+  /** Verilirse menüde "Sohbet" girdisi görünür (bir görünüm değil, eylemdir). */
   onOpenChat?: () => void
-  /** Sohbette okunmamis mesaj sayisi (rozet). */
   chatUnread?: number
+  /** Her grupta en son açılan sayfa: gruba dönünce kaldığın yer açılır. */
+  lastByGroup?: Record<string, View>
 }) {
-  const [query, setQuery] = useState('')
-  // Gruplar açılıp kapatılabilir: kalabalık menü tek bakışta taranır.
-  // Arama yapılırken tüm gruplar zorla açılır (sonuç gizlenmesin).
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
-  // Ray modu: menü yalnızca ikona daralır. Tercih localStorage'da tutulur,
-  // çünkü "ekranı boşuna yer kaplıyor" hissi kişiseldir.
-  const [rail, setRail] = useState(() => {
-    try {
-      return typeof localStorage !== 'undefined' && localStorage.getItem('nav_rail') === '1'
-    } catch {
-      return false
-    }
-  })
-  const toggleRail = () => {
-    setRail((prev) => {
-      const next = !prev
-      try { localStorage.setItem('nav_rail', next ? '1' : '0') } catch { /* gizli mod */ }
-      return next
-    })
-  }
-  const searching = query.trim().length > 0
-  const isCollapsed = (title: string) => (searching ? false : collapsed[title] === true)
-  const toggleGroup = (title: string) => setCollapsed((c) => ({ ...c, [title]: !c[title] }))
-  const role = (me?.role ?? 'junior') as 'admin' | 'senior' | 'junior'
-  const isStaff = role === 'admin' || role === 'senior'
-  const fullName: string = me?.full_name || me?.username || ''
-  const initials = fullName.trim().split(/\s+/).slice(0, 2)
-    .map((part: string) => part[0]?.toUpperCase() ?? '').join('') || 'CZ'
-
-  // Arama + yetki süzgeci: boş kalan gruplar hiç çizilmez.
-  const groups = NAV_GROUPS
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((i) => (!i.staffOnly || isStaff) && matchesNav(query, i)),
-      externals: EXTERNAL_NAV_ITEMS.filter((e) => e.group === group.title && matchesNav(query, e)),
-    }))
-    .filter((group) => group.items.length > 0 || group.externals.length > 0)
+  const role = me?.role ?? 'junior'
+  const staff = role === 'admin' || role === 'senior'
+  const name = me?.full_name || me?.username || ''
+  const initials =
+    name.trim().split(/\s+/).slice(0, 2).map((p: string) => p[0]?.toUpperCase() ?? '').join('') || 'CZ'
+  const active = grupBul(view).title
+  const groups = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.staffOnly || staff) }))
+    .filter((g) => g.items.length > 0)
 
   return (
-    <nav className={`${navOpen ? 'sidebar open' : 'sidebar'}${rail ? ' rail' : ''}`} aria-label="Ana menü">
-      <div className="sidebar-head">
-        <span className="brand-lockup">
-          <span className="brand-badge small"><span className="brand-mark">CZ</span></span>
-          <span className="brand-name">CZAL<span> Software</span></span>
+    <nav className={navOpen ? 'sidebar cz-side open' : 'sidebar cz-side'} aria-label="Ana menü">
+      <div className="sidebar-head cz-side__head">
+        <span className="cz-brand">
+          <img src="assets/cs-logo.png" alt="" width={38} height={38} />
+          <span>
+            <strong>CZAL</strong>
+            <em>{STOK_SITESI ? 'STOK' : 'SOFTWARE'}</em>
+          </span>
         </span>
-        {/* Ray modu düğmesi: menüyü ikona daraltır / geri açar. */}
-        <button
-          className="nav-rail-toggle"
-          onClick={toggleRail}
-          aria-pressed={rail}
-          aria-label={rail ? 'Menüyü genişlet' : 'Menüyü ikona daralt'}
-          title={rail ? 'Menüyü genişlet' : 'Menüyü ikona daralt'}
-        >
-          <Icon name="sidebar" />
+        <button className="nav-close" onClick={onClose} aria-label="Menüyü kapat">
+          <Icon name="close" />
         </button>
-        <button className="nav-close" onClick={onClose} aria-label="Menüyü kapat"><Icon name="close" /></button>
       </div>
-
-      {/* Menü arama: "zimmet", "bakım", "not" yazınca ilgili sayfa bulunur. */}
-      <label className="nav-search">
-        <span className="nav-search-icon" aria-hidden="true"><Icon name="search" size={14} /></span>
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Sayfa ara…"
-          aria-label="Menüde ara"
-        />
-        {query && (
-          <button type="button" onClick={() => setQuery('')} aria-label="Aramayı temizle"><Icon name="close" size={14} /></button>
-        )}
-      </label>
-
-      <div className="nav-scroll">
-        {groups.length === 0 && <p className="nav-empty">“{query}” ile eşleşen sayfa yok.</p>}
-
-        {groups.map((group) => {
-          // Ray modunda grup başlığı açılıp kapanmaz; yalnızca ince bir ayraç olur.
-          const shut = rail ? false : isCollapsed(group.title)
+      <div className="nav-scroll cz-side__list">
+        {groups.map((g) => {
+          const on = g.title === active
+          const last = lastByGroup?.[g.title]
+          const target = last && g.items.some((i) => i.view === last && !i.listeden) ? last : g.items[0].view
           return (
-            <div className={`nav-group${rail ? ' rail-group' : ''}`} key={group.title}>
-              <button
-                type="button"
-                className="nav-label nav-label-toggle"
-                onClick={() => toggleGroup(group.title)}
-                aria-expanded={!shut}
-                aria-hidden={rail}
-                tabIndex={rail ? -1 : 0}
-                title={`${group.title}: ${group.blurb}`}
-              >
-                <span className="nav-label-text"><span>{group.title}</span></span>
-                {/* Kapalıyken kaç sayfa saklandığı rozetle belli olsun. */}
-                {shut && !rail ? <em className="nav-count">{group.items.length + group.externals.length}</em> : null}
-                <span className={`nav-caret${shut ? ' shut' : ''}`} aria-hidden="true"><Icon name="chevronDown" size={12} /></span>
-              </button>
-              {!shut && group.items.map((item) => {
-                const isActive = view === item.view || (item.view === 'notes' && view === 'plans')
-                return (
-                <button
-                  key={item.view}
-                  className={isActive ? 'active nav-item' : 'nav-item'}
-                  onClick={() => go(item.view)}
-                  aria-current={isActive ? 'page' : undefined}
-                  // Açıklama artık tooltip: menü taranırken her satırda ikinci
-                  // bir metin satırı göz yoruyordu.
-                  title={rail ? `${item.label} — ${item.hint}` : item.hint}
-                >
-                  <span className="nav-icon"><Icon name={item.icon} /></span>
-                  <span className="nav-text">
-                    <strong>{item.label}</strong>
-                    <small>{item.hint}</small>
-                  </span>
-                  {item.view === 'inventory' && lowStockCount > 0 && (
-                    <em className="nav-badge warn" title={`${lowStockCount} ürün minimum stok altında`}>
-                      {lowStockCount}
-                    </em>
-                  )}
-                </button>
-                )
-              })}
-              {!shut && group.externals.map((ext) => (
-                <a
-                  key={ext.id}
-                  href={ext.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="nav-item nav-external"
-                  onClick={onClose}
-                  title={rail ? `${ext.label} — ${ext.hint}` : ext.hint}
-                >
-                  <span className="nav-icon" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="4 17 10 11 4 5" />
-                      <line x1="12" y1="19" x2="20" y2="19" />
-                    </svg>
-                  </span>
-                  <span className="nav-text">
-                    <strong>{ext.label}</strong>
-                    <small>{ext.hint}</small>
-                  </span>
-                  <span className="nav-ext" aria-hidden="true">↗</span>
-                </a>
-              ))}
-            </div>
-          )
-        })}
-
-        {/* Hesap işlemleri artık sabit alt blokta değil, Ayarlar grubunun
-            hemen altında kaydırılabilir menü akışında yer alır. */}
-        {(() => {
-          const shut = rail ? false : isCollapsed('Hesap')
-          return (
-            <div className={`nav-group${rail ? ' rail-group' : ''}`}>
-              <button
-                type="button"
-                className="nav-label nav-label-toggle"
-                onClick={() => toggleGroup('Hesap')}
-                aria-expanded={!shut}
-                aria-hidden={rail}
-                tabIndex={rail ? -1 : 0}
-                title="Hesap: Görünüm, vitrin ve oturum işlemleri"
-              >
-                <span className="nav-label-text"><span>Hesap</span></span>
-                {shut && !rail ? <em className="nav-count">3</em> : null}
-                <span className={`nav-caret${shut ? ' shut' : ''}`} aria-hidden="true"><Icon name="chevronDown" size={12} /></span>
-              </button>
-              {!shut && (
-                <>
-                  <button className="nav-item" onClick={onShowPublic} title="Herkese açık vitrine dön">
-                    <span className="nav-icon"><Icon name="globe" /></span>
-                    <span className="nav-text"><strong>Siteyi gör</strong><small>Herkese açık vitrine dön</small></span>
-                  </button>
-                  <button className="nav-item" onClick={onToggleTheme} title="Görünümü değiştir">
-                    <span className="nav-icon"><Icon name={theme === 'light' ? 'moon' : 'sun'} /></span>
-                    <span className="nav-text">
-                      <strong>{theme === 'light' ? 'Koyu tema' : 'Açık tema'}</strong>
-                      <small>Görünümü değiştir</small>
-                    </span>
-                  </button>
-                  <button className="nav-item" onClick={onLogout} title="Oturumu kapat">
-                    <span className="nav-icon"><Icon name="logout" /></span>
-                    <span className="nav-text"><strong>Çıkış yap</strong><small>Oturumu kapat</small></span>
-                  </button>
-                </>
-              )}
-            </div>
-          )
-        })()}
-
-        {/* EKSTRA GİRDİ: sohbet bir GÖRÜNÜM değil, yüzen bir eylem. Menüde de
-            bulunması telefonda yüzen butonu kaçıranlar için erişim yolu bırakır. */}
-        {onOpenChat && (
-          <div className="nav-group">
-            <button className="nav-item nav-chat" onClick={() => { onOpenChat(); onClose() }} title="Kulüp ve ekip odalarında yazış">
-              <span className="nav-icon"><Icon name="chat" /></span>
-              <span className="nav-text">
-                <strong>Sohbet</strong>
-                <small>Kulüp ve ekip odalarında yazış</small>
-              </span>
-              {chatUnread > 0 && (
-                <em className="nav-badge warn" title={`${chatUnread} okunmamış mesaj`}>
-                  {chatUnread > 9 ? '9+' : chatUnread}
-                </em>
+            <button
+              key={g.title}
+              className={on ? 'active nav-item cz-nav' : 'nav-item cz-nav'}
+              onClick={() => go(target)}
+              aria-current={on ? 'page' : undefined}
+              title={g.blurb}
+            >
+              <span className="nav-icon"><Icon name={g.icon} size={18} /></span>
+              <span className="nav-text"><strong>{grupAdi(g.title)}</strong></span>
+              {g.title === 'Stok' && lowStockCount > 0 && (
+                <em className="nav-badge warn" title={`${lowStockCount} üründe stok azaldı`}>{lowStockCount}</em>
               )}
             </button>
-          </div>
+          )
+        })}
+        <a
+          className="nav-item cz-nav"
+          href={STOK_SITESI ? `${ANA_SITE_URL}/#panel/overview` : stokAdresi()}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={STOK_SITESI ? 'Duyurular, görevler ve defter; yeni sekmede açılır' : 'Stok, ödünç, bakım ve yerleşim; yeni sekmede açılır'}
+        >
+          <span className="nav-icon"><Icon name={STOK_SITESI ? 'globe' : 'package'} size={18} /></span>
+          <span className="nav-text"><strong>{STOK_SITESI ? 'Kulüp sitesi' : 'Stok takip'}</strong></span>
+          <span className="cz-dis" aria-hidden="true">↗</span>
+        </a>
+        {onOpenChat && (
+          <button
+            className="nav-item nav-chat cz-nav"
+            onClick={() => { onOpenChat(); onClose() }}
+            title="Kulüp ve ekip odalarında yazış"
+          >
+            <span className="nav-icon"><Icon name="chat" size={18} /></span>
+            <span className="nav-text"><strong>Sohbet</strong></span>
+            {chatUnread > 0 && (
+              <em className="nav-badge warn" title={`${chatUnread} okunmamış mesaj`}>
+                {chatUnread > 9 ? '9+' : chatUnread}
+              </em>
+            )}
+          </button>
         )}
       </div>
-
-      {me && (
-        <div className="user-chip">
-          {/* Drive bağlantısı thumbnail'a çevrilir; aksi hâlde <img> resim yerine
-              HTML sayfası alır ve avatar kaybolur. */}
-          {me.avatar_url ? (
-            <img className="avatar" src={driveThumbnailUrl(me.avatar_url)} alt="" loading="lazy" />
-          ) : (
-            <span className="avatar">{initials}</span>
-          )}
-          <span className="user-chip-text">
-            <strong>{fullName}</strong>
-            <small className={`role-badge ${role}`}>{roleLabels[role] ?? 'Junior'}</small>
-          </span>
-        </div>
-      )}
+      <div className="cz-side__foot">
+        {me && (
+          <div className="user-chip">
+            {me.avatar_url ? (
+              <img className="avatar" src={driveThumbnailUrl(me.avatar_url)} alt="" loading="lazy" />
+            ) : (
+              <span className="avatar">{initials}</span>
+            )}
+            <span className="user-chip-text">
+              <strong>{name}</strong>
+              <small className={`role-badge ${role}`}>{roleLabels[role] ?? 'Junior'}</small>
+            </span>
+          </div>
+        )}
+        <button className="nav-item cz-nav cz-logout" onClick={onLogout}>
+          <span className="nav-icon"><Icon name="logout" size={18} /></span>
+          <span className="nav-text"><strong>Çıkış yap</strong></span>
+        </button>
+      </div>
     </nav>
   )
 }

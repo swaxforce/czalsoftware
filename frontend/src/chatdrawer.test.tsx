@@ -4,7 +4,11 @@ import { ChatWidget } from './Modules'
 import { NotificationCenter } from './Notifications'
 
 import modulesSource from './Modules.tsx?raw'
-import appSource from './App.tsx?raw'
+import appKabugu from './App.tsx?raw'
+import sayfalar from './Pages.tsx?raw'
+
+/** Kabuk (App) + sayfalar (Pages): eskiden tek dosyaydı, kurallar ikisi için de geçerli. */
+const appSource = `${appKabugu}\n${sayfalar}`
 
 /**
  * Yandan açılan paneller (sohbet + bildirim zili) yeniden düzenlendi:

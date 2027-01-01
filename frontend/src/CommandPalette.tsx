@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { EXTERNAL_NAV_ITEMS, NAV_GROUPS, type View } from './Sidebar'
+import { NAV_GROUPS, type View } from './Sidebar'
 import { Icon, type IconName } from './ui/Icon'
+import { ANA_SITE_URL, KOD_ARENA_URL, STOK_SITESI, stokAdresi } from './site'
+import { UYGULAMALAR, type Uygulama } from './panel/uygulamaListesi'
 
 export type CommandItemLike = {
   id: number
@@ -39,16 +41,22 @@ export type BuildCommandParams = {
   onNavigate: (view: View) => void
   onSelectInventoryItem: (searchTerm: string) => void
   onToggleTheme: () => void
-  onOpenChat: () => void
+  /** Aşağıdaki üçü stok sitesinde yoktur; verilmezse listede de görünmez. */
+  onOpenApp?: (app: Uygulama) => void
+  onOpenChat?: () => void
+  onNewNote?: () => void
   onOpenHelp: () => void
-  onNewNote: () => void
 }
 
+/** Türkçe harf yazmadan da bulunsun: "gorev" → "görev", "uyeler" → "üyeler". */
 const foldTr = (text: string) => text.trim().toLocaleLowerCase('tr-TR')
+  .replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g')
+  .replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c')
 
 /**
  * Komut paletindeki tüm arama hedeflerini (yetkiye duyarlı sayfalar,
- * Kod Arena harici bağlantısı, envanter ürünleri + raf kodu, hızlı işlemler)
+ * uygulamalar, diğer site ve Kod Arena bağlantısı, envanter ürünleri + raf
+ * kodu, hızlı işlemler)
  * tek listede toplar.
  */
 export function buildCommandEntries({
@@ -58,6 +66,7 @@ export function buildCommandEntries({
   locations,
   currentView,
   onNavigate,
+  onOpenApp,
   onSelectInventoryItem,
   onToggleTheme,
   onOpenChat,
@@ -84,18 +93,48 @@ export function buildCommandEntries({
       })),
   )
 
-  const externalEntries: CommandEntry[] = EXTERNAL_NAV_ITEMS.map((ext) => ({
-    id: `ext:${ext.id}`,
-    group: 'Hızlı işlemler' as const,
+  const appEntries: CommandEntry[] = !onOpenApp ? [] : UYGULAMALAR
+    .filter((app) => app.ac.tur === 'simulator')
+    .map((app) => ({
+      id: `app:${app.id}`,
+      group: 'Sayfalar',
+      icon: app.simge,
+      title: app.ad,
+      subtitle: app.is,
+      keywords: 'uygulama',
+      badge: 'Uygulamalar',
+      onSelect: () => onOpenApp(app),
+    }))
+
+  const open = (url: string) => () => { window.open(url, '_blank', 'noopener,noreferrer') }
+  const externalEntries: CommandEntry[] = STOK_SITESI ? [{
+    id: 'ext:kulup',
+    group: 'Hızlı işlemler',
+    icon: 'globe',
+    title: 'Kulüp sitesi',
+    subtitle: 'Duyurular, görevler ve defter; yeni sekmede açılır',
+    keywords: 'kulüp ana site duyuru görev defter',
+    badge: 'Diğer site',
+    onSelect: open(`${ANA_SITE_URL}/#panel/overview`),
+  }] : [{
+    id: 'ext:stok',
+    group: 'Hızlı işlemler',
+    icon: 'package',
+    title: 'Stok takip',
+    subtitle: 'Parça bul, ödünç al, arıza yaz; yeni sekmede açılır',
+    keywords: 'stok envanter depo ürün parça raf ödünç zimmet bakım arıza yerleşim',
+    badge: 'Diğer site',
+    onSelect: open(stokAdresi()),
+  }, {
+    id: 'ext:kod-arena',
+    group: 'Hızlı işlemler',
     icon: 'code',
-    title: ext.label,
-    subtitle: ext.hint,
-    keywords: `${ext.group} ${ext.label} kodlama yarışma arena oyun harici`,
+    title: 'Kod Arena sitesi',
+    subtitle: 'Yeni sekmede açılır',
+    keywords: 'kodlama yarışma arena oyun harici',
     badge: 'Harici',
-    onSelect: () => {
-      window.open(ext.href, '_blank', 'noopener,noreferrer')
-    },
-  }))
+    onSelect: open(KOD_ARENA_URL),
+  }]
 
   const quickEntries: CommandEntry[] = [
     {
@@ -107,7 +146,7 @@ export function buildCommandEntries({
       keywords: 'tema koyu açık görünüm karanlık aydınlık mode theme',
       onSelect: onToggleTheme,
     },
-    {
+    ...(onOpenChat ? [{
       id: 'action:chat',
       group: 'Hızlı işlemler',
       icon: 'chat',
@@ -115,7 +154,7 @@ export function buildCommandEntries({
       subtitle: 'Kulüp ve ekip odalarında yazış',
       keywords: 'sohbet mesaj chat yazışma oda',
       onSelect: onOpenChat,
-    },
+    } satisfies CommandEntry] : []),
     {
       id: 'action:shortcuts',
       group: 'Hızlı işlemler',
@@ -125,7 +164,7 @@ export function buildCommandEntries({
       keywords: 'klavye kısayol yardım shortcut help ?',
       onSelect: onOpenHelp,
     },
-    {
+    ...(onNewNote ? [{
       id: 'action:new-note',
       group: 'Hızlı işlemler',
       icon: 'note',
@@ -133,7 +172,7 @@ export function buildCommandEntries({
       subtitle: 'Notlar ve takvim çalışma alanını aç',
       keywords: 'not defter yeni plan yapılacak ekle note takvim',
       onSelect: onNewNote,
-    },
+    } satisfies CommandEntry] : []),
     ...externalEntries,
   ]
 
@@ -155,7 +194,7 @@ export function buildCommandEntries({
     }
   })
 
-  return [...quickEntries, ...pageEntries, ...itemEntries]
+  return [...quickEntries, ...appEntries, ...pageEntries, ...itemEntries]
 }
 
 /** Türkçe küçük harf duyarlı arama ve grup başına okunaklı sınır. */
@@ -194,10 +233,14 @@ export type CommandPaletteProps = {
   onNavigate: (view: View) => void
   onSelectInventoryItem: (searchTerm: string) => void
   onToggleTheme: () => void
-  onOpenChat: () => void
+  /** Aşağıdaki üçü stok sitesinde yoktur; verilmezse listede de görünmez. */
+  onOpenApp?: (app: Uygulama) => void
+  onOpenChat?: () => void
+  onNewNote?: () => void
   onOpenHelp: () => void
-  onNewNote: () => void
 }
+
+const ARAMA = STOK_SITESI ? 'Sayfa, ürün veya raf ara' : 'Sayfa ya da uygulama ara'
 
 const GROUP_ORDER: CommandGroupName[] = ['Hızlı işlemler', 'Sayfalar', 'Envanter']
 
@@ -220,6 +263,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       locations: props.locations,
       currentView: props.currentView,
       onNavigate: props.onNavigate,
+      onOpenApp: props.onOpenApp,
       onSelectInventoryItem: props.onSelectInventoryItem,
       onToggleTheme: props.onToggleTheme,
       onOpenChat: props.onOpenChat,
@@ -233,6 +277,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       props.locations,
       props.currentView,
       props.onNavigate,
+      props.onOpenApp,
       props.onSelectInventoryItem,
       props.onToggleTheme,
       props.onOpenChat,
@@ -357,8 +402,8 @@ export function CommandPalette(props: CommandPaletteProps) {
             aria-expanded="true"
             aria-controls={listId}
             aria-activedescendant={activeEntry ? `${listId}-${activeIndex}` : undefined}
-            aria-label="Sayfa, ürün, seri no, raf kodu veya işlem ara"
-            placeholder="Sayfa, ürün, seri no, raf kodu veya işlem ara…"
+            aria-label={ARAMA}
+            placeholder={ARAMA}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -370,14 +415,14 @@ export function CommandPalette(props: CommandPaletteProps) {
             onClick={() => dialogRef.current?.close()}
             aria-label="Komut paletini kapat"
           >
-            Esc
+            Kapat
           </button>
         </div>
 
         <div id={listId} className="cmdk-list" role="listbox" aria-label="Arama sonuçları">
           {groupedResults.length === 0 ? (
             <p className="cmdk-empty">
-              “{query}” için sonuç bulunamadı. Başka bir ürün, raf kodu veya sayfa adı dene.
+              “{query}” için sonuç bulunamadı. {STOK_SITESI ? 'Başka bir ürün, raf kodu veya sayfa adı dene.' : 'Başka bir sayfa adı dene.'}
             </p>
           ) : (
             groupedResults.map((group) => (

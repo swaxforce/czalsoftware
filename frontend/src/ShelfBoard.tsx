@@ -1,68 +1,46 @@
-import { useState } from 'react'
-import { Icon } from './ui/Icon'
 import { groupByShelf, shelfRowLabel } from './shelf'
+import { useState } from 'react'
 
-/**
- * Raf düzeni: satır satır (A, B, C …) katlanır liste.
- * Satıra tıklayınca gözler açılır, içinde hangi ekipmandan kaç adet var görünür.
- * Envanter ve Kulüp alanları ekranları aynı bileşeni kullanır → raf her zaman
- * ürünlerle senkron (ikisi de aynı items + locations verisinden türetilir).
- */
-export function ShelfBoard({ items, locations, emptyHint }: {
-  items: any[]
-  locations: { id: number; name: string; kind?: string | null }[]
-  emptyHint?: string
-}) {
-  const rows = groupByShelf(items, locations)
-  const [open, setOpen] = useState<string | null>(null)
-
-  if (rows.length === 0) {
-    return (
-      <p className="empty">
-        <span className="empty-illustration" aria-hidden="true"><Icon name="package" size={18} /></span>
-        {emptyHint ?? 'Henüz raf kodu girilmemiş. Ürün eklerken “A3” gibi bir kod yaz — satır kendiliğinden oluşur.'}
-      </p>
-    )
-  }
-
-  return (
-    <div className="shelf-board">
-      {rows.map((r) => {
-        const isOpen = open === r.row
-        return (
-          <article key={r.row} className={isOpen ? 'shelf-line open' : 'shelf-line'}>
-            <button
-              className="shelf-line-head"
-              onClick={() => setOpen(isOpen ? null : r.row)}
-              aria-expanded={isOpen}
-            >
-              <span className="shelf-tag">{shelfRowLabel(r.row)}</span>
-              <span className="shelf-line-meta">
-                <b>{r.count}</b> ürün · <b>{r.quantity}</b> adet · {r.slots.length} göz
-              </span>
-              <span className="shelf-caret" aria-hidden="true">{isOpen ? '▲' : '▼'}</span>
-            </button>
-
-            {isOpen && (
-              <div className="shelf-slots">
-                {r.slots.map((s) => (
-                  <div key={s.slot} className={s.items.length ? 'shelf-slot' : 'shelf-slot empty'}>
-                    <strong>{r.row}{s.slot}</strong>
-                    {s.items.length === 0
-                      ? <small className="muted">boş göz</small>
-                      : s.items.map((it) => (
-                        <small key={it.id}>
-                          {it.name}
-                          <em className="shelf-qty">{it.quantity} adet</em>
-                        </small>
-                      ))}
-                  </div>
-                ))}
-              </div>
-            )}
-          </article>
-        )
-      })}
+export function ShelfBoard({ items, locations, emptyHint }: any) {
+  const r = groupByShelf(items, locations)
+  const [i, setI] = useState<any>(null)
+  return r.length === 0 ? (
+    <p className="empty">
+      {emptyHint ?? 'Henüz raf kodu girilmemiş. Ürün eklerken “A3” gibi bir kod yaz, raf kendiliğinden oluşur.'}
+    </p>
+  ) : (
+    <div className="rf">
+      {r.map((e: any) => (
+        <section key={e.row}>
+          <h2>
+            {shelfRowLabel(e.row)}
+            <span>
+              <b>{e.count}</b>
+              {' ürün, '}
+              {e.quantity}
+              {' adet'}
+            </span>
+          </h2>
+          <div className="rf-plank">
+            {e.slots.map((t: any) => {
+              const n = `${e.row}${t.slot}`
+              return (
+                <button key={t.slot} type="button" aria-expanded={i === n} onClick={() => setI(i === n ? null : n)}>
+                  <span className="ev-tag">{n}</span>
+                  <ul>
+                    {t.items.map((e: any) => (
+                      <li key={e.id} className={e.quantity <= (e.min_quantity ?? -1) ? 'is-low' : undefined}>
+                        <span>{e.name}</span>
+                        <b>{e.quantity}</b>
+                      </li>
+                    ))}
+                  </ul>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   )
 }

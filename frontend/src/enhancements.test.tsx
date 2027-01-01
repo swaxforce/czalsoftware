@@ -11,7 +11,11 @@ import {
   buildCommandEntries,
   filterCommandEntries,
 } from './CommandPalette'
-import appSource from './App.tsx?raw'
+import appKabugu from './App.tsx?raw'
+import sayfalar from './Pages.tsx?raw'
+
+/** Kabuk (App) + sayfalar (Pages): eskiden tek dosyaydı, kurallar ikisi için de geçerli. */
+const appSource = `${appKabugu}\n${sayfalar}`
 
 describe('EmailVerifyBox', () => {
   it('renders accessible single-input 6-digit OTP verification markup', () => {

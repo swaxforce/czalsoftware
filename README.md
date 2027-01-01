@@ -25,7 +25,8 @@ A web platform for organizing club equipment and shared materials, with authenti
 ## 🏗️ Architecture
 
 ```text
-React + TypeScript → FastAPI → SQLAlchemy/Alembic → Database
+Main site  ┐
+Stock site ┴ React + TypeScript → FastAPI → SQLAlchemy/Alembic → Database
                          ├─ Authentication
                          ├─ Authorization
                          ├─ Inventory
@@ -47,10 +48,14 @@ uvicorn app.main:app --reload
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev         # main site (public page + member panel)
+npm run dev:stok    # stock-tracking site
 ```
 
-Checks: `npm run build`, `npm run lint`, `npm test`
+Two sites are built from the same code and share one API, database and set of
+accounts: `npm run build` makes the main site, `npm run build:stok` the stock site.
+
+Checks: `npm run build`, `npm run build:stok`, `npm run lint`, `npm test`
 
 See **DEPLOYMENT.md** and **.env.example** for deployment/configuration details.
 

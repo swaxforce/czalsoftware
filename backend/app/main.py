@@ -29,8 +29,10 @@ from app.api.v1.club import plans_router, teams_router
 from app.api.v1.assignments import router as assignments_router, item_router as assignment_item_router
 from app.api.v1.exports import router as exports_router
 from app.api.v1.chat import router as chat_router
+from app.api.v1.kod_arena import router as kod_arena_router
 from app.api.v1.notes import router as notes_router
 from app.api.v1.showroom import router as showroom_router
+from app.api.v1.site_content import router as site_content_router
 
 
 settings = get_settings()
@@ -44,7 +46,7 @@ CRITICAL_TABLES = (
     "chat_messages", "private_messages", "notes", "stock_movements",
     "equipment_assignments", "loan_requests", "announcements",
     "achievements", "code_entries", "club_plans", "showroom_models",
-    "email_verification_tokens",
+    "email_verification_tokens", "site_contents", "site_images",
 )
 
 
@@ -423,6 +425,12 @@ _FIELD_LABELS: dict[str, str] = {
     "team_role": "Kulüpteki görev", "project_association": "Proje / ekip",
     "start_date": "Başlangıç tarihi", "end_date": "Bitiş tarihi", "due_date": "Son teslim",
     "progress": "İlerleme", "role": "Rol", "category": "Üyelik tipi",
+    # Site içeriği (ziyaretçi sitesi)
+    "text": "Metin", "href": "Bağlantı", "src": "Görsel", "logo": "Logo",
+    "photo": "Fotoğraf", "q": "Soru", "a": "Cevap", "year": "Yıl",
+    "result": "Sonuç", "tagline": "Kısa tanıtım", "visitorDetail": "Anlatım",
+    "body": "Yazı", "id": "Kısa ad", "label": "Düğme yazısı", "tag": "Tür",
+    "team": "Ekip", "instagram": "Instagram", "school": "Okul sayfası",
 }
 
 
@@ -540,6 +548,8 @@ app.include_router(plans_router, prefix="/api/v1")
 app.include_router(teams_router, prefix="/api/v1")
 app.include_router(chat_router, prefix="/api/v1")
 app.include_router(notes_router, prefix="/api/v1")
+app.include_router(kod_arena_router, prefix="/api/v1")
+app.include_router(site_content_router, prefix="/api/v1")
 # Vitrin modelleri: kullanici aginda GitHub'a erisilemiyorsa model
 # sunucudan gelir (bkz. app/api/v1/showroom.py).
 app.include_router(showroom_router, prefix="/api/v1")

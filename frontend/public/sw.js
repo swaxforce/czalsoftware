@@ -16,7 +16,7 @@
  * (eski amber palet). Ctrl+Shift+R yalnızca cache'i atlatıyordu.
  * Artık: sürüm otomatik artar + kabuk ağ-öncelikli.
  */
-const VERSION = 'klup-v14' // <-- Yeni dağıtımda bu değeri artır.
+const VERSION = 'klup-v15' // <-- Yeni dağıtımda bu değeri artır.
 const CACHE = VERSION
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/favicon.svg',
@@ -43,8 +43,12 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(request).then((hit) => hit || fetch(request).then((res) => {
-        const copy = res.clone()
-        caches.open(CACHE).then((c) => c.put(request, copy))
+        // Yeni sürümde silinmiş bir dosya istenirse sunucu index.html döner;
+        // onu .js diye saklamak uygulamayı kalıcı bozardı.
+        if (res.ok && !(res.headers.get('content-type') || '').includes('text/html')) {
+          const copy = res.clone()
+          caches.open(CACHE).then((c) => c.put(request, copy))
+        }
         return res
       })),
     )
@@ -54,12 +58,18 @@ self.addEventListener('fetch', (event) => {
   // döner; ağ yoksa (uçak modu) cache'li kabukla uygulama açılır.
   // Önceden cache-first idi: kullanıcı yeni dağıtımdan sonra bile eski
   // arayüzü görüyordu.
+  // Simülatör ve oda sayfaları ayrı HTML'dir: kabuğun yerine saklanırsa
+  // çevrimdışı açılışta uygulama yerine onlar gelirdi.
+  if (/^\/(sim|oda)\//.test(url.pathname)) return
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((res) => {
-          const copy = res.clone()
-          caches.open(CACHE).then((c) => c.put('/index.html', copy))
+          // Sunucu hata sayfası dönerse kabuk onunla ezilmesin.
+          if (res.ok) {
+            const copy = res.clone()
+            caches.open(CACHE).then((c) => c.put('/index.html', copy))
+          }
           return res
         })
         .catch(() => caches.match('/index.html').then((hit) => hit || caches.match('/'))),
