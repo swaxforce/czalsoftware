@@ -34,6 +34,24 @@ if(yol==='images')return new Promise(function(r){var f=n.body.get('dosya');var f
 if(m==='PUT'){var b=JSON.parse(n.body),v=(s[yol]||{version:0}).version;if(v!==b.version)return y({detail:'Bu bölümü az önce başka biri değiştirdi.'},409);s[yol]={data:b.data,version:v+1};localStorage.setItem(K,JSON.stringify(s));return y(s[yol])}
 if(m==='DELETE'){delete s[yol];localStorage.setItem(K,JSON.stringify(s));return y(null,204)}
 return y(s)}})()</script>
+<script>/* stok sahte sunucu */(function(){var o=window.fetch,urunler=null,har=[],gor={};
+function y(b,c){return Promise.resolve(new Response(JSON.stringify(b),{status:c||200,headers:{'Content-Type':'application/json'}}))}
+function yukle(t,i,n){return urunler?Promise.resolve():o.call(t,String(i.url||i).replace(/\/api\/v1\/.*/,'/api/v1/items'),{method:'GET'}).then(function(r){return r.json()}).then(function(l){urunler=l})}
+window.__har=har;window.fetch=function(i,n){var t=this,u=String(i.url||i),m=(n&&n.method)||'GET',yol=u.split('/api/v1')[1]||'';
+if(/[?]uye/.test(location.search)&&yol==='/auth/me')return o.call(t,i,n).then(function(r){return r.json()}).then(function(b){b.role='junior';return y(b)});
+if(!/^\/(items(\/\d+)?$|items\/low-stock|stock-movements)/.test(yol))return o.call(t,i,n);
+return yukle(t,i,n).then(function(){var x;
+if(m==='GET'&&yol==='/items')return y(urunler);
+if(m==='GET'&&yol==='/items/low-stock')return y(urunler.filter(function(a){return a.quantity<=a.min_quantity}));
+if(m==='GET'&&(x=yol.match(/^\/items\/(\d+)$/))){var b=urunler.find(function(a){return a.id==x[1]});return b?y(b):y({detail:'Ürün bulunamadı'},404)}
+if(m==='GET'&&yol.indexOf('/stock-movements')===0){x=yol.match(/item_id=(\d+)/);return y(har.filter(function(h){return !x||h.item_id==x[1]}).slice().reverse())}
+if(m==='POST'&&yol==='/stock-movements'){var p=JSON.parse(n.body),a=urunler.find(function(q){return q.id===p.item_id});
+return new Promise(function(r){setTimeout(r,500)}).then(function(){
+if(p.client_key&&gor[p.client_key])return y(gor[p.client_key],201);
+if(p.movement_type==='stock_out'&&p.quantity>a.quantity)return y({detail:'Stok miktarı yetersiz'},400);
+var once=a.quantity;a.quantity+=p.movement_type==='stock_in'?p.quantity:-p.quantity;
+var h={id:har.length+1,item_id:a.id,user_id:1,movement_type:p.movement_type,quantity:p.quantity,previous_quantity:once,new_quantity:a.quantity,reason:p.reason,timestamp:new Date().toISOString()};har.push(h);if(p.client_key)gor[p.client_key]=h;return y(h,201)})}
+return o.call(t,i,n)})}})()</script>
 <script>try{localStorage.setItem('access_token','demo')}catch(e){}</script>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -118,8 +136,8 @@ return y(s)}})()</script>
       } catch (e) { /* localStorage kapalıysa varsayılan koyu zemin kalır */ }
     </script>
     <style>html[data-theme=dark] body{color:#eef0fb;background:#04161b}html[data-theme=light] body{color:#151933;background:#f5f6fc}</style>
-    <script type="module" crossorigin src="./assets/index-Bd595Hks.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-oil57UXI.css">
+    <script type="module" crossorigin src="./assets/index-F8ULF0WQ.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DSxxpg1U.css">
   </head>
   <body>
     <div id="root"></div>
