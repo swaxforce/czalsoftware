@@ -43,15 +43,22 @@ def _resend_key() -> str:
     return (get_settings().RESEND_API_KEY or "").strip()
 
 
+def _gonderen(deger: str) -> str:
+    """Sağlayıcının gönderen adresi; boşsa SMTP_FROM yedeği."""
+    return (deger or get_settings().SMTP_FROM or "").strip()
+
+
 def active_provider() -> str:
     """Etkin e-posta sağlayıcısını döndürür: `apps_script` | `brevo` | `resend` | `smtp` | `none`."""
     if _webhook_url() and _webhook_secret():
         return "apps_script"
-    if _brevo_key():
-        return "brevo"
-    if _resend_key():
-        return "resend"
     settings = get_settings()
+    # Gönderen adresi olmayan anahtar mail gönderemez; "açık" sayılırsa kayıt
+    # olan herkesten hiç gelmeyecek bir doğrulama kodu istenir.
+    if _brevo_key() and _gonderen(settings.BREVO_FROM):
+        return "brevo"
+    if _resend_key() and _gonderen(settings.RESEND_FROM):
+        return "resend"
     host_raw = settings.SMTP_HOST or ""
     if not host_raw.strip() and "SMTP_HOST" in settings.model_fields_set:
         return "none"
@@ -327,6 +334,12 @@ async def send_mail_detailed(to: str, subject: str, body: str) -> tuple:
     """
     if not is_configured():
         logger.warning("E-posta kurulu degil; gonderilmedi (alici: %s)", to)
+        for anahtar, ad in ((_resend_key(), "RESEND_FROM"), (_brevo_key(), "BREVO_FROM")):
+            if anahtar:
+                return False, (
+                    f"{ad} boş: anahtar var ama gönderen adresi yok, bu yüzden mail çıkmıyor. "
+                    "En kolayı Gmail köprüsü: MAIL_WEBHOOK_URL ve MAIL_WEBHOOK_SECRET."
+                )
         return False, (
             "E-posta yapilandirmasi eksik. En kolay ucretsiz (telefon/kart/domain gerektirmeyen) "
             "ve Render uyumlu yol: docs/gmail-bridge.gs ile MAIL_WEBHOOK_URL + MAIL_WEBHOOK_SECRET "
@@ -346,7 +359,7 @@ async def send_mail_detailed(to: str, subject: str, body: str) -> tuple:
         return True, None
 
     # ── YOL 2: Brevo (HTTP) ── Özel domain şart değil, 300/gün ücretsiz.
-    if _brevo_key():
+    if active_provider() == "brevo":
         try:
             await asyncio.to_thread(_brevo_gonder, to, subject, body)
         except Exception as exc:
@@ -355,8 +368,8 @@ async def send_mail_detailed(to: str, subject: str, body: str) -> tuple:
         logger.info("E-posta gonderildi (Brevo) → %s", to)
         return True, None
 
-    # ── YOL 2: Resend (HTTP) ── Render ücretsiz planda çalışır.
-    if _resend_key():
+    # ── YOL 3: Resend (HTTP) ── Render ücretsiz planda çalışır.
+    if active_provider() == "resend":
         try:
             await asyncio.to_thread(_resend_gonder, to, subject, body)
         except Exception as exc:
@@ -367,7 +380,7 @@ async def send_mail_detailed(to: str, subject: str, body: str) -> tuple:
         logger.info("E-posta gonderildi (Resend) → %s", to)
         return True, None
 
-    # ── YOL 3: SMTP (Gmail/Brevo/Mailgun) ──
+    # ── YOL 4: SMTP (Gmail/Brevo/Mailgun) ──
     sender = (settings.SMTP_FROM or "").strip() or _smtp_user()
     message = EmailMessage()
     message["From"] = sender

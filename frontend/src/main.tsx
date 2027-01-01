@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { useOnline } from './hooks'
 import { STOK_SITESI } from './site'
+import { sifreJetonu } from './sifreJetonu'
 import { kayitliTema, temaKaydet, tersTema, type Tema } from './tema'
 import { Vitrin } from './vitrin/Vitrin'
 
@@ -75,12 +76,33 @@ const ciz = (icerik: React.ReactNode) => root.render(
   </StrictMode>,
 )
 
-if (STOK_SITESI || oku('access_token')) {
-  void paneliGetir().then((App) => ciz(<App />)).catch(() => ciz(
-    <p role="alert" style={{ padding: 24 }}>
-      Sayfa yüklenemedi. İnternet bağlantını kontrol edip <a href="/">yeniden dene</a>.
-    </p>,
-  ))
+const yuklenemedi = () => ciz(
+  <p role="alert" style={{ padding: 24 }}>
+    Sayfa yüklenemedi. İnternet bağlantını kontrol edip <a href="/">yeniden dene</a>.
+  </p>,
+)
+
+// Sunucu her adrese bu sayfayı verir. Var olmayan bir adreste ana sayfa çıkmasın:
+// vitrin "sayfa bulunamadı" der, stok sitesi kendi açılışına döner.
+const yol = window.location.pathname
+if (!yol.endsWith('/') && !yol.endsWith('/index.html') && !window.location.hash) {
+  window.history.replaceState(null, '', STOK_SITESI ? '/' : '/#/sayfa-yok')
+}
+
+const jeton = sifreJetonu(window.location.hash)
+if (jeton) {
+  void import('./panel/SifreYenile').then(({ SifreYenile }) => ciz(
+    <SifreYenile
+      jeton={jeton}
+      onGiris={() => {
+        // Jeton adreste ve geçmişte kalmasın.
+        window.history.replaceState(null, '', window.location.pathname)
+        void paneliGetir().then((App) => ciz(<App girisAcik />)).catch(yuklenemedi)
+      }}
+    />,
+  )).catch(yuklenemedi)
+} else if (STOK_SITESI || oku('access_token')) {
+  void paneliGetir().then((App) => ciz(<App />)).catch(yuklenemedi)
 } else {
   ciz(<Kok />)
   const bosta = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 2000))

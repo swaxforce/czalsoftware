@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 import hmac
 import logging
 import secrets
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import delete, func, select
@@ -95,17 +95,24 @@ async def _issue_verification_code(db: AsyncSession, user: User) -> str:
     return raw_code
 
 
+def _site_adresi() -> str:
+    return (settings.FRONTEND_URL or frontend_url() or "https://czal-software.onrender.com").rstrip("/")
+
+
 async def _send_verification_email(user: User, code: str) -> bool:
     return await send_mail(
         to=user.email,
-        subject="CZAL Software — Kulüp Envanter: E-posta doğrulama kodu",
+        subject="Kulüp sitesi doğrulama kodun (CZAL Software)",
         body=(
             f"Merhaba {user.full_name or user.username},\n\n"
-            "CZAL Software — Kulüp Envanter hesabını doğrulamak için "
-            f"aşağıdaki 6 haneli kodu gir ({VERIFY_CODE_TTL_MINUTES} dakika geçerli):\n\n"
+            f"Kulüp sitesindeki \"{user.username}\" üyeliğini doğrulamak için bu 6 haneli kodu gir "
+            f"({VERIFY_CODE_TTL_MINUTES} dakika geçerli):\n\n"
             f"    {code}\n\n"
+            f"Kod yalnız şu sitede geçer: {_site_adresi()}\n"
+            "Kod Arena'nın üyeliği ayrıdır, bu kod orada çalışmaz. "
+            "Yeni kod istersen önceki kod geçersiz olur.\n\n"
             "Bu kaydı sen yapmadıysan bu e-postayı yok sayabilirsin.\n\n"
-            "— CZAL Software — Kulüp Envanter"
+            "CZAL Software"
         ),
     )
 
@@ -339,6 +346,7 @@ async def verify_email(
 async def resend_verification(
     request: Request,
     payload: EmailVerificationResend,
+    background: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
     """Doğrulama kodunu yeniden gönderir (60 sn kullanıcı başı bekleme + sızıntısız yanıt)."""
@@ -374,7 +382,9 @@ async def resend_verification(
                 on_cooldown = True
         if not on_cooldown:
             code = await _issue_verification_code(db, user)
-            await _send_verification_email(user, code)
+            await db.refresh(user)
+            # Yanıttan sonra gider: bekleme süresi hesabın varlığını ele vermesin.
+            background.add_task(_send_verification_email, user, code)
 
     return {"message": _VERIFY_RESEND_SAME_ANSWER, "mail_enabled": True}
 
@@ -553,11 +563,29 @@ _RESET_SAME_ANSWER = (
     "Eğer bu hesap kayıtlıysa şifre sıfırlama bağlantısı gönderildi. "
     "Gelen kutunu (ve spam) kontrol et."
 )
+async def _sifre_maili_yeni_gitti(db: AsyncSession, user_id: int) -> bool:
+    """Bu üyeye son bir dakikada şifre maili gitti mi? Kutusu mailla doldurulamasın."""
+    son = (
+        await db.execute(
+            select(PasswordResetToken.created_at)
+            .where(PasswordResetToken.user_id == user_id)
+            .order_by(PasswordResetToken.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if son is None:
+        return False
+    if son.tzinfo is None:
+        son = son.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - son).total_seconds() < VERIFY_RESEND_COOLDOWN_SECONDS
+
+
 @router.post("/password-reset/request")
 @limiter.limit(settings.REGISTER_RATE_LIMIT)
 async def request_password_reset(
     request: Request,
     payload: PasswordResetRequest,
+    background: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
     """Şifre sıfırlama bağlantısı iste.
@@ -580,7 +608,7 @@ async def request_password_reset(
     # bilgi sizintisi degildir (ozellik belirtmemeyiz).
     if not mail_configured():
         return {"message": _RESET_SAME_ANSWER, "mail_enabled": False}
-    if user is not None:
+    if user is not None and not await _sifre_maili_yeni_gitti(db, user.id):
         raw_token, token_hash = generate_reset_token()
         # Kullanici birden fazla kez isterse eski (kullanilmayan) jetonlari
         # gecersizlestiriyoruz: yalnizca EN YENI jeton calisir.
@@ -603,18 +631,21 @@ async def request_password_reset(
             PasswordResetToken(user_id=user.id, token_hash=token_hash)
         )
         await db.commit()
-        base = (settings.FRONTEND_URL or frontend_url() or "https://czal-software.onrender.com").rstrip("/")
-        link = f"{base}/sifre-sifirla?token={raw_token}"
-        await send_mail(
+        await db.refresh(user)
+        # Jeton adresin # bölümünde: tarayıcı orayı sunucuya göndermez, kayıtlara düşmez.
+        link = f"{_site_adresi()}/#/sifre-yenile/{raw_token}"
+        # Yanıttan sonra gider: bekleme süresi hesabın varlığını ele vermesin.
+        background.add_task(
+            send_mail,
             to=user.email,
-            subject="CZAL Software — Kulüp Envanter: Şifre sıfırlama",
+            subject="Kulüp sitesi şifreni yenile (CZAL Software)",
             body=(
                 f"Merhaba {user.full_name or user.username},\n\n"
-                "CZAL Software — Kulüp Envanter hesabın için şifre sıfırlama bağlantısı istendi.\n\n"
-                f"Bağlantı ({RESET_TOKEN_TTL_MINUTES} dakika geçerli):\n{link}\n\n"
-                "Bu isteği sen yapmadıysan bu e-postayı yok sayabilirsin; "
-                "şifren değişmeyecek.\n\n"
-                "— CZAL Software — Kulüp Envanter"
+                f"Kulüp sitesindeki \"{user.username}\" üyeliğine yeni şifre belirlemek için "
+                f"bu bağlantıyı aç ({RESET_TOKEN_TTL_MINUTES} dakika geçerli, bir kez kullanılır):\n\n"
+                f"{link}\n\n"
+                "Bunu sen istemediysen hiçbir şey yapma, şifren değişmez.\n\n"
+                "CZAL Software"
             ),
         )
     return {"message": _RESET_SAME_ANSWER, "mail_enabled": True}
@@ -637,7 +668,7 @@ async def confirm_password_reset(
         await db.execute(
             select(PasswordResetToken).where(
                 PasswordResetToken.token_hash == token_hash
-            )
+            ).with_for_update()
         )
     ).scalar_one_or_none()
     # Jeton bulunamazsa, kullanılmışsa veya süresi dolmuşsa AYNI hata döner:
@@ -664,6 +695,8 @@ async def confirm_password_reset(
         raise HTTPException(status_code=400, detail="Hesap bulunamadı.")
     user.password_hash = get_password_hash(payload.new_password)
     user.must_change_password = False
+    # Bağlantı yalnız üyenin kutusuna gider; açan kişi adresin sahibidir.
+    user.email_verified = True
     # Jetonu tek kullanimlik yap.
     row.used_at = func.now()
     db.add(AuditLog(

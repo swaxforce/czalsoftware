@@ -2448,8 +2448,8 @@ html:has(.vt) {
   padding: 6px;
 }
 
-/* Tema düğmesi: LED, iki tel ve sökülüp takılan pil. */
-.vt .vt-pil {
+/* Tema düğmesi: LED, iki tel ve sökülüp takılan pil. Panelde ve girişte de var. */
+:is(.vt, .cz-top, .gr) .vt-pil {
   cursor: grab;
   touch-action: pan-y;
   -webkit-tap-highlight-color: transparent;
@@ -2464,7 +2464,7 @@ html:has(.vt) {
   padding: 0 4px;
   display: grid;
 }
-.vt .vt-pil.is-tutulan {
+:is(.vt, .cz-top, .gr) .vt-pil.is-tutulan {
   cursor: grabbing;
 }
 .vt-pil svg {
@@ -2501,7 +2501,7 @@ html:has(.vt) {
   stroke-width: 1.5;
 }
 .vt-pil__bant {
-  fill: var(--vt-coral);
+  fill: var(--vt-coral, #f39289);
 }
 .vt-pil__isaret {
   stroke: #fff;
@@ -2531,7 +2531,7 @@ html[data-motion="off"] .vt-pil :is(g, path) {
   transition: none !important;
 }
 @media (width<=860px) {
-  .vt .vt-pil {
+  :is(.vt, .cz-top, .gr) .vt-pil {
     width: 98px;
     height: 44px;
     margin-left: auto;
@@ -2558,7 +2558,7 @@ html[data-motion="off"] .vt-pil :is(g, path) {
   }
 }
 @media (width<=389px) {
-  .vt .vt-pil {
+  :is(.vt, .cz-top, .gr) .vt-pil {
     width: 80px;
     padding: 0;
   }
@@ -2579,7 +2579,7 @@ html[data-motion="off"] .vt-pil :is(g, path) {
     width: 32px;
     height: 32px;
   }
-  .vt .vt-pil {
+  :is(.vt, .cz-top, .gr) .vt-pil {
     width: 72px;
   }
   .vt .vt-nav .vt-login {

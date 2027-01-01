@@ -16,10 +16,10 @@
  * (eski amber palet). Ctrl+Shift+R yalnızca cache'i atlatıyordu.
  * Artık: sürüm otomatik artar + kabuk ağ-öncelikli.
  */
-const VERSION = 'klup-v15' // <-- Yeni dağıtımda bu değeri artır.
+const VERSION = 'klup-v16' // <-- Yeni dağıtımda bu değeri artır.
 const CACHE = VERSION
 const SHELL = [
-  '/', '/index.html', '/manifest.webmanifest', '/favicon.svg',
+  '/', '/index.html', '/manifest.webmanifest', '/favicon.png',
   '/icon-192.png', '/icon-512.png',
 ]
 self.addEventListener('install', (event) => {

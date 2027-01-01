@@ -321,6 +321,7 @@ def test_mail_active_provider_priority_and_brevo_sender(monkeypatch):
             BREVO_API_KEY="xkeysib-test",
             BREVO_FROM="CZAL Software <club@example.com>",
             RESEND_API_KEY="re_test",
+            RESEND_FROM="CZAL Software <onay@example.com>",
             SMTP_USER="u@example.com",
             SMTP_PASSWORD="pw",
         ),
@@ -334,6 +335,7 @@ def test_mail_active_provider_priority_and_brevo_sender(monkeypatch):
         lambda: Settings(
             BREVO_API_KEY="",
             RESEND_API_KEY="re_test",
+            RESEND_FROM="CZAL Software <onay@example.com>",
             SMTP_USER="u@example.com",
             SMTP_PASSWORD="pw",
         ),
@@ -404,6 +406,7 @@ def test_apps_script_webhook_priority_ssrf_and_contract(monkeypatch):
             MAIL_WEBHOOK_URL="https://script.google.com/macros/s/demo/exec",
             MAIL_WEBHOOK_SECRET="",
             BREVO_API_KEY="xkeysib-fallback",
+            BREVO_FROM="CZAL Software <club@example.com>",
         ),
     )
     assert mailer_mod.active_provider() == "brevo"
@@ -418,6 +421,7 @@ def test_apps_script_webhook_priority_ssrf_and_contract(monkeypatch):
             MAIL_WEBHOOK_FROM_NAME="CZAL Test",
             BREVO_API_KEY="xkeysib-test",
             RESEND_API_KEY="re_test",
+            RESEND_FROM="CZAL Software <onay@example.com>",
             SMTP_USER="u@example.com",
             SMTP_PASSWORD="pw",
         ),

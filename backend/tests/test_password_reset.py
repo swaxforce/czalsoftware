@@ -108,7 +108,7 @@ async def test_token_is_stored_hashed_never_raw(monkeypatch):
             rows = (await db.execute(select(PasswordResetToken))).scalars().all()
             assert len(rows) == 1, "jeton olusmadi"
             stored = rows[0].token_hash
-            raw = (captured["link"].split("token=")[1].split()[0])
+            raw = (captured["link"].split("/#/sifre-yenile/")[1].split()[0])
             # Ham jeton e-postada olmali, veritabaninda OZETI olmali.
             assert stored != raw
             assert len(stored) == 64  # sha256 hex
@@ -146,7 +146,7 @@ async def test_full_reset_flow_changes_password_and_token_is_single_use(monkeypa
 
         # 1) Baglanti iste
         await client.post("/api/v1/auth/password-reset/request", json={"identifier": "akistest"})
-        raw = (captured["link"].split("token=")[1].split()[0])
+        raw = (captured["link"].split("/#/sifre-yenile/")[1].split()[0])
 
         # 2) Yeni sifre belirle
         done = await client.post(
@@ -263,6 +263,9 @@ def test_resend_anahtari_varken_smtp_bilgisi_gerekmez(monkeypatch):
 
     Aksi halde kullanıcı Render'da engellenen Gmail'i kullanmaya çalışır.
     """
+    from app.core.config import Settings
+
+    monkeypatch.setattr(mailer_mod, "get_settings", lambda: Settings(RESEND_FROM="CZAL <onay@example.com>"))
     monkeypatch.setattr(mailer_mod, "_resend_key", lambda: "re_123")
     monkeypatch.setattr(mailer_mod, "_smtp_user", lambda: "")
     monkeypatch.setattr(mailer_mod, "_smtp_password", lambda: "")
@@ -308,6 +311,7 @@ def test_resend_http_hatasi_yonetime_yansir(monkeypatch):
         lambda: Settings(RESEND_API_KEY="re_bad", RESEND_FROM="KLUP <a@b.com>"),
     )
     monkeypatch.setattr(mailer_mod, "_resend_key", lambda: "re_bad")
+    monkeypatch.setattr(mailer_mod, "_gonderen", lambda deger: deger or "onay@example.com")
     monkeypatch.setattr(httpx_mod, "post", lambda *a, **k: _Yanit())
     with pytest.raises(mailer_mod.ResendError) as exc:
         mailer_mod._resend_gonder("kime@example.com", "konu", "govde")
@@ -321,6 +325,7 @@ async def test_resend_anahtari_varken_smtp_baglanmaz(monkeypatch):
         raise AssertionError("SMTP denendi ama Resend anahtarı vardı")
 
     monkeypatch.setattr(mailer_mod, "_resend_key", lambda: "re_ok")
+    monkeypatch.setattr(mailer_mod, "_gonderen", lambda deger: deger or "onay@example.com")
     monkeypatch.setattr(mailer_mod, "_resend_gonder", lambda *a: None)
     monkeypatch.setattr(mailer_mod, "_deliver_via_smtp", _patlama)
     ok, hata = await mailer_mod.send_mail_detailed("kime@example.com", "konu", "govde")
@@ -335,6 +340,7 @@ async def test_resend_hatasi_kullanici_akisini_kirmaz(monkeypatch):
         raise mailer_mod.ResendError("Resend reddetti (HTTP 401)")
 
     monkeypatch.setattr(mailer_mod, "_resend_key", lambda: "re_bad")
+    monkeypatch.setattr(mailer_mod, "_gonderen", lambda deger: deger or "onay@example.com")
     monkeypatch.setattr(mailer_mod, "_resend_gonder", _hata)
     ok, hata = await mailer_mod.send_mail_detailed("kime@example.com", "konu", "govde")
     assert ok is False
@@ -448,3 +454,59 @@ async def test_parola_hatasi_ayni_akista_kullaniciya_500_gitmez(monkeypatch):
         )
         assert response.status_code == 200, response.text
         assert "Eğer bu hesap kayıtlıysa" in response.json()["message"]
+
+
+@pytest.mark.asyncio
+async def test_gondereni_olmayan_resend_anahtari_mail_acik_saydirmaz(monkeypatch):
+    """Canlıda görüldü: RESEND_API_KEY dolu, RESEND_FROM boş. "Açık" sayılınca
+    kayıt olanlardan hiç gelmeyecek bir doğrulama kodu isteniyordu."""
+    from app.core import config as config_mod
+    from app.core.config import Settings
+
+    ayar = Settings(RESEND_API_KEY="re_x", RESEND_FROM="", SMTP_FROM="", SMTP_USER="", SMTP_PASSWORD="")
+    monkeypatch.setattr(mailer_mod, "get_settings", lambda: ayar)
+    monkeypatch.setattr(config_mod, "get_settings", lambda: ayar)
+    assert mailer_mod.active_provider() == "none"
+    assert config_mod.email_verification_required() is False
+    ok, neden = await mailer_mod.send_mail_detailed("kime@example.com", "konu", "govde")
+    assert ok is False and "RESEND_FROM" in neden
+
+
+async def test_sifre_maili_dakikada_bir_gider_ve_hesabin_varligini_soylemez(monkeypatch):
+    from app.core.security import get_password_hash
+    from app.db.session import AsyncSessionLocal
+    from app.models.user import User
+
+    giden = []
+
+    async def fake_send_mail(to, subject, body):
+        giden.append((to, body))
+        return True
+
+    monkeypatch.setattr("app.api.v1.auth.send_mail", fake_send_mail)
+    monkeypatch.setattr("app.api.v1.auth.mail_configured", lambda: True)
+    async with _client() as client:
+        async with AsyncSessionLocal() as db:
+            db.add(User(
+                username="sikayetci", email="sikayetci@example.com", role="junior", active=True,
+                password_hash=get_password_hash("StrongPass123"), email_verified=False,
+            ))
+            await db.commit()
+        yol = "/api/v1/auth/password-reset/request"
+        var = await client.post(yol, json={"identifier": "SIKAYETCI@example.com"})
+        tekrar = await client.post(yol, json={"identifier": "sikayetci"})
+        yok = await client.post(yol, json={"identifier": "boyle-biri-yok"})
+        assert var.json() == tekrar.json() == yok.json()
+        assert [to for to, _ in giden] == ["sikayetci@example.com"]
+
+        jeton = giden[0][1].split("/#/sifre-yenile/")[1].split()[0]
+        onay = await client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={"token": jeton, "new_password": "YepyeniSifre456!"},
+        )
+        assert onay.status_code == 200, onay.text
+        # Bağlantı kutusuna geldi: adres de doğrulanmış olur, girişte kod istenmez.
+        giris = await client.post(
+            "/api/v1/auth/login", data={"username": "sikayetci", "password": "YepyeniSifre456!"},
+        )
+        assert giris.status_code == 200, giris.text

@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 
@@ -14,6 +14,9 @@ const stokSitesi = (): Plugin => ({
   name: 'stok-sitesi',
   transformIndexHtml: { order: 'pre', handler: () => readFileSync(new URL('./stok.html', import.meta.url), 'utf8') },
   closeBundle() {
+    // Üyelere özel site: arama motoru gezmesin, ana sitenin haritası da burada durmasın.
+    writeFileSync(new URL('./dist/robots.txt', import.meta.url), 'User-agent: *\nDisallow: /\n')
+    rmSync(new URL('./dist/sitemap.xml', import.meta.url), { force: true })
     for (const klasor of ['sim', 'oda']) {
       rmSync(new URL(`./dist/${klasor}`, import.meta.url), { recursive: true, force: true })
     }

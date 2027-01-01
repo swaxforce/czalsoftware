@@ -1,0 +1,229 @@
+/* Stokta QR: okutulan ürün, kamera ve etiketler. */
+.modal.qs {
+  width: min(100%, 400px);
+  border-radius: 22px !important;
+  padding: 24px !important;
+}
+.modal.qs h2 {
+  font: 700 24px/1.15 var(--cz-head);
+  color: var(--c-ink);
+  overflow-wrap: anywhere;
+  margin: 0 36px 6px 0;
+}
+.qs p {
+  margin: 0;
+}
+.qs .qs-sayi {
+  color: var(--c-ink-2);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 17px;
+  display: flex;
+}
+.qs-sayi strong {
+  font: 700 46px/1 var(--cz-head);
+  color: var(--c-ink);
+  font-variant-numeric: tabular-nums;
+}
+.qs-sayi em {
+  color: var(--c-warning);
+  margin-left: auto;
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 600;
+}
+.qs .qs-not,
+.qs .qs-son {
+  color: var(--c-ink-2);
+  margin-top: 14px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.qs .qs-son {
+  border-top: 1px solid var(--c-line);
+  padding-top: 14px;
+}
+.qs .qs-hata,
+.qs .qs-oldu {
+  border-radius: 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.qs .qs-hata {
+  color: var(--c-ink);
+  background: color-mix(in srgb, var(--c-danger) 18%, var(--c-surface));
+}
+.qs .qs-oldu {
+  color: var(--c-ink);
+  background: color-mix(in srgb, var(--c-success) 20%, var(--c-surface));
+}
+.qs-adet {
+  background: var(--c-surface-2);
+  border-radius: 16px;
+  grid-template-columns: 60px 1fr 60px;
+  align-items: center;
+  margin-top: 18px;
+  padding: 6px;
+  display: grid;
+}
+.qs-adet output {
+  text-align: center;
+  font: 700 30px/1 var(--cz-head);
+  color: var(--c-ink);
+  font-variant-numeric: tabular-nums;
+}
+.modal.qs :is(.qs-adet, .qs-dugmeler) button {
+  min-height: 52px;
+  color: var(--c-ink);
+  background: var(--c-surface-3);
+  font: 600 16px/1.2 var(--font-sans);
+  box-shadow: none;
+  border: 0;
+  border-radius: 12px;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  padding: 0 16px;
+  display: inline-flex;
+}
+.qs-dugmeler {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+  display: flex;
+}
+.qs-dugmeler button {
+  flex: 1 1 130px;
+}
+.modal.qs .qs-dugmeler .qs-ana {
+  color: var(--cz-coral-ink);
+  background: var(--cz-coral);
+  flex-grow: 2;
+}
+.modal.qs :is(.qs-adet, .qs-dugmeler) button:focus-visible {
+  outline: 3px solid var(--c-ink);
+  outline-offset: 2px;
+}
+.qs-kamera {
+  aspect-ratio: 1;
+  background: #04161b;
+  border-radius: 18px;
+  margin-top: 12px;
+  position: relative;
+  overflow: hidden;
+}
+.qs-kamera video {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.qs-kamera span {
+  pointer-events: none;
+  border: 3px solid #fff;
+  border-radius: 20px;
+  position: absolute;
+  inset: 18%;
+  box-shadow: 0 0 0 999px #04161b73;
+}
+.qs figure {
+  margin: 0;
+}
+.qs-kod figure {
+  width: fit-content;
+  margin: 16px auto 0;
+}
+.qs :is(.qs-kod, .qs-kodlar) svg {
+  border-radius: 12px;
+  display: block;
+}
+.qs-kodlar {
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 14px 10px;
+  max-height: 46dvh;
+  margin-top: 14px;
+  display: grid;
+  overflow-y: auto;
+}
+.qs-kodlar figcaption {
+  color: var(--c-ink-2);
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+/* Üst bardaki okutma düğmesi: stok sitesinin her sayfasında. */
+.cz-top .topbar-actions .qs-ac {
+  min-height: 44px;
+  color: var(--cz-coral-ink);
+  background: var(--cz-coral);
+  font: 600 15px/1 var(--font-sans);
+  white-space: nowrap;
+  box-shadow: none;
+  border: 0;
+  border-radius: 12px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  display: inline-flex;
+}
+@media (width<=640px) {
+  .cz-top .topbar-actions .qs-ac {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+  .qs-ac span {
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    position: absolute;
+    overflow: hidden;
+  }
+}
+
+.et-kagit {
+  display: none;
+}
+@media print {
+  body:has(.et-kagit) > :not(.et-kagit) {
+    display: none !important;
+  }
+  .et-kagit {
+    color: #000;
+    background: #fff;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4mm;
+    display: grid;
+  }
+  .et {
+    break-inside: avoid;
+    border: 1px dashed #999;
+    border-radius: 2mm;
+    align-items: center;
+    gap: 2mm;
+    padding: 2mm;
+    font-family: system-ui, sans-serif;
+    display: flex;
+  }
+  .et svg {
+    flex: none;
+    width: 24mm;
+    height: 24mm;
+  }
+  .et strong,
+  .et span {
+    overflow-wrap: anywhere;
+    font-size: 10pt;
+    line-height: 1.25;
+    display: block;
+  }
+  .et span {
+    font-size: 8pt;
+  }
+}

@@ -2,6 +2,7 @@ from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, require_admin_or_yetkili
@@ -61,6 +62,18 @@ async def _create_movement(
     if item is None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı")
 
+    # Ürün satırı kilitliyken bakılır: aynı onayın iki isteği sıraya girer,
+    # ikincisi stoğa dokunmadan ilkinin sonucunu alır.
+    if payload.client_key:
+        onceki = (
+            await db.execute(
+                select(StockMovement).where(StockMovement.client_key == payload.client_key)
+            )
+        ).scalar_one_or_none()
+        if onceki is not None:
+            _ayni_istek_mi(onceki, item_id, payload, current_user)
+            return onceki
+
     previous_quantity = item.quantity
     if payload.movement_type is StockMovementType.STOCK_IN:
         new_quantity = previous_quantity + payload.quantity
@@ -81,6 +94,7 @@ async def _create_movement(
         previous_quantity=previous_quantity,
         new_quantity=new_quantity,
         reason=payload.reason,
+        client_key=payload.client_key,
     )
     db.add(movement)
     db.add(
@@ -98,9 +112,30 @@ async def _create_movement(
             },
         )
     )
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        # Aynı anahtar aynı anda başka bir ürün için yazıldı.
+        await db.rollback()
+        raise HTTPException(status_code=409, detail=_ANAHTAR_KULLANILDI) from exc
     await db.refresh(movement)
     return movement
+
+
+_ANAHTAR_KULLANILDI = "Bu işlem anahtarı başka bir harekette kullanıldı"
+
+
+def _ayni_istek_mi(
+    onceki: StockMovement, item_id: int, payload: StockMovementCreate, user: User
+) -> None:
+    """Anahtar başka bir hareketinse 409: yanlış ürün "düşürüldü" görünmesin."""
+    if (
+        onceki.item_id != item_id
+        or onceki.user_id != user.id
+        or onceki.movement_type is not payload.movement_type
+        or onceki.quantity != payload.quantity
+    ):
+        raise HTTPException(status_code=409, detail=_ANAHTAR_KULLANILDI)
 
 
 @router.get("", response_model=List[StockMovementRead])

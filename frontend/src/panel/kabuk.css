@@ -65,6 +65,57 @@
   --cz-card: #122a35;
   --cz-card-line: #1f3d4a;
 }
+/* Açık tema: ana sitenin petrol tonları (bkz. index.css, .vt). */
+:root:not([data-theme="dark"]) {
+  --c-bg: #f4f8f8;
+  --c-surface-2: #eef4f5;
+  --c-surface-3: #e0ebec;
+  --c-line: #d3e2e4;
+  --c-line-strong: #b4cbcf;
+  --c-ink: #12323a;
+  --c-ink-2: #34535b;
+  --c-muted: #55727a;
+  --c-faint: #7b959b;
+  --c-primary: #0e6a7a;
+  --c-primary-hover: #0a5361;
+  --c-primary-soft: #e0eff1;
+  --c-primary-line: #a9ccd2;
+  --c-primary-rgb: 14 106 122;
+  --cz-side-ink: #12323a;
+  --cz-side-muted: #55727a;
+  --cz-side-active: #e0eff1;
+  --cz-side-active-ink: #0c5563;
+  --cz-card-line: #d3e2e4;
+}
+/* Stok sitesi ana siteyle aynı yazı tipini ve koyu tonları kullanır. */
+:root[data-site="stok"] {
+  --font-sans: "Red Hat Text", system-ui, sans-serif;
+  --cz-head: "Red Hat Display", system-ui, sans-serif;
+}
+:root[data-site="stok"][data-theme="dark"] {
+  --c-bg: #071f27;
+  --c-surface: #0f303a;
+  --c-surface-2: #13363f;
+  --c-surface-3: #1b434e;
+  --c-line: #23464f;
+  --c-line-strong: #33606b;
+  --c-ink: #e6f0f1;
+  --c-ink-2: #bcd2d6;
+  --c-muted: #94b0b6;
+  --bg: #071f27;
+  --card: #0f303a;
+  --panel: #0f303a;
+  --surface: #0f303a;
+  --paper: #0b2730;
+  --line: #23464f;
+  --line-strong: #33606b;
+  --bg-soft: #13363f;
+  --surface-soft: #13363f;
+  --cz-side-bg: #04161b;
+  --cz-side-active: #12404c;
+  --cz-card: #0f303a;
+  --cz-card-line: #23464f;
+}
 :root[data-theme="dark"] .primary-button,
 :root[data-theme="dark"] .chat-fab {
   color: var(--cz-coral-ink) !important;
@@ -356,6 +407,52 @@
 .cz-menu .cz-menu__danger,
 .cz-menu .cz-menu__danger svg {
   color: var(--c-danger);
+}
+.cz-menu__pil {
+  min-height: 48px;
+  color: var(--c-ink-2);
+  justify-content: space-between;
+  align-items: center;
+  padding-left: 10px;
+  font-size: 14px;
+  display: flex;
+}
+.cz-menu .vt-pil:not(#_) {
+  width: 98px;
+  height: 44px;
+  margin: 0;
+  padding: 0 4px;
+}
+.cz-menu :is(button, a):not(.vt-pil):not(#_) {
+  font-size: 15px;
+}
+/* En dar telefonda başlık sığsın: stok araması zaten sayfanın içinde. */
+@media (width<=400px) {
+  :root[data-site="stok"] .cz-top .topbar-actions > .more-btn {
+    display: none;
+  }
+}
+:root[data-theme="dark"] .cz-top .notice-count.warn {
+  color: #2b0f0b;
+}
+:root:not([data-theme="dark"]) .admin-tabgroup-title {
+  color: var(--c-muted) !important;
+}
+/* Dar üst barda yer yok; pil orada profil menüsünün içinde. */
+@media (width<=760px) {
+  .cz-top .topbar-actions > .vt-pil {
+    display: none;
+  }
+}
+/* Açık temada pil açık zemin üstünde: teller koyulaşır. */
+:root:not([data-theme="dark"]) .cz-top .vt-pil :is(.vt-pil__tel, .vt-pil__isin) {
+  stroke: #b27a00;
+}
+:root:not([data-theme="dark"]) .cz-top .vt-pil .vt-pil__led {
+  stroke: #b27a00;
+}
+:root:not([data-theme="dark"]) .cz-top .vt-pil :is(.vt-pil__taban, .vt-pil__uc) {
+  fill: #5e7883;
 }
 @keyframes cz-pop {
   0% {

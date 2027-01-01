@@ -603,6 +603,9 @@
 .cl-chip--lock {
   color: var(--cl-coral);
 }
+:root:not([data-theme="dark"]) .cl-chip--lock {
+  color: var(--c-danger);
+}
 .cl-status {
   color: var(--c-muted);
   align-items: center;
@@ -1180,6 +1183,9 @@
 .gr .gr-back:hover {
   background: #d5e5e7;
 }
+.gr .gr-back {
+  white-space: nowrap;
+}
 a.gr-back {
   align-items: center;
   text-decoration: none;
@@ -1452,6 +1458,22 @@ a.gr-back {
   color: #46636a;
   opacity: 1;
 }
+.gr .gr-unut {
+  color: var(--gr-petrol);
+  min-height: 44px;
+  box-shadow: none;
+  text-underline-offset: 4px;
+  background: 0 0;
+  border: 0;
+  justify-self: center;
+  margin-top: -6px;
+  padding: 0 12px;
+  font:
+    600 16px/1 Red Hat Text,
+    system-ui,
+    sans-serif;
+  text-decoration: underline;
+}
 .gr-side {
   background: var(--gr-night);
   color: #fff;
@@ -1538,6 +1560,86 @@ a.gr-back {
   }
   .gr form {
     animation: 0.28s cubic-bezier(0.22, 0.8, 0.24, 1) gr-gel;
+  }
+}
+@media (width<=480px) {
+  .gr .gr-top {
+    gap: 8px;
+    padding: 14px 16px;
+  }
+  .gr .gr-brand {
+    flex: 0 1 auto;
+    gap: 9px;
+    font-size: 17px;
+    line-height: 1.1;
+  }
+  .gr .gr-top .vt-pil {
+    width: 80px;
+    margin-left: auto;
+    padding: 0;
+  }
+  .gr .gr-top .gr-back {
+    padding: 0 0 0 6px;
+    font-size: 15px;
+  }
+}
+/* Giriş ekranının koyu hali: ziyaretçi pili söktüyse burada da sökük. */
+.gr--koyu {
+  --gr-ink: #e6f0f1;
+  --gr-ink-2: #a8c1c6;
+  --gr-petrol: #6fc6d5;
+  color-scheme: dark;
+  background: #071f27;
+}
+.gr--koyu :is(.gr-back, .gr-alt, .email-verify-actions button):not(#_) {
+  color: #cfe9ee;
+  background: #17424e;
+}
+.gr--koyu :is(.gr-back, .gr-alt, .email-verify-actions button):not(#_):hover,
+.gr--koyu .password-toggle:not(#_):hover {
+  background: #1f5361;
+}
+.gr--koyu .gr-switch {
+  background: #0f303a;
+}
+.gr--koyu .gr-switch button[aria-pressed="true"]:not(#_) {
+  background: #1f5361;
+}
+.gr--koyu form :is(input, select):not(#_) {
+  background-color: #0f303a !important;
+  border-color: #4f7680 !important;
+}
+.gr--koyu form :is(input, select):not(#_):focus {
+  border-color: var(--gr-petrol) !important;
+  outline-color: #2b6572 !important;
+}
+.gr--koyu form input:not(#_)::placeholder {
+  color: #86a3ab;
+}
+.gr--koyu :is(.gr-note, .success-note):not(#_) {
+  color: #cfe9ee;
+  background: #17424e;
+}
+.gr--koyu :is(.gr-note--bad, .error):not(#_) {
+  color: #ffd9d2;
+  background: #5a2a22;
+}
+.gr--koyu .hint.warning:not(#_) {
+  color: #ffd774;
+}
+.gr--koyu .pw-bars span:not(.on):not(.active) {
+  background: #234650;
+}
+@media (width<=860px) {
+  .gr--koyu {
+    background: var(--gr-night);
+  }
+  .gr--koyu .gr-sheet {
+    background: #0b2730;
+  }
+  .gr--koyu .gr-main .gr-top .gr-back:not(#_),
+  .gr--koyu .gr-main .gr-top .gr-back:not(#_):hover {
+    background: 0 0;
   }
 }
 @keyframes gr-gel {

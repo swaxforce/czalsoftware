@@ -135,3 +135,69 @@ async def test_stock_write_requires_senior_or_admin():
             headers=senior,
         )
         assert allowed.status_code == 201, allowed.text
+
+
+def _qr_cikisi(item_id: int, anahtar: str, adet: int = 1) -> dict:
+    return {
+        "item_id": item_id,
+        "movement_type": "stock_out",
+        "quantity": adet,
+        "reason": "QR ile stok çıkışı",
+        "client_key": anahtar,
+    }
+
+
+@pytest.mark.asyncio
+async def test_qr_ile_ayni_onay_stogu_bir_kez_dusurur():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yetkili = await register(client, "qryetkili", "senior")
+        item_id = (
+            await client.post("/api/v1/items", json={"name": "QR servo", "quantity": 3}, headers=yetkili)
+        ).json()["id"]
+        yol = "/api/v1/stock-movements"
+
+        ilk = await client.post(yol, json=_qr_cikisi(item_id, "okutma-0001"), headers=yetkili)
+        tekrar = await client.post(yol, json=_qr_cikisi(item_id, "okutma-0001"), headers=yetkili)
+        assert ilk.status_code == tekrar.status_code == 201
+        assert tekrar.json()["id"] == ilk.json()["id"]
+        assert ilk.json()["new_quantity"] == 2
+        assert ilk.json()["user_id"]
+
+        async def adet() -> int:
+            return (await client.get(f"/api/v1/items/{item_id}", headers=yetkili)).json()["quantity"]
+
+        assert await adet() == 2
+        # Aynı anahtar başka miktarla gelirse sessizce "oldu" denmez.
+        assert (
+            await client.post(yol, json=_qr_cikisi(item_id, "okutma-0001", 2), headers=yetkili)
+        ).status_code == 409
+        # Yeni okutma yeni harekettir.
+        assert (
+            await client.post(yol, json=_qr_cikisi(item_id, "okutma-0002"), headers=yetkili)
+        ).status_code == 201
+        # Sıfırın altına inmez ve reddedilen istek sayıyı değiştirmez.
+        assert (
+            await client.post(yol, json=_qr_cikisi(item_id, "okutma-0003", 2), headers=yetkili)
+        ).status_code == 400
+        assert await adet() == 1
+        hareketler = (await client.get(f"{yol}?item_id={item_id}", headers=yetkili)).json()
+        assert len(hareketler) == 2
+
+
+@pytest.mark.asyncio
+async def test_qr_ile_dusurmek_giris_ve_yetki_ister():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yetkili = await register(client, "qryetkili2", "senior")
+        uye = await register(client, "qruye", "junior")
+        item_id = (
+            await client.post("/api/v1/items", json={"name": "QR sensör", "quantity": 4}, headers=yetkili)
+        ).json()["id"]
+        govde = _qr_cikisi(item_id, "okutma-yetkisiz")
+        assert (await client.post("/api/v1/stock-movements", json=govde)).status_code == 401
+        assert (
+            await client.post("/api/v1/stock-movements", json=govde, headers=uye)
+        ).status_code == 403
+        kalan = await client.get(f"/api/v1/items/{item_id}", headers=uye)
+        assert kalan.json()["quantity"] == 4
