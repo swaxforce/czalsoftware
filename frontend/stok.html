@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr" data-theme="dark">
+<html lang="tr" data-theme="dark" data-site="stok">
   <!-- Stok sitesinin sayfası (`npm run build:stok`). Derlenince index.html olur;
        bkz. vite.config.ts. Ana sitenin sayfası index.html. -->
   <head>
@@ -20,13 +20,13 @@
     <meta name="description" content="CZAL Software üyeleri için parça, ödünç ve bakım takibi." />
     <script>
       try {
-        var t = localStorage.getItem('theme');
+        var t = localStorage.getItem('tema') || (localStorage.getItem('theme') === 'light' ? 'light' : 'dark');
         document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
       } catch (e) { /* localStorage kapalıysa varsayılan koyu tema kalır */ }
     </script>
     <style>
       html[data-theme='dark'] body { background: #04161b; color: #eef0fb; }
-      html[data-theme='light'] body { background: #f5f6fc; color: #151933; }
+      html[data-theme='light'] body { background: #f4f8f8; color: #12323a; }
     </style>
   </head>
   <body>

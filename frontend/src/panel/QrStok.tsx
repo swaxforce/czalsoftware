@@ -117,7 +117,7 @@ export function OkutulanUrun({ id, staff, request, userName, onDegisti, onBaska,
           <div className="qs-dugmeler">
             <button type="button" className="qs-ana" onClick={onBaska}>
               <Icon name="qr" size={20} />
-              Başka etiket okut
+              Başka okut
             </button>
             {durum !== 'geriAlindi' && (
               <button type="button" disabled={durum === 'gidiyor'} onClick={() => void geriAl()}>
