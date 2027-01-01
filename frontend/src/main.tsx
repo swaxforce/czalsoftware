@@ -82,6 +82,13 @@ const yuklenemedi = () => ciz(
   </p>,
 )
 
+// Sunucu her adrese bu sayfayı verir. Var olmayan bir adreste ana sayfa çıkmasın:
+// vitrin "sayfa bulunamadı" der, stok sitesi kendi açılışına döner.
+const yol = window.location.pathname
+if (!yol.endsWith('/') && !yol.endsWith('/index.html') && !window.location.hash) {
+  window.history.replaceState(null, '', STOK_SITESI ? '/' : '/#/sayfa-yok')
+}
+
 const jeton = sifreJetonu(window.location.hash)
 if (jeton) {
   void import('./panel/SifreYenile').then(({ SifreYenile }) => ciz(

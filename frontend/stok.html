@@ -4,7 +4,8 @@
        bkz. vite.config.ts. Ana sitenin sayfası index.html. -->
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="manifest" href="/stok.webmanifest" />
     <meta name="theme-color" content="#04161b" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -18,6 +19,11 @@
     <meta name="robots" content="noindex" />
     <title>CZAL Stok | Parça ve ödünç takibi</title>
     <meta name="description" content="CZAL Software üyeleri için parça, ödünç ve bakım takibi." />
+    <!-- Etiket bağlantısı sohbete atılınca çıkan kart. -->
+    <meta property="og:title" content="CZAL Stok" />
+    <meta property="og:description" content="CZAL Software üyeleri için parça, ödünç ve bakım takibi." />
+    <meta property="og:image" content="https://czal-software.onrender.com/paylasim.jpg" />
+    <meta property="og:locale" content="tr_TR" />
     <script>
       try {
         var t = localStorage.getItem('tema') || (localStorage.getItem('theme') === 'light' ? 'light' : 'dark');

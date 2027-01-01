@@ -10,7 +10,6 @@
     "build:stok": "tsc -b && VITE_SITE=stok vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "icons": "node scripts/make-icons.mjs",
     "test": "vitest run"
   },
   "dependencies": {
