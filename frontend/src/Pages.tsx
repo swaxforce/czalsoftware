@@ -13,6 +13,7 @@ import { NAV_GROUPS, type View } from './Sidebar'
 import { STOK_SITESI, stokAdresi } from './site'
 import { DahaMenusu } from './panel/DahaMenusu'
 import { gunEtiketi, gunFarki, tariheCevir } from './panel/tarih'
+import { SayfaHatasi } from './panel/SayfaHatasi'
 // three.js + drei ~600KB'dır; KULLANICI SAYFASI AÇILANA KADAR İNDİRİLMEZ.
 // Bu yüzden vitrin görünümü `React.lazy` ile ayrı parçaya (chunk) konur.
 const ModelViewer = lazy(() => import('./ModelViewer'))
@@ -600,13 +601,23 @@ export function ShowroomPage({
 
       <div className="showroom-stage panel">
         <Suspense fallback={<p className="muted showroom-loading">3B sahne yükleniyor…</p>}>
-          <ModelViewer
-            url={model.url}
-            width="100%"
-            height="min(62vh, 520px)"
-            autoFrame
-            {...SHOWROOM_VIEWER_PROPS}
-          />
+          <SayfaHatasi
+            key={model.url}
+            yedek={
+              <p className="muted showroom-loading" role="alert">
+                Bu cihazda 3B görüntü açılamadı. Başka bir tarayıcıda ya da tarayıcının
+                donanım hızlandırmasını açarak dene.
+              </p>
+            }
+          >
+            <ModelViewer
+              url={model.url}
+              width="100%"
+              height="min(62vh, 520px)"
+              autoFrame
+              {...SHOWROOM_VIEWER_PROPS}
+            />
+          </SayfaHatasi>
         </Suspense>
       </div>
 
