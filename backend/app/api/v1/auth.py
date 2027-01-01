@@ -37,7 +37,7 @@ from app.models.note import Note
 from app.models.user import User, UserRole
 from app.schemas.auth import Token, TokenData, RefreshTokenRequest
 from app.schemas.user import (
-    DirectoryEntry, UserCreate, UserRead, UserReadWithTokens, UserUpdate,
+    DirectoryEntry, OwnAccountUpdate, UserCreate, UserRead, UserReadWithTokens, UserUpdate,
     PasswordResetRequest, PasswordResetConfirm,
     EmailVerificationConfirm, EmailVerificationResend,
     MailTestRequest,
@@ -680,7 +680,7 @@ async def get_me(current_user: User = Depends(get_own_account)):
     return UserRead.model_validate(current_user)
 @router.put("/me", response_model=UserRead)
 async def update_me(
-    payload: UserUpdate,
+    payload: OwnAccountUpdate,
     current_user: User = Depends(get_own_account),
     db: AsyncSession = Depends(get_db),
 ):
@@ -693,6 +693,17 @@ async def update_me(
     data.pop("is_owner", None)
     data.pop("email_verified", None)
     new_password = data.pop("password", None)
+    current_password = data.pop("current_password", None)
+    new_email = data.get("email")
+    email_changes = bool(new_email) and new_email.strip().lower() != (current_user.email or "").lower()
+    # Acik unutulan bir oturum hesabi ele gecirmeye yetmesin. Ortak sifreden
+    # cikan uye az once giris yaptigi icin yeniden sorulmaz.
+    if (new_password or email_changes) and not current_user.must_change_password:
+        if not current_password or not verify_password(current_password, current_user.password_hash):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Şifreni ya da e-postanı değiştirmek için mevcut şifreni doğru yaz.",
+            )
     if current_user.must_change_password and not new_password:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -305,8 +305,8 @@ async def test_update_me_rejects_weak_password():
             data={"username": "weakme", "password": "StrongPass123!"},
         )
         h = {"Authorization": f"Bearer {tok.json()['access_token']}"}
-        r = await client.put("/api/v1/auth/me", json={"password": "password"}, headers=h)
-        assert r.status_code == 400
+        r = await client.put("/api/v1/auth/me", json={"password": "password", "current_password": "StrongPass123!"}, headers=h)
+        assert r.status_code == 400 and "zayıf" in r.json()["detail"]
 
 
 # ── Brevo provider & auth config tests ─────────────────────────────────────

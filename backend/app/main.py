@@ -169,13 +169,12 @@ async def missing_tables() -> list[str]:
                 )
                 eksik.extend(tablo for tablo in CRITICAL_TABLES if tablo not in mevcut)
             else:
-                for tablo in CRITICAL_TABLES:
-                    sonuc = await conn.execute(
-                        text("SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name=:t"),
-                        {"t": tablo},
-                    )
-                    if sonuc.scalar_one_or_none() is None:
-                        eksik.append(tablo)
+                # Tek sorgu: tablo basina bir gidis-gelis /ready'yi 5 saniyeye cikariyordu.
+                sonuc = await conn.execute(
+                    text("SELECT table_name FROM information_schema.tables WHERE table_schema='public'")
+                )
+                mevcut = set(sonuc.scalars())
+                eksik.extend(tablo for tablo in CRITICAL_TABLES if tablo not in mevcut)
     except Exception:
         return ["<baglanti hatasi>"]
     return eksik
@@ -583,10 +582,12 @@ async def readiness_check():
     """DB ve tablo hazirligini raporlar; migration bitmeden 503 doner.
 
     `bootstrap_admin` alani admin hesabinin durumunu soyler:
-    - "olusturuldu: ..."  -> admin bu acilista olusturuldu
-    - "hazir: ..."        -> admin zaten vardi
-    - "atlandi: ..."      -> BOOTSTRAP_ADMIN_EMAIL/PASSWORD env'i eksik
-    - "hata: ..."         -> DB hatasi (loglara bakin)
+    - "olusturuldu"  -> admin bu acilista olusturuldu
+    - "guncellendi"  -> admin vardi, eksik alani tamamlandi
+    - "hazir"        -> admin zaten vardi
+    - "atlandi"      -> BOOTSTRAP_ADMIN_EMAIL/PASSWORD env'i eksik
+    - "hata"         -> DB hatasi (loglara bakin)
+    Ayrinti (kullanici adi, hata metni) herkese acik yanita yazilmaz.
     """
     try:
         async with engine.connect() as conn:
@@ -601,7 +602,7 @@ async def readiness_check():
                 "status": "not_ready",
                 "detail": "Veritabanı şeması eksik — migration çalışmamış.",
                 "missing_tables": await missing_tables(),
-                "bootstrap_admin": bootstrap.LAST_STATUS,
+                "bootstrap_admin": bootstrap.genel_durum(),
             },
         )
     # Baglanti ve `users` tablosu yerinde; diger kritik tablolari da tek tek
@@ -616,13 +617,13 @@ async def readiness_check():
                 "status": "not_ready",
                 "detail": f"Eksik tablolar: {', '.join(eksik)} — migration çalışmamış.",
                 "missing_tables": eksik,
-                "bootstrap_admin": bootstrap.LAST_STATUS,
+                "bootstrap_admin": bootstrap.genel_durum(),
             },
         )
     return {
         "status": "ready",
         "service": "klup-envanter-api",
-        "bootstrap_admin": bootstrap.LAST_STATUS,
+        "bootstrap_admin": bootstrap.genel_durum(),
         "message_encryption": sifreleme_acik(),
     }
 

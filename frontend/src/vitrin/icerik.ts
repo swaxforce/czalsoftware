@@ -443,11 +443,9 @@ const haberler: any = [
     image: { src: 'vitrin/oda.webp', alt: 'Kulüp odamız ve robot deneme sahası', caption: 'Kulüp odamız ve robot deneme sahası.', real: true },
     summary: 'Belediye Başkanı ve İlçe Millî Eğitim Şube Müdürü, yazılım, inovasyon ve dijital üretim çalışmalarımızı yerinde inceledi.',
     source: 'Fatsa Gazetesi',
-    href: 'https://www.fatsagazetesi.net/gundem/gencler-gelecegi-kodluyor-63266',
     body: [
       'Fatsa Belediye Başkanı İbrahim Etem Kibar kulübümüzü ziyaret etti, üyelerimizle bir araya geldi.',
       'İlçe Millî Eğitim Şube Müdürü de ziyaretteydi. Yazılım, inovasyon ve dijital üretim alanındaki çalışmalarımızı yerinde incelediler.',
-      'Haberin tamamı için aşağıdaki bağlantıdan Fatsa Gazetesi’ne bakabilirsiniz.',
     ],
   },
   {

@@ -39,6 +39,20 @@ async def test_ortak_sifreyle_giren_yeni_sifre_belirler(monkeypatch):
         assert (await client.get("/api/v1/auth/me", headers=h)).json()["must_change_password"] is False
         assert (await client.get("/api/v1/auth/directory", headers=h)).status_code == 200
 
+        # Şifre ve e-posta yalnız mevcut şifreyle değişir; diğer alanlar serbest.
+        for govde in (
+            {"password": "Baska-Sifre-42"},
+            {"password": "Baska-Sifre-42", "current_password": "yanlis"},
+            {"email": "baska@example.com"},
+        ):
+            r = await client.put("/api/v1/auth/me", headers=h, json=govde)
+            assert r.status_code == 400 and "mevcut şifreni" in r.json()["detail"]
+        govde = {"email": "NORMAL@example.com", "phone": "0555"}
+        assert (await client.put("/api/v1/auth/me", headers=h, json=govde)).status_code == 200
+        govde = {"password": "Baska-Sifre-42", "email": "baska@example.com", "current_password": "StrongPass123"}
+        assert (await client.put("/api/v1/auth/me", headers=h, json=govde)).status_code == 200
+        assert (await gir("normal", "Baska-Sifre-42")).status_code == 200
+
         r = await gir("ortakli", ORTAK)
         assert r.status_code == 200
         h = {"Authorization": f"Bearer {r.json()['access_token']}"}
@@ -55,3 +69,12 @@ async def test_ortak_sifreyle_giren_yeni_sifre_belirler(monkeypatch):
         assert (await client.get("/api/v1/auth/directory", headers=h)).status_code == 200
         assert (await gir("ortakli", ORTAK)).status_code == 401
         assert (await gir("ortakli", "Kendi-Sifrem-42")).status_code == 200
+
+
+def test_ready_kullanici_adini_ve_hata_metnini_gostermez(monkeypatch):
+    from app.core import bootstrap
+
+    monkeypatch.setattr(bootstrap, "LAST_STATUS", "hazir: Admin")
+    assert bootstrap.genel_durum() == "hazir"
+    monkeypatch.setattr(bootstrap, "LAST_STATUS", "hata: OperationalError: host=db.example")
+    assert bootstrap.genel_durum() == "hata"

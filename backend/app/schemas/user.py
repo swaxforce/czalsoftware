@@ -66,6 +66,9 @@ class UserUpdate(BaseModel):
                 for key, value in data.items()
             }
         return data
+class OwnAccountUpdate(UserUpdate):
+    """Kendi hesabini guncelleme: sifre ve e-posta mevcut sifreyle degisir."""
+    current_password: Optional[str] = Field(None, max_length=100)
 class UserRead(UserBase):
     """Kullanıcı okuma şeması (yanıt için).
     `is_owner` ve `email_verified` yalnızca OKUMA tarafında döner: yazma

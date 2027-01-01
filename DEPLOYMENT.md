@@ -440,7 +440,7 @@ HTTPS'i zorunlu kılar (bizde zaten HTTPS var). Kalıcı ücretsiz olan şey **a
 ### 4) Domain sonrası 3 adımda doğrulama
 
 ```text
-https://<backend-adresi>/ready        -> {"status":"ready", "bootstrap_admin":"hazir: Admin"}
+https://<backend-adresi>/ready        -> {"status":"ready", "bootstrap_admin":"hazir"}
 tarayıcı F12 > Network > login isteği -> 200 (CORS hatası yoksa kurulum doğru)
 python scripts/smoke.py --base https://<backend-adresi> --bootstrap <sifre>
 ```

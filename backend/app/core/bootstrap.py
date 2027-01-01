@@ -25,6 +25,11 @@ logger = logging.getLogger("klup.bootstrap")
 LAST_STATUS: str = "bekliyor"
 
 
+def genel_durum() -> str:
+    """`/ready` icin durum: kullanici adi ve hata metni olmadan."""
+    return LAST_STATUS.split(":", 1)[0]
+
+
 async def _ensure_single_admin(
     session: AsyncSession,
     username: str,
