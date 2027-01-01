@@ -9,7 +9,7 @@ import {
   SourceCodeIcon, Sun03Icon, Tag01Icon, TaskDaily01Icon, UserCircleIcon, UserGroupIcon,
   UserMultipleIcon, ViewIcon, ViewOffIcon, Wrench01Icon, Delete02Icon, PencilEdit02Icon, Pin02Icon,
   SentIcon, Attachment01Icon, ComputerIcon, CpuIcon, MinusSignIcon, Robot01Icon, ArrowTurnBackwardIcon,
-  AlarmClockIcon, EraserIcon,
+  AlarmClockIcon, EraserIcon, MoreHorizontalIcon,
 } from '@hugeicons/core-free-icons'
 
 /**
@@ -76,6 +76,7 @@ const ICONS = {
   undo: ArrowTurnBackwardIcon,
   alarm: AlarmClockIcon,
   eraser: EraserIcon,
+  more: MoreHorizontalIcon,
 } as const
 
 export type IconName = keyof typeof ICONS

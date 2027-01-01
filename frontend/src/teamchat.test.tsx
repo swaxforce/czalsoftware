@@ -3,7 +3,11 @@ import { PIN_PRESETS } from './Modules'
 import { chatSeenKey, freshIds, parseStamp } from './chatSeen'
 
 import modulesSource from './Modules.tsx?raw'
-import appSource from './App.tsx?raw'
+import appKabugu from './App.tsx?raw'
+import sayfalar from './Pages.tsx?raw'
+
+/** Kabuk (App) + sayfalar (Pages): eskiden tek dosyaydı, kurallar ikisi için de geçerli. */
+const appSource = `${appKabugu}\n${sayfalar}`
 
 /**
  * Sohbet ve ekip üyeliği sözleşmesi.

@@ -1,13 +1,13 @@
 {
-  "name": "CZAL Software Kulüp",
-  "short_name": "Kulüp Kulüp",
-  "description": "Kulüp stok kasası, zimmet, ekip panosu ve anlık sohbet.",
+  "name": "CZAL Software",
+  "short_name": "CZAL Software",
+  "description": "Fatsa Cahit Zarifoğlu Anadolu Lisesi’nin yazılım ve robotik kulübü.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#10160f",
-  "theme_color": "#16211c",
+  "background_color": "#04161b",
+  "theme_color": "#04161b",
   "lang": "tr",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

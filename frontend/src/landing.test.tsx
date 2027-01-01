@@ -1,34 +1,37 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { PublicHome, viewTitles } from './App'
+import { viewTitles } from './Pages'
 import { driveThumbnailUrl } from './imageUrl'
-import { KOD_ARENA_URL, NAV_GROUPS, Sidebar, matchesNav } from './Sidebar'
+import { NAV_GROUPS, Sidebar, matchesNav } from './Sidebar'
+import { STOK_SITE_URL } from './site'
+import { Vitrin } from './vitrin/Vitrin'
 import ProfileCard from './ui/ProfileCard'
 import SectionWatermark, { watermarkGlyphs } from './ui/SectionWatermark'
 
 /** Kaynak metin (`node:fs` tsconfig.app.json'da yasak → `?raw` sorgusu). */
 import sidebarSource from './Sidebar.tsx?raw'
-import appSource from './App.tsx?raw'
+import appKabugu from './App.tsx?raw'
+import sayfalar from './Pages.tsx?raw'
 import clubSpacesSource from './ClubSpaces.tsx?raw'
 
+/** Kabuk (App) + sayfalar (Pages): eskiden tek dosyaydı, kurallar ikisi için de geçerli. */
+const appSource = `${appKabugu}\n${sayfalar}`
+
 /**
- * Kod arşivi artık YALNIZCA sidebar'da, kendi kategorisinde.
- * Bu testler o yerleşimi sabitler: hem panelden hem vitrinden kalırken
- * menüde bulunması gerekiyor.
+ * Kod arşivi menüde tek yerde: Uygulamalar listesinden açılan bir sayfa.
  */
-describe('kod arşivi sidebar kategorisi', () => {
+describe('kod arşivi menü yeri', () => {
   const codeGroup = NAV_GROUPS.find((g) => g.items.some((i) => i.view === 'code'))
 
-  it('kendi kategorisinde duruyor, başka grupta değil', () => {
-    expect(codeGroup).toBeDefined()
-    expect(codeGroup!.title).toBe('Kod')
-    // Yalnızca bu kategori kod arşivini içermeli.
-    const others = NAV_GROUPS.filter((g) => g.title !== 'Kod')
-    expect(others.flatMap((g) => g.items).some((i) => i.view === 'code')).toBe(false)
+  it('yalnız Uygulamalar grubunda, listeden açılan sayfa olarak duruyor', () => {
+    expect(codeGroup?.title).toBe('Uygulamalar')
+    const hepsi = NAV_GROUPS.flatMap((g) => g.items).filter((i) => i.view === 'code')
+    expect(hepsi).toHaveLength(1)
+    expect(hepsi[0].listeden).toBe(true)
   })
 
   it('madde arama ile bulunabiliyor (ad ve açıklama)', () => {
-    const item = codeGroup!.items[0]
+    const item = codeGroup!.items.find((i) => i.view === 'code')!
     expect(matchesNav('kod', item)).toBe(true)
     expect(matchesNav('depo', item)).toBe(true)
     expect(matchesNav('stok', item)).toBe(false)
@@ -71,23 +74,20 @@ describe('kod arşivi sidebar kategorisi', () => {
     expect(sidebarSource).toContain('chatUnread')
   })
 
-  it('Kod Arena yan menüde güvenli harici bağlantı olarak yer alır', () => {
+  it('stok takip yan menüde güvenli harici bağlantı olarak yer alır', () => {
     const html = renderToStaticMarkup(
       <Sidebar
         view="overview"
         go={() => {}}
         me={{ full_name: 'Test Üye', role: 'junior' }}
-        lowStockCount={0}
+        lowStockCount={3}
         navOpen={false}
         onClose={() => {}}
-        theme="dark"
-        onToggleTheme={() => {}}
-        onShowPublic={() => {}}
         onLogout={() => {}}
       />,
     )
-    expect(html).toContain('Kod Arena')
-    expect(html).toContain(`href="${KOD_ARENA_URL}"`)
+    expect(html).toContain('Stok takip')
+    expect(html).toContain(`href="${STOK_SITE_URL}/#panel/overview"`)
     expect(html).toContain('target="_blank"')
     expect(html).toContain('rel="noopener noreferrer"')
   })
@@ -195,64 +195,43 @@ describe('bölüme göre filigran', () => {
 })
 
 /**
- * Ana giriş (vitrin) metinleri: öneriler doğrultusunda sadeleştirildi.
- * Bu testler metinlerin/bağlantıların yanlışlıkla eski hâline dönmesini engeller.
- * SSR'da effect çalışmaz → ağ isteği olmaz, liste boş çizilir.
+ * Ziyaretçi sayfası (vitrin): oturumsuz herkesin gördüğü ana site.
+ * SSR'da effect çalışmaz → ağ isteği olmaz, sabit içerik çizilir.
  */
 describe('ana giriş (vitrin)', () => {
   const html = renderToStaticMarkup(
-    <PublicHome onLogin={() => {}} theme="light" onToggleTheme={() => {}} />,
+    <Vitrin onLogin={() => {}} theme="light" onToggleTheme={() => {}} />,
   )
 
-  it('özellik kartları sade adlarını taşır', () => {
-    expect(html).toContain('<h3>Stok</h3>')
-    expect(html).toContain('<h3>Zimmet</h3>')
-    expect(html).toContain('<h3>Üyelik</h3>')
-    expect(html).toContain('<h3>Vitrin</h3>')
-    expect(html).not.toContain('Envanter &amp; stok')
-    expect(html).not.toContain('Zimmet akışı')
-    expect(html).not.toContain('Onaylı üyelik')
-    expect(html).not.toContain('Kulüp vitrini')
+  it('kulübü, projeleri ve iletişimi anlatır; üye girişi bulunur', () => {
+    for (const baslik of ['Kulüpte kimler var?', 'İletişim', 'Üye girişi']) {
+      expect(html, `${baslik} vitrinde yok`).toContain(baslik)
+    }
+    expect(html).toContain('id="iletisim"')
   })
 
-  it('kart açıklamaları yeni metni taşır', () => {
-    expect(html).toContain('Üyelerin aldıkları envanterler kayıt altında.')
-    expect(html).toContain('Üyeler adminlerin onayıyla katılabilir.')
-    expect(html).not.toContain('Kime ne verildi, ne zaman iade edildi')
+  it('sayfada tek bir ana başlık var ve her görselin alt metni yazılı', () => {
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1)
+    const altsiz = (html.match(/<img[^>]*>/g) ?? []).filter((img) => !/ alt=/.test(img))
+    expect(altsiz).toEqual([])
   })
 
-  it('hero istatistikleri ve vitrin bölümleri güncel', () => {
-    // Daha önceki konuşma notu: vitrin "0 plan" göstermemeli.
-    expect(html).toContain('id="basarilar"')
-    expect(html).toContain('<h2>Başarılar</h2>')
-    expect(html).toContain('id="etkinlikler"')
-    expect(html).toContain('<h2>Etkinlikler</h2>')
-    expect(html).not.toContain('href="#planlar"')
-    expect(html).not.toContain('href="#projeler"')
-    expect(html).not.toContain('Projeleri gör')
+  it('sayfa içi bağlantıların hepsinin karşılığı var', () => {
+    // `#/...` alt sayfadır; `#ad` ise bu sayfadaki bir bölüm olmalı.
+    const hedefler = [...html.matchAll(/href="#([\w-]+)"/g)].map((m) => m[1])
+    const eksik = [...new Set(hedefler)].filter((h) => !html.includes(`id="${h}"`))
+    expect(eksik).toEqual([])
   })
 
-  it('kod arşivi vitrinden tamamen kaldırıldı', () => {
-    // Kod arşivi artık ne vitrinde ne de panelde yer alıyor.
-    expect(html).not.toContain('id="kod-arsivi"')
-    expect(html).not.toContain('Üyelere Özel Kod Arşivi')
-    expect(html).not.toContain('Kod arşivini gör')
+  it('yeni sekmede açılan her bağlantı güvenli', () => {
+    const acik = (html.match(/<a [^>]*target="_blank"[^>]*>/g) ?? []).filter((a) => !a.includes('noopener'))
+    expect(acik).toEqual([])
   })
 
-  it('planlar üyelere özel: yanlış sayaç yerine kilit rozeti gösteriyor', () => {
-    // /api/v1/plans oturumsuz 401 döner; vitrinde "0 plan" yazmak yanlış
-    // bilgi olurdu. Bu yüzden sayaç kaldırıldı, yerine rozet kondu.
+  it('üyelere özel bilgiyi göstermiyor', () => {
+    // Plan ve kod arşivi uçları oturumsuz 401 döner; yanlış sayaç yazılmamalı.
     expect(html).not.toContain('<dd>plan</dd>')
-    expect(html).toContain('<dd>üyelere özel takvim</dd>')
-    // Etkinlikler bölümü boş liste değil, girişe yönlendiren bir çağrı.
-    expect(html).toContain('id="etkinlikler"')
-    expect(html).toContain('<h3>Etkinlik takvimi panelde</h3>')
-    expect(html).not.toContain('Planlar hazırlanıyor')
-  })
-
-  it('iletişim metni güncel', () => {
-    expect(html).toContain('Kulüp üyeliği, ekipman talepleri ve iş birliği için bizimle iletişime geçin.')
-    expect(html).not.toContain('bize yazın')
+    expect(html).not.toContain('Kod arşivini gör')
   })
 })
 

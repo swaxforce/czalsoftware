@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useBrowserNotifications, usePolling, useRelativeTime, useSwipeDismiss } from './hooks'
+import { useBrowserNotifications, usePolling, useSwipeDismiss } from './hooks'
 import {
   CHAT_SEEN_EVENT, baselineChatSeen, freshMessages, markChatSeen, readChatSeenAt,
 } from './chatSeen'
 import { type Request } from './Modules'
 import { Icon, type IconName } from './ui/Icon'
+import { STOK_SITESI } from './site'
 
 export type Notice = {
   id: string
@@ -17,16 +18,19 @@ export type Notice = {
 
 /**
  * Bildirim Merkezi — backend'de yeni tablo yok: mevcut veriden türetilir.
- * (gelen sohbet mesajı, bekleyen talep, geciken zimmet, düşük stok, yaklaşan bakım, açık arıza)
+ * Ana site: gelen sohbet mesajı. Stok sitesi: bekleyen talep, geciken zimmet,
+ * düşük stok, yaklaşan bakım, açık arıza. Her site yalnız kendi uçlarına gider.
  * Tarayıcı bildirimi isteği kullanıcı etkileşiminde sorulur.
  *
  * Zil rozeti: okunmamış mesaj varsa nabız gibi atar (mobilde de göze çarpar).
  */
-export function NotificationCenter({ request, items, assignments, staff, meId, go }: {
+export function NotificationCenter({ request, items, assignments, staff, meId, go, version = 0 }: {
   request: Request; items: any[]; assignments: any[]; staff: boolean
   /** Gelen mesajı "başkası yazdı" diye ayırmak için: benim kullanıcı id'im. */
   meId?: number
   go: (view: 'loans' | 'inventory' | 'maintenance') => void
+  /** Panel verisi her tazelendiğinde değişir; talepler ve arızalar da tazelenir. */
+  version?: number
 }) {
   const [open, setOpen] = useState(false)
   const [loans, setLoans] = useState<any[]>([])
@@ -44,12 +48,14 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
   const drawer = useSwipeDismiss(() => setOpen(false), { direction: 1 })
 
   useEffect(() => {
+    if (!STOK_SITESI) return
     void request('/api/v1/loans?status=pending').then(setLoans).catch(() => setLoans([]))
     void request('/api/v1/maintenance?only_open=true').then(setMaintenance).catch(() => setMaintenance([]))
-  }, [request])
+  }, [request, version])
 
   /** Sohbet mesajlarını çeker (sohbet kapalıysa sessizce boş kalır). */
   function loadChat() {
+    if (STOK_SITESI) return
     void request('/api/v1/chat/messages')
       .then((data) => {
         const list = Array.isArray(data) ? data : []
@@ -73,7 +79,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
   // Sohbet: açılışta bir kez, sonra 30 saniyede bir (panel kapalıyken de).
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnızca açılışta bir kez yükle
   useEffect(() => { loadChat() }, [])
-  usePolling(() => loadChat(), 30000)
+  usePolling(() => loadChat(), 30000, !STOK_SITESI)
 
   // ChatWidget sohbeti okuyunca aynı sekmede anında haber ver (rozet düşsün).
   // Ağ isteği yok: sadece seenAt anahtarını tazele.
@@ -136,7 +142,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
       .forEach((i) => out.push({
         id: `low-${i.id}`, icon: 'package', tone: 'warn',
         text: `${i.name}: ${i.quantity} / min. ${i.min_quantity}`,
-        hint: 'Stok minimumun altında', to: 'inventory',
+        hint: i.quantity < i.min_quantity ? 'Stok azaldı' : 'Stok tam sınırda', to: 'inventory',
       }))
     maintenance
       .filter((m) => m.next_service_at && !m.resolved)
@@ -211,7 +217,7 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
               </div>
             )}
 
-            {supported && permission !== 'granted' && (
+            {!STOK_SITESI && supported && permission !== 'granted' && (
               <div className="notice-perm">
                 <p>Yeni sohbet mesajlarında <b>telefona bildirim</b> gelsin mi?</p>
                 <button onClick={() => void ask()}>Bildirimleri aç</button>
@@ -235,28 +241,13 @@ export function NotificationCenter({ request, items, assignments, staff, meId, g
               {notices.length === 0 && (
                 <p className="empty chat-empty">
                   <span className="empty-illustration" aria-hidden="true"><Icon name="check" size={18} /></span>
-                  Her şey yolunda! Bekleyen talep, geciken zimmet veya düşük stok yok.
+                  {STOK_SITESI ? 'Bekleyen talep, geciken zimmet veya azalan stok yok.' : 'Okunmamış mesaj yok.'}
                 </p>
               )}
             </div>
           </div>
         </>
       )}
-    </div>
-  )
-}
-
-/** Üst bar için: "Son güncelleme 2 dk önce · şimdi yenile". */
-export function LastUpdated({ stamp, onRefresh, busy }: {
-  stamp: number | null; onRefresh: () => void; busy?: boolean
-}) {
-  const label = useRelativeTime(stamp)
-  return (
-    <div className="last-updated">
-      <span title="Veri en son ne zaman çekildi">{stamp ? `Güncellendi: ${label}` : 'yükleniyor'}</span>
-      <button onClick={onRefresh} disabled={busy} title="Verileri yenile (R)">
-        {busy ? <><span className="spinner" aria-hidden="true" /> Yenileniyor</> : <><Icon name="refresh" size={14} /> Yenile</>}
-      </button>
     </div>
   )
 }

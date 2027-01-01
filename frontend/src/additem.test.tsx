@@ -25,7 +25,6 @@ describe('ürün ekleme paneli', () => {
     const html = renderToStaticMarkup(<AddItemPanel {...base} open={false} />)
     expect(html).toContain('add-item')
     expect(html).toContain('Ürün ekle')
-    expect(html).toContain('A3')
     expect(html).not.toContain('Raf kodu')
     expect(html).not.toContain('Ürünü kaydet')
   })

@@ -1,8 +1,45 @@
-import { StrictMode } from 'react'
+import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { useOnline } from './hooks'
-import App from './App.tsx'
+import { STOK_SITESI } from './site'
+import { Vitrin } from './vitrin/Vitrin'
+
+type Panel = typeof import('./App').default
+
+/**
+ * Panel ayrı parçadır: siteye ilk kez bakan ziyaretçi onu beklemez.
+ * Boşta indirilir, böylece "Üye girişi"ne basınca hazır olur.
+ */
+let panel: Panel | null = null
+const paneliGetir = () => import('./App').then((m) => (panel = m.default))
+
+const oku = (anahtar: string) => {
+  try { return localStorage.getItem(anahtar) } catch { return null }
+}
+
+/** Oturumsuz ziyaretçiye yalnız vitrin; oturum ya da giriş isteği varsa panel. */
+function Kok() {
+  const [App, setApp] = useState<Panel | null>(() => panel)
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => (oku('theme') === 'light' ? 'light' : 'dark'))
+  if (App) return <App girisAcik />
+  return (
+    <Vitrin
+      autoplay={oku('autoplay') !== 'off'}
+      theme={theme}
+      onToggleTheme={() => {
+        const next = theme === 'light' ? 'dark' : 'light'
+        setTheme(next)
+        document.documentElement.dataset.theme = next
+        try { localStorage.setItem('theme', next) } catch { /* gizli mod */ }
+      }}
+      onLogin={() => {
+        if (panel) setApp(() => panel)
+        else void paneliGetir().then((p) => setApp(() => p)).catch(() => window.location.reload())
+      }}
+    />
+  )
+}
 
 /**
  * PWA: servis worker'ı kaydet (yalnızca üretimde; geliştirmede SW cache eskir).
@@ -18,28 +55,35 @@ function registerServiceWorker() {
   })
 }
 
-/** Çevrimdışı şeridi: bağlantı kopunca üstte turuncu uyarı. */
+/** Çevrimdışı şeridi: bağlantı kopunca üstte uyarı. */
 function OfflineBanner() {
   const online = useOnline()
   if (online) return null
   return (
     <div className="offline-banner" role="status" aria-live="polite">
-      İnternet bağlantısı yok — veriler güncel olmayabilir. Bağlantı geri gelince otomatik yenilenir.
+      İnternet bağlantısı yok. Bilgiler güncel olmayabilir.
     </div>
   )
 }
 
-createRoot(document.getElementById('root')!).render(
+const root = createRoot(document.getElementById('root')!)
+const ciz = (icerik: React.ReactNode) => root.render(
   <StrictMode>
-    <>
-      <OfflineBanner />
-      <App />
-    </>
+    <OfflineBanner />
+    {icerik}
   </StrictMode>,
 )
 
-registerServiceWorker()
+if (STOK_SITESI || oku('access_token')) {
+  void paneliGetir().then((App) => ciz(<App />)).catch(() => ciz(
+    <p role="alert" style={{ padding: 24 }}>
+      Sayfa yüklenemedi. İnternet bağlantını kontrol edip <a href="/">yeniden dene</a>.
+    </p>,
+  ))
+} else {
+  ciz(<Kok />)
+  const bosta = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 2000))
+  window.addEventListener('load', () => bosta(() => { void paneliGetir().catch(() => {}) }))
+}
 
-/* İmleç "spotlight" efekti kaldırıldı: her kartta imleci takip eden ışık
-   operasyonel ekranlarda dikkat dağıtıyordu (bkz. ui/Spotlight.tsx — modül
-   testleri için yerinde duruyor). */
+registerServiceWorker()

@@ -361,7 +361,7 @@ export function EmailVerifyBox({
           className="back-link"
           onClick={onBackToLogin}
         >
-          ← Girişe dön
+          Girişe dön
         </button>
       </div>
     </form>

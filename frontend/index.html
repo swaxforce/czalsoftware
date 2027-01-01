@@ -4,19 +4,75 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#0b0e1c" />
+    <meta name="theme-color" content="#04161b" />
     <!-- PWA kurulabilirliği: `mobile-web-app-capable` STANDART etikettir,
          `apple-mobile-web-app-capable` ise eski (iOS) karşılığıdır. İkisi de
          gerekir; yalnız Apple etiketi varken Chrome "deprecated" uyarısı
          veriyordu. -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Kulüp Kulüp" />
+    <meta name="apple-mobile-web-app-title" content="CZAL Software" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark light" />
-    <title>CZAL Software · Kulüp Envanter — Ordexa Studios</title>
+    <title>CZAL Software | Yazılım ve Robotik Kulübü</title>
+    <meta name="description" content="Fatsa Cahit Zarifoğlu Anadolu Lisesi’nin yazılım ve robotik kulübü. Yarışma dereceleri, robotlar, yazılım projeleri ve iletişim." />
+    <link rel="canonical" href="https://czal-software.onrender.com/" />
+    <meta property="og:url" content="https://czal-software.onrender.com/" />
+    <meta property="og:image" content="https://czal-software.onrender.com/paylasim.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Kulübün yarışma robotu: sarı ön tampon, mesafe sensörleri ve kablolar" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="tr_TR" />
+    <meta property="og:site_name" content="CZAL Software" />
+    <meta property="og:title" content="CZAL Software | Yazılım ve Robotik Kulübü" />
+    <meta property="og:description" content="Fatsa Cahit Zarifoğlu Anadolu Lisesi’nin yazılım ve robotik kulübü. Yarışma dereceleri, robotlar, yazılım projeleri ve iletişim." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://czal-software.onrender.com/#website",
+            "url": "https://czal-software.onrender.com/",
+            "name": "CZAL Software",
+            "inLanguage": "tr",
+            "publisher": { "@id": "https://czal-software.onrender.com/#kulup" }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://czal-software.onrender.com/#kulup",
+            "name": "CZAL Software",
+            "alternateName": "Yazılım ve Robotik Kulübü",
+            "url": "https://czal-software.onrender.com/",
+            "foundingDate": "2017",
+            "sameAs": ["https://www.instagram.com/czal_software"],
+            "address": { "@type": "PostalAddress", "addressLocality": "Fatsa", "addressRegion": "Ordu", "addressCountry": "TR" },
+            "parentOrganization": {
+              "@type": "HighSchool",
+              "name": "Fatsa Cahit Zarifoğlu Anadolu Lisesi",
+              "url": "https://fatsaczal.meb.k12.tr"
+            }
+          }
+        ]
+      }
+    </script>
+    <!-- Ana sayfanın büyük fotoğrafı JavaScript'i beklemeden insin. Alt sayfada (#/...) istenmez.
+         Değerler Vitrin.tsx'teki srcSet ve sizes ile aynı kalmalı, yoksa fotoğraf iki kez iner. -->
+    <script>
+      if (location.hash.slice(0, 2) !== '#/') {
+        var l = document.createElement('link');
+        l.rel = 'preload';
+        l.as = 'image';
+        l.imageSrcset = 'vitrin/ekip-750.webp 750w, vitrin/ekip-1200.webp 1200w, vitrin/ekip.webp 2000w';
+        l.imageSizes = '(max-width: 1136px) calc(100vw - 24px), 1096px';
+        document.head.appendChild(l);
+      }
+    </script>
     <!-- İlk boyamada tema flaşı olmasın: React (App.tsx) açılmadan önce
          kayıtlı tercihi uygula. `try` sarmalı gizli modda (localStorage
          yasaklı) patlamasın diye. Hiç tercih yoksa KOYU tema varsayılır —
@@ -25,19 +81,22 @@
       try {
         var t = localStorage.getItem('theme');
         if (t !== 'light' && t !== 'dark') {
-          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+          t = 'dark'; // varsayılan: kulüp teması
         }
+        // Ziyaretçi alt sayfaları açık renkli başlar.
+        if (location.hash.indexOf('#/') === 0) t = 'light';
         document.documentElement.dataset.theme = t;
       } catch (e) { /* localStorage kapalıysa varsayılan koyu tema kalır */ }
     </script>
     <style>
       /* JS çalışmadan önceki ilk karede bile doğru zemin: beyaz flaş yok. */
-      html[data-theme='dark'] body { background: #0b0e1c; color: #eef0fb; }
+      html[data-theme='dark'] body { background: #04161b; color: #eef0fb; }
       html[data-theme='light'] body { background: #f5f6fc; color: #151933; }
     </style>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>CZAL Software, Fatsa Cahit Zarifoğlu Anadolu Lisesi Yazılım ve Robotik Kulübü. Sayfayı görmek için JavaScript’i açın ya da <a href="https://www.instagram.com/czal_software">Instagram hesabımıza</a> bakın.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

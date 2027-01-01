@@ -926,17 +926,16 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
       <Reveal motion={motion}>
         <section className="club-hero">
           <div>
-            <h1>Ödünç talepleri</h1>
+            <h1>Ödünç al</h1>
             <p className="muted">
               {staff
-                ? 'Üyelerin taleplerini onayla veya reddet; onaylanan talep otomatik zimmet olur.'
-                : 'İhtiyacın olan ürünü iste; yetkili arkadaşın onaylayınca sana zimmetlenir.'}
+                ? (pending
+                  ? `${pending} talep onayını bekliyor. Onayladığın parça üyeye zimmetlenir.`
+                  : 'Onay bekleyen talep yok.')
+                : (myPending
+                  ? `${myPending} talebin onay bekliyor.`
+                  : 'İhtiyacın olan parçayı iste. Bir yönetici onaylayınca sana zimmetlenir.')}
             </p>
-          </div>
-          <div className="club-counts">
-            <span><b>{pending}</b> bekleyen</span>
-            <span><b>{myPending}</b> senin</span>
-            <span><b>{loans.length}</b> toplam</span>
           </div>
         </section>
       </Reveal>
@@ -946,7 +945,6 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
           <div className="panel-head">
             <div>
               <h2>Talepler</h2>
-              <p className="muted">{staff ? 'Tüm üyelerin talepleri' : 'Senin taleplerin'}</p>
             </div>
             <div className="toolbar">
               <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
@@ -974,7 +972,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
                 </div>
                 <div className="row-actions">
                   <span className={`status ${l.status === 'approved' ? 'available' : l.status === 'pending' ? 'in_use' : 'retired'}`}>
-                    {loanStatus[l.status].label}
+                    {loanStatus[l.status]?.label ?? 'Bekliyor'}
                   </span>
                   {l.status === 'pending' && staff && (
                     <>
@@ -992,7 +990,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
               <p className="empty">
                 <span className="empty-illustration" aria-hidden="true"><Icon name="transfer" size={18} /></span>
                 {loans.length === 0
-                  ? 'Henüz ödünç talebi yok. Aşağıdan stoktaki ürünlerden isteyebilirsin.'
+                  ? 'Henüz talep yok. Aşağıdaki parçalardan isteyebilirsin.'
                   : 'Bu durumda talep yok.'}
               </p>
             )}
@@ -1005,10 +1003,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
         <div className="panel">
           <div className="panel-head">
             <div>
-              <h2>Stoktaki ürünler</h2>
-              <p className="muted">
-                Talep oluşturmak için ürünün yanındaki <b>“Ödünç iste”</b> düğmesine bas.
-              </p>
+              <h2>Rafta olanlar</h2>
             </div>
             <div className="toolbar">
               <input
@@ -1017,7 +1012,6 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
                 onChange={(e) => setItemQuery(e.target.value)}
                 aria-label="Stokta ürün ara"
               />
-              <span className="result-count"><b>{available.length}</b> ürün talep edilebilir</span>
             </div>
           </div>
           <div className="request-grid">
@@ -1025,7 +1019,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
               <article key={i.id} className="request-card">
                 <div>
                   <strong>{i.name}</strong>
-                  <small>{i.serial_number || 'seri no yok'} · {i.quantity} adet hazır</small>
+                  <small>{i.quantity} adet hazır{i.serial_number ? `, ${i.serial_number}` : ''}</small>
                 </div>
                 <button
                   className="primary-button small"
@@ -1058,7 +1052,7 @@ export function LoansPanel({ request, staff, me, motion, askForm, askConfirm, se
             )}
           </div>
           <p className="hint">
-            Onaylanan talep otomatik zimmete döner; stok düşer ve kayıt denetim günlüğüne işlenir.
+            Talep onaylanınca parça üzerine yazılır ve stoktan düşer.
           </p>
         </div>
       </Reveal>
@@ -1150,17 +1144,21 @@ export function MaintenancePanel({ request, items, staff, motion, askForm, setNo
     }
   }
 
+  const acikAriza = logs.filter((l) => !l.resolved).length
+
   return (
     <div className="maintenance-page">
       <Reveal motion={motion}>
         <section className="club-hero">
           <div>
-            <h1>Bakım & arıza</h1>
-            <p className="muted">Kimin ne zaman neyi tamir ettiği, yaklaşan bakımlar ve açık arızalar.</p>
+            <h1>Arıza ve bakım</h1>
+            <p className="muted">
+              {acikAriza ? `${acikAriza} arıza açık.` : 'Açık arıza yok.'}{' '}
+              Bozulan parçayı buraya yaz, tamir edilene kadar ödünç verilmesin.
+            </p>
           </div>
           <div className="club-counts">
-            <span><b>{logs.filter((l) => !l.resolved).length}</b> açık arıza</span>
-            {staff && <button className="primary-button" onClick={() => void openLog()}>+ Arıza kaydı aç</button>}
+            {staff && <button className="primary-button" onClick={() => void openLog()}>Arıza yaz</button>}
           </div>
         </section>
       </Reveal>
@@ -1170,7 +1168,6 @@ export function MaintenancePanel({ request, items, staff, motion, askForm, setNo
           <div className="panel-head">
             <div>
               <h2>Kayıtlar</h2>
-              <p className="muted">{logs.length} kayıt</p>
             </div>
             <div className="toolbar">
               <label className="switch-line">
@@ -1217,7 +1214,7 @@ export function MaintenancePanel({ request, items, staff, motion, askForm, setNo
             {logs.length === 0 && (
               <p className="empty">
                 <span className="empty-illustration" aria-hidden="true"><Icon name="wrench" size={18} /></span>
-                Henüz bakım kaydı yok. Her şey yolunda görünüyor!
+                Kayıt yok.
               </p>
             )}
           </div>
