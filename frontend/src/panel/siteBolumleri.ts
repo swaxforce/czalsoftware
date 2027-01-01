@@ -205,6 +205,15 @@ export const SITE_BOLUMLERI: Bolum[] = [
       yazi('email', 'Kulübün e-posta adresi', { ipucu: 'Yazarsan iletişim bölümünde herkese görünür.' }),
     ],
   },
+  {
+    ad: 'privacy', baslik: 'KVKK metni', tekil: true,
+    aciklama: 'Aydınlatma metni. Açınca sitenin altında ve kayıt formunda bağlantısı çıkar.',
+    alanlar: [
+      { ad: 'published', etiket: 'Sitede göster', tur: 'evet', ipucu: 'Kapalıyken yalnız yöneticiler burada görür.' },
+      yazi('updated', 'Güncelleme tarihi', { ipucu: '“1 Ocak 2027” gibi.' }),
+      BOLUMLER_LISTESI,
+    ],
+  },
 ]
 
 export const GORSEL_ALANLARI: Alan[] = [

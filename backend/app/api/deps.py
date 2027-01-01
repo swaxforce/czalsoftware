@@ -41,11 +41,24 @@ async def get_current_user(
     return user
 
 
-async def get_current_active_user(
+async def get_own_account(
     current_user: User = Depends(get_current_user)
 ) -> User:
+    """Kendi hesabı: yeni şifre belirlemesi gereken üye yalnız buna ulaşır."""
     if not current_user.active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Kullanıcı pasif")
+    return current_user
+
+
+async def get_current_active_user(
+    current_user: User = Depends(get_own_account)
+) -> User:
+    if current_user.must_change_password:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Devam etmek için önce yeni bir şifre belirle.",
+            headers={"X-Auth-Reason": "password_change_required"},
+        )
     return current_user
 
 

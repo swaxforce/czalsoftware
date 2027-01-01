@@ -11,6 +11,7 @@ from datetime import date, datetime
 from sqlalchemy import Date, DateTime, Enum, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.mesaj_sifreleme import SifreliMetin
 from app.db.base import Base, utcnow
 
 
@@ -126,7 +127,7 @@ class TeamMessage(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), nullable=False, index=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    content: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(SifreliMetin("team_messages.content"), nullable=False)
     kind: Mapped[MessageKind] = mapped_column(
         Enum(MessageKind), default=MessageKind.MESSAGE, nullable=False
     )

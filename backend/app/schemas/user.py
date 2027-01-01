@@ -75,6 +75,7 @@ class UserRead(UserBase):
     created_at: datetime
     is_owner: bool = False
     email_verified: bool = True
+    must_change_password: bool = False
     grade: Optional[str] = Field(None, max_length=50, description="Eski kayıtlar için sınıf/bölüm")
     model_config = ConfigDict(from_attributes=True)
 class DirectoryEntry(BaseModel):

@@ -10,7 +10,7 @@ giris yapilabilir.
 import logging
 import os
 
-from sqlalchemy import func, select
+from sqlalchemy import Text, func, select, type_coerce
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -249,7 +249,8 @@ async def cleanup_demo_content() -> None:
                 silinen["konum"] = len(konum_ids)
 
             mesaj_ids = list((await session.execute(
-                select(ChatMessage.id).where(ChatMessage.content.in_(DEMO_MESAJLAR))
+                # Demo kayıtlar şifrelemeden önce yazıldı: düz metinle karşılaştırılır.
+                select(ChatMessage.id).where(type_coerce(ChatMessage.content, Text).in_(DEMO_MESAJLAR))
             )).scalars())
             if mesaj_ids:
                 await session.execute(delete(ChatMessage).where(ChatMessage.id.in_(mesaj_ids)))

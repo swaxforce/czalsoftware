@@ -13,12 +13,13 @@ def test_alembic_script_directory():
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
-    # 25: site_contents + site_images.
-    assert len(revisions) == 25
+    # 26: users.must_change_password.
+    assert len(revisions) == 26
 
-    # En son revision: panelden duzenlenen site icerigi.
-    assert revisions[0].revision == "q5r6s7t8u9v0"
-    assert "site_contents" in revisions[0].doc
+    # En son revision: eski ortak sifreden cikis.
+    assert revisions[0].revision == "r6s7t8u9v0w1"
+    icerik_revision = next(r for r in revisions if r.revision == "q5r6s7t8u9v0")
+    assert "site_contents" in icerik_revision.doc
 
     # Onceki head: e-posta dogrulama tablosu ve kolonu.
     verify_revision = next(r for r in revisions if r.revision == "p4q5r6s7t8u9")

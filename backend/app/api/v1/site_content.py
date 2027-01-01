@@ -15,7 +15,7 @@ from app.db.base import utcnow
 from app.db.session import get_db
 from app.models.audit_log import AuditLog
 from app.models.site_content import SiteContent, SiteImage
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.site_content import (
     BOLUMLER, GorselYaniti, IcerikKaydi, IcerikYaniti,
 )
@@ -54,10 +54,18 @@ async def _hepsi(db: AsyncSession) -> dict[str, IcerikYaniti]:
     }
 
 
+def _taslaksiz(kayitlar: dict[str, IcerikYaniti]) -> dict[str, IcerikYaniti]:
+    """Yayınlanmamış aydınlatma metnini yalnız admin görür."""
+    metin = kayitlar.get("privacy")
+    if metin and not metin.data.get("published"):
+        del kayitlar["privacy"]
+    return kayitlar
+
+
 @router.get("", response_model=dict[str, IcerikYaniti])
 async def icerik(db: AsyncSession = Depends(get_db)):
     """Panelden kaydedilmiş bölümler. Gizli projeler oturumsuz kimseye gitmez."""
-    kayitlar = await _hepsi(db)
+    kayitlar = _taslaksiz(await _hepsi(db))
     if "projects" in kayitlar:
         kayitlar["projects"].data = [p for p in kayitlar["projects"].data if p.get("public", True)]
     return kayitlar
@@ -65,9 +73,10 @@ async def icerik(db: AsyncSession = Depends(get_db)):
 
 @router.get("/full", response_model=dict[str, IcerikYaniti])
 async def tam_icerik(
-    db: AsyncSession = Depends(get_db), _: User = Depends(get_current_active_user)
+    db: AsyncSession = Depends(get_db), uye: User = Depends(get_current_active_user)
 ):
-    return await _hepsi(db)
+    kayitlar = await _hepsi(db)
+    return kayitlar if uye.role == UserRole.ADMIN else _taslaksiz(kayitlar)
 
 
 @router.put("/{section}", response_model=IcerikYaniti)

@@ -32,6 +32,9 @@ export function icerikBirlestir(kayitlar: Kayitlar): any {
   )
 }
 
+/** Aydınlatma metni yayında mı? (Kapalıyken hiçbir yerde bağlantısı çıkmaz.) */
+export const metinYayinda = (icerik: any) => icerik.privacy.published && icerik.privacy.sections.length > 0
+
 const baslangic = icerikBirlestir({})
 let icerik = baslangic
 let yuklendi = false

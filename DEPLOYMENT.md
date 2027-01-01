@@ -445,3 +445,19 @@ tarayıcı F12 > Network > login isteği -> 200 (CORS hatası yoksa kurulum doğ
 python scripts/smoke.py --base https://<backend-adresi> --bootstrap <sifre>
 ```
 
+## Mesaj şifreleme
+
+Özel mesajlar, kulüp sohbeti ve ekip mesajları veritabanında AES-256-GCM ile
+şifreli durur; kod `backend/app/core/mesaj_sifreleme.py` içinde. Sunucu anahtarı
+bildiği için bu uçtan uca şifreleme değildir: korunan şey veritabanı kopyası ve
+yedekleridir.
+
+- **Anahtar:** Render > `klup-envanter-api` > Environment > `MESSAGE_ENCRYPTION_KEY`.
+  Kaybolursa şifreli mesajlar bir daha açılamaz. Bir kopyasını şifre
+  yöneticisinde sakla; depoya, mesaja ya da e-postaya yazma.
+- **Açık mı?** `/ready` yanıtında `"message_encryption": true`.
+- **Anahtar değiştirmek:** eski değeri `MESSAGE_ENCRYPTION_OLD_KEYS` içine ekle
+  (birden çoksa virgülle), sonra yenisini `MESSAGE_ENCRYPTION_KEY` yap.
+- **Geri dönmek:** `MESSAGE_ENCRYPTION_BACKFILL` değerini `decrypt` yap ve yeniden
+  dağıt. Mesajlar düz metne döner, yeniler de düz yazılır. Şifrelemeden önceki
+  bir sürüme dönmeden ÖNCE bunu yap; eski kod şifreli mesajı okuyamaz.

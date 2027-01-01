@@ -102,6 +102,14 @@ class Settings(BaseSettings):
     BOOTSTRAP_ADMIN_USERNAME: str = "Admin"
     BOOTSTRAP_ADMIN_EMAIL: str = ""
     BOOTSTRAP_ADMIN_PASSWORD: str = ""
+    # Mesaj şifreleme (bkz. app/core/mesaj_sifreleme.py). Boşsa yeni mesajlar
+    # düz yazılır. Değeri kaybolursa şifreli mesajlar açılamaz.
+    MESSAGE_ENCRYPTION_KEY: str = ""
+    # Anahtar değiştirilirse eskileri virgülle buraya (okumak için).
+    MESSAGE_ENCRYPTION_OLD_KEYS: str = ""
+    # Açılışta var olan mesajlara ne yapılsın: "" dokunma, "encrypt" düz
+    # olanları şifrele, "decrypt" hepsini düz metne döndür (geri dönüş yolu).
+    MESSAGE_ENCRYPTION_BACKFILL: str = ""
     BOOTSTRAP_ADMIN_FULL_NAME: str = "Site Yöneticisi"
     BOOTSTRAP_ADMIN_TEAM_ROLE: str = "Admin"
 

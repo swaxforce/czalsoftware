@@ -20,7 +20,7 @@ services:
     #
     # Migration'i elle calistirmak istersen: Render > backend servisi > Shell
     #   cd backend && alembic upgrade head && alembic current
-    # (beklenen revizyon: p4q5r6s7t8u9)
+    # (beklenen revizyon: `alembic heads` ile ayni)
     envVars:
       # Veritabani baglantisi: ONCELIK SIRASI
       # 1) Render dashboard > Environment'da elle girilen DATABASE_URL (Neon/Supabase)
@@ -33,6 +33,14 @@ services:
         sync: false
       - key: SECRET_KEY
         generateValue: true
+      # Mesajlari veritabaninda sifreleyen anahtar. Render uretir, koda ve
+      # loga yazilmaz. SILINIRSE/DEGISIRSE eski mesajlar ACILAMAZ: degistirmeden
+      # once eskisini MESSAGE_ENCRYPTION_OLD_KEYS'e ekle (bkz. DEPLOYMENT.md).
+      - key: MESSAGE_ENCRYPTION_KEY
+        generateValue: true
+      # Acilista eski mesajlar: encrypt = sifrele, decrypt = duz metne dondur
+      - key: MESSAGE_ENCRYPTION_BACKFILL
+        value: 'off'
       - key: CORS_ORIGINS
         value: '["https://czal-software.onrender.com","https://czal-stok.onrender.com","https://klup-frontend.onrender.com","http://localhost:5173"]'
       - key: FRONTEND_URL

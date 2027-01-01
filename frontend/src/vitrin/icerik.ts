@@ -600,4 +600,6 @@ export const BASLANGIC_ICERIGI: any = {
     ],
   },
   contact: { instagram: INSTAGRAM, school: 'https://fatsaczal.meb.k12.tr' },
+  // Metin onaylanana kadar kapalı; panelden yazılıp açılabilir.
+  privacy: { published: false, sections: [] },
 };
