@@ -13,6 +13,8 @@ from starlette.responses import JSONResponse, PlainTextResponse
 
 from app.core import bootstrap
 from app.core.config import get_settings
+from app.core.mesaj_donusumu import acilista_donustur
+from app.core.mesaj_sifreleme import sifreleme_acik
 from app.core.ratelimit import limiter
 from app.db.session import engine
 from app.api.v1.auth import router as auth_router
@@ -337,7 +339,10 @@ async def lifespan(app: FastAPI):
         # ayakta kalir ki Render restart dongusune girmesin, ama `/ready`
         # eksik tabloyu bildirir.
         logger.warning("Bootstrap basarisiz; sema eksik olabilir", exc_info=True)
+    # Arka planda: mesaj sayisi cok olsa da sunucunun acilisi beklemez.
+    donusum = asyncio.create_task(acilista_donustur())
     yield
+    donusum.cancel()
 
 
 app = FastAPI(
@@ -618,6 +623,7 @@ async def readiness_check():
         "status": "ready",
         "service": "klup-envanter-api",
         "bootstrap_admin": bootstrap.LAST_STATUS,
+        "message_encryption": sifreleme_acik(),
     }
 
 

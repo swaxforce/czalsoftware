@@ -199,6 +199,13 @@ class HikayeAdimi(_Sema):
     image2: Gorsel | None = None
 
 
+class AydinlatmaMetni(_Sema):
+    # Kapalıyken ne sitede ne kayıt formunda görünür, ziyaretçiye de gönderilmez.
+    published: bool = False
+    updated: Kisa | None = None
+    sections: list[Bolum] = Field(default_factory=list, max_length=30)
+
+
 def _benzersiz(alan: str):
     def denetle(liste: list) -> list:
         gorulen = [getattr(oge, alan) for oge in liste]
@@ -222,6 +229,7 @@ BOLUMLER: dict[str, TypeAdapter] = {
     "faq": TypeAdapter(Annotated[list[Soru], Field(max_length=40), _benzersiz("q")]),
     "support": TypeAdapter(Destek),
     "contact": TypeAdapter(Iletisim),
+    "privacy": TypeAdapter(AydinlatmaMetni),
 }
 
 

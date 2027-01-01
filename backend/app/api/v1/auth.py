@@ -11,6 +11,7 @@ from app.core.bruteforce import bruteforce_guard, get_client_ip
 from app.core.ratelimit import limiter
 from app.core.security import (
     verify_password,
+    eski_ortak_sifre_mi,
     get_password_hash,
     create_access_token,
     create_refresh_token,
@@ -41,7 +42,7 @@ from app.schemas.user import (
     EmailVerificationConfirm, EmailVerificationResend,
     MailTestRequest,
 )
-from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
+from app.api.deps import get_current_active_user, get_own_account, require_admin, require_admin_or_yetkili
 from app.core.mailer import active_provider as mail_active_provider
 from app.core.mailer import is_configured as mail_configured
 from app.core.mailer import frontend_url, send_mail, send_mail_detailed
@@ -456,6 +457,10 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Hesabın henüz admin onayında. Onay sonrası giriş yapabilirsin.",
         )
+    if eski_ortak_sifre_mi(form_data.password) and not user.must_change_password:
+        user.must_change_password = True
+        await db.commit()
+        await db.refresh(user)
     access_token = create_access_token(
         data={"sub": user.username, "user_id": user.id, "username": user.username, "role": user.role.value}
     )
@@ -658,6 +663,7 @@ async def confirm_password_reset(
         await db.commit()
         raise HTTPException(status_code=400, detail="Hesap bulunamadı.")
     user.password_hash = get_password_hash(payload.new_password)
+    user.must_change_password = False
     # Jetonu tek kullanimlik yap.
     row.used_at = func.now()
     db.add(AuditLog(
@@ -667,7 +673,7 @@ async def confirm_password_reset(
     await db.commit()
     return {"message": "Şifren güncellendi. Yeni şifrenle giriş yapabilirsin."}
 @router.get("/me", response_model=UserRead)
-async def get_me(current_user: User = Depends(get_current_active_user)):
+async def get_me(current_user: User = Depends(get_own_account)):
     """
     Mevcut kullanıcı bilgilerini getir.
     """
@@ -675,7 +681,7 @@ async def get_me(current_user: User = Depends(get_current_active_user)):
 @router.put("/me", response_model=UserRead)
 async def update_me(
     payload: UserUpdate,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(get_own_account),
     db: AsyncSession = Depends(get_db),
 ):
     """Kullanıcı kendi profilindeki üyelik alanlarını güncelleyebilir; rol/active değişmez."""
@@ -687,6 +693,11 @@ async def update_me(
     data.pop("is_owner", None)
     data.pop("email_verified", None)
     new_password = data.pop("password", None)
+    if current_user.must_change_password and not new_password:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Devam etmek için önce yeni bir şifre belirle.",
+        )
     if new_password:
         strength = password_strength(new_password)
         if strength["score"] < 2:
@@ -701,6 +712,13 @@ async def update_me(
         setattr(current_user, key, value)
     if new_password:
         current_user.password_hash = _hash(new_password)
+        if current_user.must_change_password:
+            current_user.must_change_password = False
+            db.add(AuditLog(
+                user_id=current_user.id, action="user.shared_password_replaced",
+                entity_type="user", entity_id=current_user.id,
+                details={"username": current_user.username},
+            ))
     try:
         await db.commit()
         await db.refresh(current_user)
@@ -902,6 +920,8 @@ async def create_user_by_staff(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin rolünü sadece admin hesabı atayabilir",
         )
+    if eski_ortak_sifre_mi(user_data.password):
+        raise HTTPException(status_code=400, detail="Bu şifre eskiden ortak kullanılıyordu, başka bir şifre seç.")
     username = user_data.username.strip()
     email = user_data.email.strip().lower()
     existing = await db.execute(
@@ -997,7 +1017,10 @@ async def update_user(
             raise HTTPException(status_code=403, detail="Şifre değişikliği yalnızca admin tarafından yapılır")
         # NOT: "password" bir kolon değil; eskiden setattr ile sessizce
         # kayboluyordu (şifre hiç değişmiyordu). Artik hash'lenip yazılıyor.
+        if eski_ortak_sifre_mi(password):
+            raise HTTPException(status_code=400, detail="Bu şifre eskiden ortak kullanılıyordu, başka bir şifre seç.")
         user.password_hash = get_password_hash(password)
+        user.must_change_password = False
     if role_changed:
         db.add(AuditLog(
             user_id=current_user.id, action="user.role_changed", entity_type="user",

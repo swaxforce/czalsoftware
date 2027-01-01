@@ -34,6 +34,8 @@ import { Envanter, rafBilgisi, type StokSekmesi, type StokSirasi } from './panel
 import { GenelBakis } from './panel/GenelBakis'
 import { KodArena } from './panel/KodArena'
 import { Projeler } from './panel/Projeler'
+import { YeniSifre } from './panel/YeniSifre'
+import { metinYayinda, useSiteIcerigi } from './vitrin/siteIcerigi'
 import { RobotikOdasi } from './panel/RobotikOdasi'
 import { SayfaHatasi } from './panel/SayfaHatasi'
 import { Simulator } from './panel/Simulator'
@@ -154,6 +156,9 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   // duran "Ürün ekle" düğmesi kaldırıldı: panel istenince açılır.)
   const [addOpen, setAddOpen] = useState(false)
   /** Simülatör tam ekran açık mı? Kendi adresi vardır (#panel/apps/simulator). */
+  // Eski ortak şifreyle girildi: yeni şifre belirlenene kadar panel açılmaz.
+  const [sifreYenile, setSifreYenile] = useState(false)
+  const kvkkYayinda = metinYayinda(useSiteIcerigi())
   const [simOpen, setSimOpen] = useState(() => !STOK_SITESI && window.location.hash === SIM_ADRESI)
   /** Uygulamalar listesinden ya da aramadan bir kulüp uygulaması açar. */
   function openApp(app: Uygulama) {
@@ -409,6 +414,9 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
       logout()
       throw new Error('Oturum süresi doldu. Lütfen tekrar giriş yap.')
     }
+    if (response.status === 403 && response.headers.get('X-Auth-Reason') === 'password_change_required') {
+      setSifreYenile(true)
+    }
     if (!response.ok) {
       const body = await response.json().catch(() => null)
       const detail = body?.detail
@@ -586,6 +594,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     setLocations([])
     setQrItem(null)
     setMe(null)
+    setSifreYenile(false)
     setView('overview')
     setSimOpen(false)
     if (window.location.hash.startsWith('#panel/')) {
@@ -1088,6 +1097,21 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
       theme={theme}
       onToggleTheme={toggleTheme}
     />
+    )
+  }
+  if (token && (sifreYenile || me?.must_change_password)) {
+    return (
+      <YeniSifre
+        ad={me?.full_name || me?.username}
+        request={request}
+        onCikis={logout}
+        onTamam={(yeni) => {
+          setMe(yeni)
+          setSifreYenile(false)
+          setError('')
+          void veriDegisti()
+        }}
+      />
     )
   }
   if (token) {
@@ -2055,6 +2079,12 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
                 {notice && (
                   <p className="gr-note" role="status">
                     {notice}
+                  </p>
+                )}
+                {authMode === 'register' && kvkkYayinda && (
+                  <p className="gr-note">
+                    Bilgilerinin nasıl kullanıldığını{' '}
+                    <a href="#/gizlilik" target="_blank" rel="noopener">aydınlatma metninde</a> okuyabilirsin.
                   </p>
                 )}
                 <button type="submit" className="gr-go" disabled={authBusy || (authMode === 'login' && loginLockSeconds > 0)}>

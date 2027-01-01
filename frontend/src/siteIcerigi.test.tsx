@@ -83,6 +83,12 @@ describe('panelden gelen içerik sitede', () => {
     expect(hedefler.filter((h) => !html.includes(`id="${h}"`))).toEqual([])
   })
 
+  it('aydınlatma metninin bağlantısı yalnız metin yayındaysa çıkar', () => {
+    const metin = { published: false, sections: [{ title: 'Hangi bilgiler?', text: ['deneme'] }] }
+    expect(ciz({ privacy: { version: 1, data: metin } })).not.toContain('#/gizlilik')
+    expect(ciz({ privacy: { version: 2, data: { ...metin, published: true } } })).toContain('href="#/gizlilik"')
+  })
+
   it('üyelere özel proje ziyaretçi sayfasında yok', () => {
     expect(BASLANGIC_ICERIGI.projects.some((p: any) => !p.public)).toBe(true)
     expect(ciz({})).not.toContain('Astronot Sağlık İzleme')

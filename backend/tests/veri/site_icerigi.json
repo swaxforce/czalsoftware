@@ -949,5 +949,9 @@
  "contact": {
   "instagram": "https://www.instagram.com/czal_software",
   "school": "https://fatsaczal.meb.k12.tr"
+ },
+ "privacy": {
+  "published": false,
+  "sections": []
  }
 }

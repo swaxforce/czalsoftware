@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from jose import jwt, JWTError
@@ -37,6 +39,15 @@ def get_password_hash(password: str) -> str:
 
 PASSWORD_MIN_LENGTH = 8
 
+# Yönetim paneli 2026'da şifresiz açılan hesaplara herkesçe bilinen tek bir
+# şifre veriyordu. Şifrenin kendisi koda yazılmaz, yalnız özeti durur.
+_ESKI_ORTAK_SIFRE = "9d7c16a28cc6eb5d92bc4a952a028d32926ebe9568ee5da9444ec2464110ed4a"
+
+
+def eski_ortak_sifre_mi(password: str) -> bool:
+    ozet = hashlib.sha256(f"czal-eski-ortak:{password or ''}".encode("utf-8")).hexdigest()
+    return hmac.compare_digest(ozet, _ESKI_ORTAK_SIFRE)
+
 COMMON_PASSWORDS = frozenset({
     "password", "12345678", "qwerty123", "admin123", "letmein1",
     "sifre123", "parola12", "123456789", "11111111", "00000000",
@@ -52,6 +63,12 @@ def password_strength(password: str) -> dict:
     pw = password or ""
     feedback: list[str] = []
     lowered = pw.lower()
+    if eski_ortak_sifre_mi(pw):
+        return {
+            "score": 0,
+            "label": "Çok zayıf",
+            "feedback": ["Bu şifre eskiden ortak kullanılıyordu, başka bir şifre seç."],
+        }
     if lowered in COMMON_PASSWORDS or lowered in {"keremberk", "ordexa", "ordexastudios"}:
         return {
             "score": 0,

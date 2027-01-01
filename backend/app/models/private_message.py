@@ -15,9 +15,10 @@ sayısı bu sütundan hesaplanır; bildirim rozeti buraya bakar.
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, Text, func
+from sqlalchemy import DateTime, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.mesaj_sifreleme import SifreliMetin
 from app.db.base import Base, utcnow
 
 
@@ -33,7 +34,7 @@ class PrivateMessage(Base):
     recipient_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    content: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(SifreliMetin("private_messages.content"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), default=utcnow,
         nullable=False, index=True,

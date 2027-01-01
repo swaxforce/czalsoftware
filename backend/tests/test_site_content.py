@@ -164,3 +164,19 @@ async def test_sitenin_baslangic_icerigi_semaya_uyar(client):
             assert len(hepsi[bolum]["data"]) == len(veri)
             for gelen, asil in zip(hepsi[bolum]["data"], veri):
                 assert gelen.items() >= {k: v for k, v in asil.items() if not isinstance(v, (dict, list))}.items()
+
+
+@pytest.mark.asyncio
+async def test_aydinlatma_metni_yayinlanana_kadar_gizli(client):
+    admin = await _giris(client, "icerikadmin", "admin")
+    uye = await _giris(client, "icerikuye", "junior")
+    metin = {"published": False, "sections": [{"title": "Taslak", "text": ["deneme"]}]}
+    r = await client.put(f"{ADRES}/privacy", headers=admin, json={"data": metin, "version": 0})
+    assert r.status_code == 200, r.text
+    assert "privacy" not in (await client.get(ADRES)).json()
+    assert "privacy" not in (await client.get(f"{ADRES}/full", headers=uye)).json()
+    assert "privacy" in (await client.get(f"{ADRES}/full", headers=admin)).json()
+    await client.put(
+        f"{ADRES}/privacy", headers=admin, json={"data": {**metin, "published": True}, "version": 1}
+    )
+    assert (await client.get(ADRES)).json()["privacy"]["data"]["sections"][0]["title"] == "Taslak"

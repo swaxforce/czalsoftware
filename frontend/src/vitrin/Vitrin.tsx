@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { ekranGecisi, sayfaGecisi } from './gecis'
 import { durumlar } from './icerik'
-import { useSiteIcerigi } from './siteIcerigi'
+import { metinYayinda, useSiteIcerigi } from './siteIcerigi'
 import { API } from '../api'
 import { KOD_ARENA_URL } from '../site'
 import { PROJE_TURLERI } from '../panel/projeTurleri'
@@ -536,7 +536,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik }: any) {
   const guncelIcerik = useSiteIcerigi()
   const {
     hero, sponsors, club, projects: projeler, news: haberler, years: yillar, story, join, faq, support, contact,
-    members, alumni,
+    members, alumni, privacy,
   } = icerik ?? guncelIcerik
   const instagram = { href: contact.instagram, ...YENI_SEKME }
   const [r, setR] = useState<any>([])
@@ -591,13 +591,14 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik }: any) {
   const [, ne, S] = x.match(/^#\/(yazi|proje)\/([\w-]+)/) ?? []
   const C = ne === 'yazi' ? haberler.find((e: any) => e.id === S) : undefined
   const w = ne === 'proje' ? projeler.find((e: any) => e.public && e.id === S) : undefined
-  const re = x.match(/^#\/(robot|destek|ekip|mezunlar)$/)?.[1]
+  const re = x.match(/^#\/(robot|destek|ekip|mezunlar|gizlilik)$/)?.[1]
+  const kvkk = metinYayinda(icerik ?? guncelIcerik)
   const ie = kisiSayfalari(members, alumni).filter((e: any) => e.list.length > 0)
   const ae = ie.find((e: any) => e.id === re)
   const T =
     C?.title ??
     w?.name ??
-    (re === 'robot' ? HIKAYE_BASLIGI : re === 'destek' ? DESTEK_BASLIGI : ae?.title) ??
+    (re === 'robot' ? HIKAYE_BASLIGI : re === 'destek' ? DESTEK_BASLIGI : kvkk && re === 'gizlilik' ? GIZLILIK_BASLIGI : ae?.title) ??
     (x.startsWith('#/') ? BULUNAMADI : undefined)
   useEffect(() => {
     if (T) {
@@ -911,6 +912,15 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik }: any) {
                 ))}
               <a href="#katil">Kulübe nasıl katılırım?</a>
             </aside>
+          </article>
+        ) : kvkk && re === 'gizlilik' ? (
+          <article className="vt-wrap vt-post vt-yazi">
+            <a className="vt-back" href="#anasayfa">
+              Ana sayfaya dön
+            </a>
+            <h1 tabIndex={-1}>{GIZLILIK_BASLIGI}</h1>
+            {privacy.updated && <p className="vt-by">Son güncelleme: {privacy.updated}</p>}
+            <Bolumler list={privacy.sections} />
           </article>
         ) : re === 'robot' ? (
           <article className="vt-wrap vt-post vt-yazi">
@@ -1374,6 +1384,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik }: any) {
             <a href={contact.school} {...YENI_SEKME}>
               Okulun resmî sayfası
             </a>
+            {kvkk && <a href="#/gizlilik">KVKK aydınlatma metni</a>}
           </nav>
           <small>© 2027 CZAL Software</small>
         </div>
@@ -1400,6 +1411,7 @@ export function projeSatiri(e: any) {
     </li>
   )
 }
+export const GIZLILIK_BASLIGI = 'Kişisel verilerin korunması'
 export const DESTEK_BASLIGI = 'Kulübe destek olun'
 export const YENI_SEKME = {
   target: '_blank',

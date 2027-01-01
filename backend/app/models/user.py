@@ -68,6 +68,11 @@ class User(Base):
     email_verified: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )
+    # Eski ortak şifreyle girince açılır: üye yeni şifre belirleyene kadar
+    # panelin geri kalanı kapalıdır.
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
     # Kurucu (owner) hesabi: tum adminler ayni yetkilere sahiptir ama kurucu
     # hicbir yonetici tarafindan dusurulemez / pasiflestirilemez. Bootstrap
     # admini isaretlenir; panelden olusturulan adminler owner OLMAZ.
