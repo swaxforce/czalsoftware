@@ -160,7 +160,6 @@ describe('CommandPalette', () => {
 describe('swaxforce critical invariants', () => {
   it('keeps forbidden reset identifiers and watermarks absent from App.tsx', () => {
     for (const forbidden of [
-      'Şifremi unuttum',
       'resetMode',
       'resetIdentifier',
       'resetToken',

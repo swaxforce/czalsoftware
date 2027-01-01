@@ -4,6 +4,7 @@ import { viewTitles } from './Pages'
 import { driveThumbnailUrl } from './imageUrl'
 import { NAV_GROUPS, Sidebar, matchesNav, sayfaBul } from './Sidebar'
 import { STOK_SITE_URL } from './site'
+import { sifreJetonu } from './sifreJetonu'
 import { kayitliTema, temaKaydet } from './tema'
 import { BASLANGIC_ICERIGI } from './vitrin/icerik'
 import { PIL_YOLU, pilTakiliMi } from './vitrin/PilDugmesi'
@@ -180,19 +181,21 @@ describe('bölüme göre filigran', () => {
   })
 
   /**
-   * "Şifremi unuttum" akışı FRONTEND'den kaldırıldı.
-   *
-   * Kullanıcı isteği. Arayüzden tamamen çıkarıldı: giriş ekranındaki
-   * düğme, iki aşamalı form ve `?token=` bağlantısını yakalayan effect
-   * artık yok. Backend ucu ve jeton tablosu YERİNDE KALIR (ileride
-   * geri alınabilir, bekleyen jetonlar bozulmaz).
+   * "Şifremi unuttum" bir ara kaldırılmıştı, çünkü site mail gönderemiyordu.
+   * 2 Ocak 2027'de Berk'in isteğiyle geri geldi: bağlantı artık adresin `#`
+   * bölümünde ve kendi sayfasında (panel/SifreYenile.tsx). App.tsx'teki eski
+   * iki aşamalı form ve `?token=` yakalayan effect geri gelmesin.
    */
-  it('şifremi unuttum arayüzü tamamen kaldırıldı', () => {
-    expect(appSource, 'giriş ekranında şifremi unuttum hâlâ var').not.toContain('Şifremi unuttum')
+  it('şifre yenileme kendi sayfasında, eski form App içinde yok', () => {
+    expect(appSource).toContain('Şifremi unuttum')
+    const jeton = 'a1_-'.repeat(11)
+    expect(sifreJetonu(`#/sifre-yenile/${jeton}`)).toBe(jeton)
+    for (const bozuk of ['', '#/gizlilik', '#/sifre-yenile/', '#/sifre-yenile/kisa', `#/sifre-yenile/${jeton}/x`, `#/sifre-yenile/${jeton}?a=1`]) {
+      expect(sifreJetonu(bozuk), bozuk).toBeNull()
+    }
     for (const eski of ['resetMode', 'resetIdentifier', 'resetToken', 'resetPassword', 'resetBusy']) {
       expect(appSource, `${eski} referansı kalmış`).not.toContain(eski)
     }
-    // Eski bağlantı yakalama yerine girişe dönülür (sessiz hata olmasın).
     expect(appSource, 'token bağlantısı yakalama effect\'i kalmış').not.toContain("params.get('token')")
   })
 })
