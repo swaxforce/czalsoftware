@@ -112,5 +112,43 @@ export function perdeAc(e: any, t: any, n: any, r: any, i = '') {
     })
   sonGecis = l
 }
+/** Tema değişimi: ışık LED'den yayılır, pil sökülünce LED'e geri çekilir. */
+export function temaGecisi(led: Element | null, kararacak: boolean, update: () => void) {
+  const kok = document.documentElement
+  if (gecisYok() || !led || kok.dataset.motion === 'off') {
+    update()
+    return
+  }
+  const k = led.getBoundingClientRect()
+  const x = k.left + k.width / 2
+  const y = k.top + k.height / 2
+  const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
+  const daireler = [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`]
+  const siniflar = ['vt-gecis', ...(kararacak ? ['vt-gecis--kapan'] : [])]
+  kok.classList.remove('vt-gecis--kapan', 'vt-gecis--ekran')
+  kok.classList.add(...siniflar)
+  let canlandirma: Animation | undefined
+  const gecis = document.startViewTransition(() => flushSync(update))
+  sonGecis = gecis
+  gecis.ready
+    .then(() => {
+      canlandirma = kok.animate(
+        { clipPath: kararacak ? [...daireler].reverse() : daireler },
+        {
+          duration: 480,
+          easing: 'cubic-bezier(.45, .05, .15, 1)',
+          fill: 'both',
+          pseudoElement: `::view-transition-${kararacak ? 'old' : 'new'}(root)`,
+        },
+      )
+    })
+    .catch(() => {})
+  gecis.finished
+    .catch(() => {})
+    .finally(() => {
+      canlandirma?.cancel()
+      if (sonGecis === gecis) kok.classList.remove('vt-gecis', 'vt-gecis--kapan')
+    })
+}
 /** En son başlayan geçiş: eskisi biterken yenisinin sınıflarını silmesin. */
 let sonGecis: ViewTransition | null = null

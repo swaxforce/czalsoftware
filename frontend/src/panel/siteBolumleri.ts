@@ -203,6 +203,8 @@ export const SITE_BOLUMLERI: Bolum[] = [
       { ad: 'instagram', etiket: 'Instagram adresi', tur: 'adres', zorunlu: true },
       { ad: 'school', etiket: 'Okulun sayfası', tur: 'adres', zorunlu: true },
       yazi('email', 'Kulübün e-posta adresi', { ipucu: 'Yazarsan iletişim bölümünde herkese görünür.' }),
+      yazi('developer', 'Siteyi geliştiren', { ipucu: 'Sitenin en altında yazar. Boş bırakırsan çıkmaz.' }),
+      yazi('developerEmail', 'Geliştirenin e-postası', { ipucu: 'İletişim bölümünde herkese görünür. Boş bırakırsan o kutu çıkmaz.' }),
     ],
   },
   {

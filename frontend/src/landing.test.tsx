@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { viewTitles } from './Pages'
 import { driveThumbnailUrl } from './imageUrl'
-import { NAV_GROUPS, Sidebar, matchesNav } from './Sidebar'
+import { NAV_GROUPS, Sidebar, matchesNav, sayfaBul } from './Sidebar'
 import { STOK_SITE_URL } from './site'
+import { kayitliTema, temaKaydet } from './tema'
+import { BASLANGIC_ICERIGI } from './vitrin/icerik'
+import { PIL_YOLU, pilTakiliMi } from './vitrin/PilDugmesi'
 import { Vitrin } from './vitrin/Vitrin'
 import ProfileCard from './ui/ProfileCard'
 import SectionWatermark, { watermarkGlyphs } from './ui/SectionWatermark'
@@ -363,5 +366,64 @@ describe('otomatik yenileme (veri değişti sinyali)', () => {
     const cagri = (appSource.match(/await onVeriDegisti\?\.\(\)/g) ?? []).length
     expect(cagri, 'panelde hem kaydetme hem silme sonrası çağrılmalı')
       .toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('menüde sayfa arama', () => {
+  it('listeden açılan sayfaları da bulur, adında geçeni öne alır', () => {
+    expect(sayfaBul('', true)).toEqual([])
+    const kod = sayfaBul('kod', false).map((i) => i.view)
+    expect(kod).toEqual(expect.arrayContaining(['arena', 'code']))
+    expect(sayfaBul('GÖREV', false)[0].view).toBe('board')
+    expect(sayfaBul('ar', false).every((i) => i.label.toLocaleLowerCase('tr').includes('ar'))).toBe(true)
+    expect(sayfaBul('arşiv', false)[0]).toMatchObject({ view: 'code', grup: 'Uygulamalar' })
+  })
+
+  it('yönetim sayfası yalnız yetkiliye çıkar', () => {
+    expect(sayfaBul('yönetim', false).some((i) => i.view === 'admin')).toBe(false)
+    expect(sayfaBul('yönetim', true).some((i) => i.view === 'admin')).toBe(true)
+  })
+})
+
+describe('pilli tema düğmesi', () => {
+  const duzen = (theme: 'light' | 'dark') => renderToStaticMarkup(<Vitrin theme={theme} onToggleTheme={() => {}} onLogin={() => {}} />)
+
+  it('pil takılıyken açık, sökülüyken koyu tema', () => {
+    const acik = duzen('light')
+    expect(acik).toContain('<div class="vt">')
+    expect(acik).toMatch(/role="switch" aria-checked="true" aria-label="Açık tema"/)
+    expect(acik).toContain('vt-pil is-bagli')
+    const koyu = duzen('dark')
+    expect(koyu).toContain('<div class="vt vt--koyu">')
+    expect(koyu).toMatch(/role="switch" aria-checked="false"/)
+    expect(koyu).not.toContain('is-bagli')
+  })
+
+  it('sürüklenen pil yolun yarısından yakınsa takılır', () => {
+    expect(pilTakiliMi(0)).toBe(true)
+    expect(pilTakiliMi(PIL_YOLU)).toBe(false)
+  })
+
+  it('panelin kendiliğinden yazdığı eski "dark" kaydı seçim sayılmaz', () => {
+    const depo: Record<string, string> = { theme: 'dark' }
+    vi.stubGlobal('localStorage', { getItem: (k: string) => depo[k] ?? null, setItem: (k: string, v: string) => { depo[k] = v } })
+    expect(kayitliTema()).toBeNull()
+    depo.theme = 'light'
+    expect(kayitliTema()).toBe('light')
+    temaKaydet('dark')
+    expect(kayitliTema()).toBe('dark')
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('siteyi geliştiren', () => {
+  it('iletişimde ve en altta çıkar, panelden boşaltılınca kaybolur', () => {
+    const html = renderToStaticMarkup(<Vitrin onLogin={() => {}} />)
+    expect(html).toContain('Ordexa Studios ile iletişime geç')
+    expect(html).toContain('CZAL Software için Ordexa Studios tarafından geliştirildi.')
+    expect(html).toContain(`© ${new Date().getFullYear()} CZAL Software`)
+    const { developer: _ad, developerEmail: _eposta, ...contact } = BASLANGIC_ICERIGI.contact
+    const bos = renderToStaticMarkup(<Vitrin onLogin={() => {}} icerik={{ ...BASLANGIC_ICERIGI, contact }} />)
+    expect(bos).not.toContain('Ordexa')
   })
 })

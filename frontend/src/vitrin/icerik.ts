@@ -597,7 +597,12 @@ export const BASLANGIC_ICERIGI: any = {
       { title: 'Yarışma yolculuğu', text: 'Yarışmalar başka şehirlerde oluyor. 2026’da ekip ve robotlar Fatsa’dan Antalya’ya gitti.' },
     ],
   },
-  contact: { instagram: INSTAGRAM, school: 'https://fatsaczal.meb.k12.tr' },
+  contact: {
+    instagram: INSTAGRAM,
+    school: 'https://fatsaczal.meb.k12.tr',
+    developer: 'Ordexa Studios',
+    developerEmail: 'ordexastudios@gmail.com',
+  },
   // Metin onaylanana kadar kapalı; panelden yazılıp açılabilir.
   privacy: { published: false, sections: [] },
 };

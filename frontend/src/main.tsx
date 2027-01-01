@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { useOnline } from './hooks'
 import { STOK_SITESI } from './site'
+import { kayitliTema, temaKaydet, tersTema, type Tema } from './tema'
 import { Vitrin } from './vitrin/Vitrin'
 
 type Panel = typeof import('./App').default
@@ -21,17 +22,17 @@ const oku = (anahtar: string) => {
 /** Oturumsuz ziyaretçiye yalnız vitrin; oturum ya da giriş isteği varsa panel. */
 function Kok() {
   const [App, setApp] = useState<Panel | null>(() => panel)
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => (oku('theme') === 'light' ? 'light' : 'dark'))
+  const [theme, setTheme] = useState<Tema>(() => kayitliTema() ?? 'light')
   if (App) return <App girisAcik />
   return (
     <Vitrin
       autoplay={oku('autoplay') !== 'off'}
       theme={theme}
       onToggleTheme={() => {
-        const next = theme === 'light' ? 'dark' : 'light'
-        setTheme(next)
-        document.documentElement.dataset.theme = next
-        try { localStorage.setItem('theme', next) } catch { /* gizli mod */ }
+        const yeni = tersTema(theme)
+        setTheme(yeni)
+        document.documentElement.dataset.theme = yeni
+        temaKaydet(yeni)
       }}
       onLogin={() => {
         if (panel) setApp(() => panel)
