@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="tr" data-theme="dark">
+  <head>
+    <script>
+      /* DEMO: sunucu yok. API çağrıları tarayıcıda örnek verilerle cevaplanır. */
+      (function () {
+        var FX = {
+          "/api/v1/auth/me": {
+            username: "demo_admin",
+            email: "demo@example.com",
+            role: "admin",
+            category: "other",
+            active: true,
+            team_role: "Admin",
+            project_association: null,
+            full_name: "Demo Yonetici",
+            phone: null,
+            avatar_url: null,
+            id: 1,
+            created_at: "2026-12-18T21:47:00.453974",
+            is_owner: true,
+            grade: null,
+          },
+          "/api/v1/items": [
+            {
+              id: 1,
+              name: "Arduino Uno",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 1,
+              specs: '{"raf": "Raf A1"}',
+              quantity: 12,
+              min_quantity: 4,
+              created_at: "2026-12-18T21:55:21.926549",
+              updated_at: "2026-12-18T21:55:21.926552",
+            },
+            {
+              id: 2,
+              name: "SG90 servo motor",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 2,
+              specs: '{"raf": "Raf A2"}',
+              quantity: 3,
+              min_quantity: 6,
+              created_at: "2026-12-18T21:55:21.936223",
+              updated_at: "2026-12-18T21:55:21.936227",
+            },
+            {
+              id: 3,
+              name: "HC-05 Bluetooth modülü",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 2,
+              specs: '{"raf": "Raf A2"}',
+              quantity: 5,
+              min_quantity: 2,
+              created_at: "2026-12-18T21:55:21.942545",
+              updated_at: "2026-12-18T21:55:21.942548",
+            },
+            {
+              id: 4,
+              name: "MZ80 kızılötesi sensör",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 3,
+              specs: '{"raf": "Raf A3"}',
+              quantity: 8,
+              min_quantity: 4,
+              created_at: "2026-12-18T21:55:21.949843",
+              updated_at: "2026-12-18T21:55:21.949847",
+            },
+            {
+              id: 5,
+              name: "L298N motor sürücü",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 3,
+              specs: '{"raf": "Raf A3"}',
+              quantity: 6,
+              min_quantity: 2,
+              created_at: "2026-12-18T21:55:21.956770",
+              updated_at: "2026-12-18T21:55:21.956773",
+            },
+            {
+              id: 6,
+              name: "LiPo pil 11.1V",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 4,
+              specs: '{"raf": "Raf B1"}',
+              quantity: 2,
+              min_quantity: 3,
+              created_at: "2026-12-18T21:55:21.964191",
+              updated_at: "2026-12-18T21:55:21.964195",
+            },
+            {
+              id: 7,
+              name: "Lenovo masaüstü bilgisayar",
+              serial_number: null,
+              image_url: null,
+              category_id: 2,
+              status: "available",
+              holder_id: null,
+              location_id: 7,
+              specs: '{"raf": "Oda"}',
+              quantity: 14,
+              min_quantity: 14,
+              created_at: "2026-12-18T21:55:21.970636",
+              updated_at: "2026-12-18T21:55:21.970640",
+            },
+            {
+              id: 8,
+              name: "Lehim istasyonu",
+              serial_number: null,
+              image_url: null,
+              category_id: 3,
+              status: "available",
+              holder_id: null,
+              location_id: 5,
+              specs: '{"raf": "Raf B2"}',
+              quantity: 3,
+              min_quantity: 1,
+              created_at: "2026-12-18T21:55:21.978333",
+              updated_at: "2026-12-18T21:55:21.978336",
+            },
+            {
+              id: 9,
+              name: "Vida seti M3",
+              serial_number: null,
+              image_url: null,
+              category_id: 3,
+              status: "available",
+              holder_id: null,
+              location_id: 6,
+              specs: '{"raf": "Raf B3"}',
+              quantity: 40,
+              min_quantity: 20,
+              created_at: "2026-12-18T21:55:21.986132",
+              updated_at: "2026-12-18T21:55:21.986135",
+            },
+          ],
+          "/api/v1/items?limit=200": [
+            {
+              id: 1,
+              name: "Arduino Uno",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 1,
+              specs: '{"raf": "Raf A1"}',
+              quantity: 12,
+              min_quantity: 4,
+              created_at: "2026-12-18T21:55:21.926549",
+              updated_at: "2026-12-18T21:55:21.926552",
+            },
+            {
+              id: 2,
+              name: "SG90 servo motor",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 2,
+              specs: '{"raf": "Raf A2"}',
+              quantity: 3,
+              min_quantity: 6,
+              created_at: "2026-12-18T21:55:21.936223",
+              updated_at: "2026-12-18T21:55:21.936227",
+            },
+            {
+              id: 3,
+              name: "HC-05 Bluetooth modülü",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 2,
+              specs: '{"raf": "Raf A2"}',
+              quantity: 5,
+              min_quantity: 2,
+              created_at: "2026-12-18T21:55:21.942545",
+              updated_at: "2026-12-18T21:55:21.942548",
+            },
+            {
+              id: 4,
+              name: "MZ80 kızılötesi sensör",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 3,
+              specs: '{"raf": "Raf A3"}',
+              quantity: 8,
+              min_quantity: 4,
+              created_at: "2026-12-18T21:55:21.949843",
+              updated_at: "2026-12-18T21:55:21.949847",
+            },
+            {
+              id: 5,
+              name: "L298N motor sürücü",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 3,
+              specs: '{"raf": "Raf A3"}',
+              quantity: 6,
+              min_quantity: 2,
+              created_at: "2026-12-18T21:55:21.956770",
+              updated_at: "2026-12-18T21:55:21.956773",
+            },
+            {
+              id: 6,
+              name: "LiPo pil 11.1V",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 4,
+              specs: '{"raf": "Raf B1"}',
+              quantity: 2,
+              min_quantity: 3,
+              created_at: "2026-12-18T21:55:21.964191",
+              updated_at: "2026-12-18T21:55:21.964195",
+            },
+            {
+              id: 7,
+              name: "Lenovo masaüstü bilgisayar",
+              serial_number: null,
+              image_url: null,
+              category_id: 2,
+              status: "available",
+              holder_id: null,
+              location_id: 7,
+              specs: '{"raf": "Oda"}',
+              quantity: 14,
+              min_quantity: 14,
+              created_at: "2026-12-18T21:55:21.970636",
+              updated_at: "2026-12-18T21:55:21.970640",
+            },
+            {
+              id: 8,
+              name: "Lehim istasyonu",
+              serial_number: null,
+              image_url: null,
+              category_id: 3,
+              status: "available",
+              holder_id: null,
+              location_id: 5,
+              specs: '{"raf": "Raf B2"}',
+              quantity: 3,
+              min_quantity: 1,
+              created_at: "2026-12-18T21:55:21.978333",
+              updated_at: "2026-12-18T21:55:21.978336",
+            },
+            {
+              id: 9,
+              name: "Vida seti M3",
+              serial_number: null,
+              image_url: null,
+              category_id: 3,
+              status: "available",
+              holder_id: null,
+              location_id: 6,
+              specs: '{"raf": "Raf B3"}',
+              quantity: 40,
+              min_quantity: 20,
+              created_at: "2026-12-18T21:55:21.986132",
+              updated_at: "2026-12-18T21:55:21.986135",
+            },
+          ],
+          "/api/v1/items/low-stock": [
+            {
+              id: 2,
+              name: "SG90 servo motor",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 2,
+              specs: '{"raf": "Raf A2"}',
+              quantity: 3,
+              min_quantity: 6,
+              created_at: "2026-12-18T21:55:21.936223",
+              updated_at: "2026-12-18T21:55:21.936227",
+            },
+            {
+              id: 6,
+              name: "LiPo pil 11.1V",
+              serial_number: null,
+              image_url: null,
+              category_id: 1,
+              status: "available",
+              holder_id: null,
+              location_id: 4,
+              specs: '{"raf": "Raf B1"}',
+              quantity: 2,
+              min_quantity: 3,
+              created_at: "2026-12-18T21:55:21.964191",
+              updated_at: "2026-12-18T21:55:21.964195",
+            },
+            {
+              id: 7,
+              name: "Lenovo masaüstü bilgisayar",
+              serial_number: null,
+              image_url: null,
+              category_id: 2,
+              status: "available",
+              holder_id: null,
+              location_id: 7,
+              specs: '{"raf": "Oda"}',
+              quantity: 14,
+              min_quantity: 14,
+              created_at: "2026-12-18T21:55:21.970636",
+              updated_at: "2026-12-18T21:55:21.970640",
+            },
+          ],
+          "/api/v1/categories": [
+            { id: 1, name: "Elektronik", description: null, created_at: "2026-12-18T21:55:21.884633", updated_at: "2026-12-18T21:55:21.884639" },
+            { id: 2, name: "Bilgisayar", description: null, created_at: "2026-12-18T21:55:21.900862", updated_at: "2026-12-18T21:55:21.900866" },
+            { id: 3, name: "Mekanik Eşya", description: null, created_at: "2026-12-18T21:55:21.909175", updated_at: "2026-12-18T21:55:21.909179" },
+          ],
+          "/api/v1/locations": [
+            { id: 1, name: "A1", kind: "shelf", parent_id: null, slots: 1 },
+            { id: 2, name: "A2", kind: "shelf", parent_id: null, slots: 1 },
+            { id: 3, name: "A3", kind: "shelf", parent_id: null, slots: 1 },
+            { id: 4, name: "B1", kind: "shelf", parent_id: null, slots: 1 },
+            { id: 5, name: "B2", kind: "shelf", parent_id: null, slots: 1 },
+            { id: 6, name: "B3", kind: "shelf", parent_id: null, slots: 1 },
+            { id: 7, name: "Bilgisayar odası", kind: "room", parent_id: null, slots: 1 },
+          ],
+          "/api/v1/assignments": [{ id: 1, item_id: 1, user_id: 1, quantity: 2, returned_quantity: 0, returned_at: null, due_date: "2026-12-29" }],
+          "/api/v1/announcements": [],
+          "/api/v1/achievements": [],
+          "/api/v1/auth/users": [
+            {
+              username: "demo_admin",
+              email: "demo@example.com",
+              role: "admin",
+              category: "other",
+              active: true,
+              team_role: "Admin",
+              project_association: null,
+              full_name: "Demo Yonetici",
+              phone: null,
+              avatar_url: null,
+              id: 1,
+              created_at: "2026-12-18T21:47:00.453974",
+              is_owner: true,
+              grade: null,
+            },
+          ],
+          "/api/v1/auth/users/pending": [],
+          "/api/v1/auth/directory": [{ id: 1, full_name: "Demo Yonetici", team_role: "Admin", category: "other", role: "admin", avatar_url: null }],
+          "/api/v1/plans": [
+            {
+              title: "Yumurta Toplama robotu test sürüşü",
+              summary: "Pistte ilk deneme",
+              content: null,
+              image_url: null,
+              start_date: "2026-12-27",
+              end_date: null,
+              status: "planned",
+              id: 1,
+              created_at: "2026-12-18T21:55:30.533370+03:00",
+            },
+            {
+              title: "Atölye temizliği",
+              summary: "Raflar düzenlenecek",
+              content: null,
+              image_url: null,
+              start_date: "2027-01-01",
+              end_date: null,
+              status: "planned",
+              id: 2,
+              created_at: "2026-12-18T21:55:30.533370+03:00",
+            },
+          ],
+          "/api/v1/notes": [],
+          "/api/v1/stats/overview": {
+            totals: { items: 9, quantity: 93, active_loans: 1, members: 1, pending_loans: 0, open_maintenance: 0, low_stock: 3 },
+            by_category: [
+              { name: "Mekanik Eşya", quantity: 43, items: 2 },
+              { name: "Elektronik", quantity: 36, items: 6 },
+              { name: "Bilgisayar", quantity: 14, items: 1 },
+            ],
+            most_assigned: [],
+            monthly_movements: [],
+          },
+          "/api/v1/loans": [],
+          "/api/v1/loans?status=pending": [],
+          "/api/v1/maintenance": [],
+          "/api/v1/maintenance?only_open=true": [],
+          "/api/v1/stock-movements": [],
+          "/api/v1/teams": [
+            {
+              id: 1,
+              name: "Yazılım ekibi",
+              description: "Robot kodları ve web",
+              created_at: "2026-12-18T21:55:30.547028+03:00",
+              is_member: false,
+              member_count: 0,
+              can_access: true,
+            },
+          ],
+          "/api/v1/chat/messages": [],
+          "/api/v1/chat/rooms": [
+            {
+              team_id: null,
+              name: "🌐 Kulüp Geneli",
+              member_count: 1,
+              message_count: 0,
+              pinned_count: 0,
+              last_message_at: null,
+              can_access: true,
+              is_member: false,
+            },
+            {
+              team_id: 1,
+              name: "👥 Yazılım ekibi",
+              member_count: 0,
+              message_count: 0,
+              pinned_count: 0,
+              last_message_at: null,
+              can_access: true,
+              is_member: false,
+            },
+          ],
+          "/api/v1/chat/private/conversations": [],
+          "/api/v1/audit-logs?limit=200": [
+            {
+              id: 12,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 9,
+              reason: null,
+              details: { name: "Vida seti M3" },
+              timestamp: "2026-12-18T21:55:21.987032",
+            },
+            {
+              id: 11,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 8,
+              reason: null,
+              details: { name: "Lehim istasyonu" },
+              timestamp: "2026-12-18T21:55:21.979264",
+            },
+            {
+              id: 10,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 7,
+              reason: null,
+              details: { name: "Lenovo masaüstü bilgisayar" },
+              timestamp: "2026-12-18T21:55:21.971506",
+            },
+            {
+              id: 9,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 6,
+              reason: null,
+              details: { name: "LiPo pil 11.1V" },
+              timestamp: "2026-12-18T21:55:21.965147",
+            },
+            {
+              id: 8,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 5,
+              reason: null,
+              details: { name: "L298N motor sürücü" },
+              timestamp: "2026-12-18T21:55:21.957897",
+            },
+            {
+              id: 7,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 4,
+              reason: null,
+              details: { name: "MZ80 kızılötesi sensör" },
+              timestamp: "2026-12-18T21:55:21.950761",
+            },
+            {
+              id: 6,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 3,
+              reason: null,
+              details: { name: "HC-05 Bluetooth modülü" },
+              timestamp: "2026-12-18T21:55:21.943509",
+            },
+            {
+              id: 5,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 2,
+              reason: null,
+              details: { name: "SG90 servo motor" },
+              timestamp: "2026-12-18T21:55:21.937148",
+            },
+            {
+              id: 4,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 1,
+              reason: null,
+              details: { name: "Arduino Uno" },
+              timestamp: "2026-12-18T21:55:21.928857",
+            },
+            {
+              id: 3,
+              user_id: 1,
+              action: "category.created",
+              entity_type: "category",
+              entity_id: 3,
+              reason: null,
+              details: { name: "Mekanik Eşya" },
+              timestamp: "2026-12-18T21:55:21.910095",
+            },
+            {
+              id: 2,
+              user_id: 1,
+              action: "category.created",
+              entity_type: "category",
+              entity_id: 2,
+              reason: null,
+              details: { name: "Bilgisayar" },
+              timestamp: "2026-12-18T21:55:21.901753",
+            },
+            {
+              id: 1,
+              user_id: 1,
+              action: "category.created",
+              entity_type: "category",
+              entity_id: 1,
+              reason: null,
+              details: { name: "Elektronik" },
+              timestamp: "2026-12-18T21:55:21.888879",
+            },
+          ],
+          "/api/v1/audit-logs": [
+            {
+              id: 12,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 9,
+              reason: null,
+              details: { name: "Vida seti M3" },
+              timestamp: "2026-12-18T21:55:21.987032",
+            },
+            {
+              id: 11,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 8,
+              reason: null,
+              details: { name: "Lehim istasyonu" },
+              timestamp: "2026-12-18T21:55:21.979264",
+            },
+            {
+              id: 10,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 7,
+              reason: null,
+              details: { name: "Lenovo masaüstü bilgisayar" },
+              timestamp: "2026-12-18T21:55:21.971506",
+            },
+            {
+              id: 9,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 6,
+              reason: null,
+              details: { name: "LiPo pil 11.1V" },
+              timestamp: "2026-12-18T21:55:21.965147",
+            },
+            {
+              id: 8,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 5,
+              reason: null,
+              details: { name: "L298N motor sürücü" },
+              timestamp: "2026-12-18T21:55:21.957897",
+            },
+            {
+              id: 7,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 4,
+              reason: null,
+              details: { name: "MZ80 kızılötesi sensör" },
+              timestamp: "2026-12-18T21:55:21.950761",
+            },
+            {
+              id: 6,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 3,
+              reason: null,
+              details: { name: "HC-05 Bluetooth modülü" },
+              timestamp: "2026-12-18T21:55:21.943509",
+            },
+            {
+              id: 5,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 2,
+              reason: null,
+              details: { name: "SG90 servo motor" },
+              timestamp: "2026-12-18T21:55:21.937148",
+            },
+            {
+              id: 4,
+              user_id: 1,
+              action: "item.created",
+              entity_type: "item",
+              entity_id: 1,
+              reason: null,
+              details: { name: "Arduino Uno" },
+              timestamp: "2026-12-18T21:55:21.928857",
+            },
+            {
+              id: 3,
+              user_id: 1,
+              action: "category.created",
+              entity_type: "category",
+              entity_id: 3,
+              reason: null,
+              details: { name: "Mekanik Eşya" },
+              timestamp: "2026-12-18T21:55:21.910095",
+            },
+            {
+              id: 2,
+              user_id: 1,
+              action: "category.created",
+              entity_type: "category",
+              entity_id: 2,
+              reason: null,
+              details: { name: "Bilgisayar" },
+              timestamp: "2026-12-18T21:55:21.901753",
+            },
+            {
+              id: 1,
+              user_id: 1,
+              action: "category.created",
+              entity_type: "category",
+              entity_id: 1,
+              reason: null,
+              details: { name: "Elektronik" },
+              timestamp: "2026-12-18T21:55:21.888879",
+            },
+          ],
+          "/api/v1/showroom/uploaded": [],
+          "/api/v1/code-archive": [],
+          "/api/health": { status: "ok" },
+          "/health": { status: "ok", service: "klup-envanter-api" },
+          __arena_lb: { ok: true, leaderboard: [{ rank: 1, username: "admin", avatar: "👑", skillLevel: "ileri", totalScore: 800 }] },
+          __arena_cfg: {
+            ok: true,
+            motd: "Kodla, yarış, arkadaşını davet et ve kulüp sıralamasında yüksel!",
+            announcements: [
+              {
+                id: "ann-welcome",
+                title: "KODARENA Kulübüne Hoş Geldin!",
+                message: "Sıralama artık gerçek kulüp üyeleriyle güncelleniyor. Başarılar!",
+                pinned: true,
+              },
+            ],
+            maintenanceMode: false,
+          },
+        };
+        var mem = {};
+        try {
+          localStorage.setItem("__t", "1");
+          localStorage.removeItem("__t");
+        } catch (e) {
+          var shim = {
+            getItem: function (k) {
+              return k in mem ? mem[k] : null;
+            },
+            setItem: function (k, v) {
+              mem[k] = String(v);
+            },
+            removeItem: function (k) {
+              delete mem[k];
+            },
+            clear: function () {
+              mem = {};
+            },
+            key: function (i) {
+              return Object.keys(mem)[i] || null;
+            },
+            get length() {
+              return Object.keys(mem).length;
+            },
+          };
+          try {
+            Object.defineProperty(window, "localStorage", { value: shim });
+          } catch (_) {}
+        }
+        var API = "https://demo-api.czal",
+          ARENA = "https://kodarena-wk2j.onrender.com",
+          nextId = 1000;
+        function res(body, status) {
+          return Promise.resolve(
+            new Response(status === 204 ? null : JSON.stringify(body), { status: status || 200, headers: { "Content-Type": "application/json" } }),
+          );
+        }
+        var orig = window.fetch.bind(window);
+        window.fetch = function (input, init) {
+          var url = typeof input === "string" ? input : (input && input.url) || String(input);
+          var m = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
+          if (url.indexOf(ARENA) === 0) {
+            return url.indexOf("/api/leaderboard") > 0 ? res(FX.__arena_lb) : res(FX.__arena_cfg);
+          }
+          if (url.indexOf(API) !== 0) return orig(input, init);
+          var p = url.slice(API.length),
+            base = p.split("?")[0];
+          return new Promise(function (r) {
+            setTimeout(r, 120);
+          }).then(function () {
+            if (base === "/api/v1/auth/login" || base === "/api/v1/auth/refresh")
+              return res({ access_token: "demo", refresh_token: "demo", token_type: "bearer" });
+            if (m === "GET") {
+              var v = p in FX ? FX[p] : base in FX ? FX[base] : null;
+              if (v === null && /\/\d+$/.test(base)) return res({});
+              return res(v === null ? [] : v);
+            }
+            var body = {};
+            try {
+              body = init && typeof init.body === "string" ? JSON.parse(init.body) : {};
+            } catch (e) {}
+            if (m === "POST") {
+              var o = Object.assign({ id: ++nextId, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }, body);
+              if (Array.isArray(FX[base])) FX[base].unshift(o);
+              return res(o, 201);
+            }
+            if (m === "DELETE") return res(null, 204);
+            return res(Object.assign({ id: Number((base.match(/(\d+)(?:\/[a-z-]+)?$/) || [])[1]) || 0 }, body));
+          });
+        };
+      })();
+    </script>
+    <style>
+      #demo-ribbon {
+        left: 50%;
+        bottom: calc(10px + env(safe-area-inset-bottom));
+        z-index: 2147483600;
+        color: #f6c9c3;
+        pointer-events: none;
+        white-space: nowrap;
+        background: #04131be0;
+        border: 1px solid #f3928973;
+        border-radius: 999px;
+        padding: 6px 12px;
+        font:
+          600 12px/1.2 Inter,
+          system-ui,
+          sans-serif;
+        position: fixed;
+        transform: translate(-50%);
+      }
+    </style>
+
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="theme-color" content="#04161b" />
+    <!-- PWA kurulabilirliği: `mobile-web-app-capable` STANDART etikettir,
+         `apple-mobile-web-app-capable` ise eski (iOS) karşılığıdır. İkisi de
+         gerekir; yalnız Apple etiketi varken Chrome "deprecated" uyarısı
+         veriyordu. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="CZAL Software" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <title>CZAL Software · demo</title>
+    <meta
+      name="claude:search"
+      content="CZAL Software kulüp sitesinin demo sürümü: herkese açık vitrin, giriş animasyonu ve üye paneli. Projeler, Robotik Odası ve Kod Arena sayfaları örnek verilerle gezilebilir."
+    />
+    <meta
+      name="description"
+      content="Fatsa Cahit Zarifoğlu Anadolu Lisesi’nin yazılım ve robotik kulübü. Yarışma dereceleri, robotlar, yazılım projeleri ve iletişim."
+    />
+    <!-- Yayın adresini vite.config.ts yazar. -->
+    <link rel="canonical" href="https://czal-software.onrender.com/" />
+    <meta property="og:url" content="https://czal-software.onrender.com/" />
+    <meta property="og:image" content="https://czal-software.onrender.com/paylasim.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Kulübün yarışma robotu: sarı ön tampon, mesafe sensörleri ve kablolar" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="tr_TR" />
+    <meta property="og:site_name" content="CZAL Software" />
+    <meta property="og:title" content="CZAL Software | Yazılım ve Robotik Kulübü" />
+    <meta
+      property="og:description"
+      content="Fatsa Cahit Zarifoğlu Anadolu Lisesi’nin yazılım ve robotik kulübü. Yarışma dereceleri, robotlar, yazılım projeleri ve iletişim."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://czal-software.onrender.com/#website",
+            "url": "https://czal-software.onrender.com/",
+            "name": "CZAL Software",
+            "inLanguage": "tr",
+            "publisher": { "@id": "https://czal-software.onrender.com/#kulup" }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://czal-software.onrender.com/#kulup",
+            "name": "CZAL Software",
+            "alternateName": "Yazılım ve Robotik Kulübü",
+            "url": "https://czal-software.onrender.com/",
+            "foundingDate": "2017",
+            "sameAs": ["https://www.instagram.com/czal_software"],
+            "address": { "@type": "PostalAddress", "addressLocality": "Fatsa", "addressRegion": "Ordu", "addressCountry": "TR" },
+            "parentOrganization": {
+              "@type": "HighSchool",
+              "name": "Fatsa Cahit Zarifoğlu Anadolu Lisesi",
+              "url": "https://fatsaczal.meb.k12.tr"
+            }
+          }
+        ]
+      }
+    </script>
+    <!-- Ana sayfanın büyük fotoğrafı JavaScript'i beklemeden insin. Alt sayfada (#/...) istenmez.
+         Değerler Vitrin.tsx'teki srcSet ve sizes ile aynı kalmalı, yoksa fotoğraf iki kez iner. -->
+    <script>
+      if (location.hash.slice(0, 2) !== "#/") {
+        var l = document.createElement("link");
+        l.rel = "preload";
+        l.as = "image";
+        l.imageSrcset = "vitrin/ekip-750.webp 750w, vitrin/ekip-1200.webp 1200w, vitrin/ekip.webp 2000w";
+        l.imageSizes = "(max-width: 1136px) calc(100vw - 24px), 1096px";
+        document.head.appendChild(l);
+      }
+    </script>
+    <!-- İlk boyamada tema flaşı olmasın: React (App.tsx) açılmadan önce
+         kayıtlı tercihi uygula. `try` sarmalı gizli modda (localStorage
+         yasaklı) patlamasın diye. Hiç tercih yoksa KOYU tema varsayılır —
+         kullanıcı koyu temada kalıyordu, açık zeminde "amber flaş" sanıyordu. -->
+    <script>
+      try {
+        var t = localStorage.getItem("theme");
+        if (t !== "light" && t !== "dark") {
+          t = "dark"; // varsayılan: kulüp teması
+        }
+        // Ziyaretçi alt sayfaları açık renkli başlar.
+        if (location.hash.indexOf("#/") === 0) t = "light";
+        document.documentElement.dataset.theme = t;
+      } catch (e) {
+        /* localStorage kapalıysa varsayılan koyu tema kalır */
+      }
+    </script>
+    <style>
+      html[data-theme="dark"] body {
+        color: #eef0fb;
+        background: #04161b;
+      }
+      html[data-theme="light"] body {
+        color: #151933;
+        background: #f5f6fc;
+      }
+    </style>
+    <script type="module" crossorigin src="./assets/app.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/app.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript
+      >CZAL Software, Fatsa Cahit Zarifoğlu Anadolu Lisesi Yazılım ve Robotik Kulübü. Sayfayı görmek için JavaScript’i açın ya da
+      <a href="https://www.instagram.com/czal_software">Instagram hesabımıza</a> bakın.</noscript
+    >
+    <style>
+      body:has(.app-shell) #demo-ribbon {
+        display: none;
+      }
+    </style>
+  </body>
+</html>
