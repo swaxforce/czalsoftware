@@ -1180,6 +1180,15 @@
 .gr .gr-back:hover {
   background: #d5e5e7;
 }
+a.gr-back {
+  align-items: center;
+  text-decoration: none;
+  display: inline-flex;
+}
+/* Stok sitesinde "Giriş yap / Kayıt ol" seçimi yok; formla arası açık kalsın. */
+.gr .gr-lead + form {
+  margin-top: 28px;
+}
 .gr-sheet {
   width: min(100%, 440px);
   margin: auto;
