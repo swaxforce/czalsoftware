@@ -1794,6 +1794,8 @@ export function SettingsPanel({ me, request, setNotice, setError, theme, setThem
   const [showPw, setShowPw] = useState(false)
   // E-posta gönderim testi (yalnızca admin): "gitti dedi ama gelmedi"
   // durumunun GERÇEK nedenini gösterir (ör. Gmail 535 kimlik doğrulama hatası).
+  const [eskiSifre, setEskiSifre] = useState('')
+  const [epostaSifresi, setEpostaSifresi] = useState('')
   const [mailTo, setMailTo] = useState('')
   const [mailBusy, setMailBusy] = useState(false)
   const [mailResult, setMailResult] = useState<{ ok: boolean; to?: string; detail?: string | null } | null>(null)
@@ -1832,20 +1834,24 @@ export function SettingsPanel({ me, request, setNotice, setError, theme, setThem
       team_role: me.team_role ?? '', avatar_url: me.avatar_url ?? '',
     })
   }, [me])
+  const epostaDegisti = form.email.trim().toLowerCase() !== (me?.email ?? '').toLowerCase()
   async function saveProfile(e: FormEvent) {
     e.preventDefault()
     try {
-      const updated = await request('/api/v1/auth/me', { method: 'PUT', body: JSON.stringify(form) })
+      const govde = epostaDegisti ? { ...form, current_password: epostaSifresi } : form
+      const updated = await request('/api/v1/auth/me', { method: 'PUT', body: JSON.stringify(govde) })
       onUpdated(updated)
+      setEpostaSifresi('')
       setNotice('Profilin güncellendi.')
     } catch (err) { setError(err instanceof Error ? err.message : 'Güncellenemedi.') }
   }
   async function changePassword(e: FormEvent) {
     e.preventDefault()
     try {
-      const updated = await request('/api/v1/auth/me', { method: 'PUT', body: JSON.stringify({ password: pw }) })
+      const updated = await request('/api/v1/auth/me', { method: 'PUT', body: JSON.stringify({ password: pw, current_password: eskiSifre }) })
       onUpdated(updated)
       setPw('')
+      setEskiSifre('')
       setNotice('Şifren değiştirildi.')
     } catch (err) { setError(err instanceof Error ? err.message : 'Şifre değiştirilemedi.') }
   }
@@ -1879,6 +1885,18 @@ export function SettingsPanel({ me, request, setNotice, setError, theme, setThem
           <label>Rol<input value={roleName(me?.role)} disabled /></label>
           <label>Ad Soyad<input value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></label>
           <label>E-posta<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+          {epostaDegisti && (
+            <label>Mevcut şifren
+              <input
+                type="password"
+                value={epostaSifresi}
+                onChange={(e) => setEpostaSifresi(e.target.value)}
+                required
+                autoComplete="current-password"
+              />
+              <small className="hint">E-postanı değiştirmek için gerekli.</small>
+            </label>
+          )}
           <label>Telefon<input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
           <label>Bölümün (isteğe bağlı)
             <select value={form.team_role} onChange={(e) => setForm({ ...form, team_role: e.target.value })}>
@@ -1902,6 +1920,15 @@ export function SettingsPanel({ me, request, setNotice, setError, theme, setThem
         </form>
         <form className="settings-card" onSubmit={changePassword}>
           <h2>Şifre değiştir</h2>
+          <label>Mevcut şifren
+            <input
+              type="password"
+              value={eskiSifre}
+              onChange={(e) => setEskiSifre(e.target.value)}
+              required
+              autoComplete="current-password"
+            />
+          </label>
           <label className="pw-label" htmlFor="settings-new-password">Yeni şifre (en az 8 karakter)</label>
           <span className="password-wrap">
             <input
