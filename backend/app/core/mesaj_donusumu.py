@@ -64,7 +64,8 @@ async def acilista_donustur() -> None:
     if yon not in ("encrypt", "decrypt") or not sifreleme_acik():
         return
     try:
-        logger.info("Mesaj donusumu (%s) bitti: %s", yon, await donustur(yon))
+        # WARNING: canlida INFO gorunmuyor; yalniz satir sayilari yazilir, mesaj yazilmaz.
+        logger.warning("Mesaj donusumu (%s) bitti: %s", yon, await donustur(yon))
     except Exception:
         # Sohbet her iki biçimi de okur; dönüşüm olmasa da site çalışır.
         logger.error("Mesaj donusumu yarida kaldi, sonraki acilista surer", exc_info=True)
