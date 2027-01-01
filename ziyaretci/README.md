@@ -10,3 +10,11 @@ Bilgisayarda açmak için:
     python -m http.server 8000
 
 Sonra tarayıcıda http://localhost:8000 adresini açın.
+
+## İçeriği değiştirmek
+
+Projeler, haberler, yıllar ve robot hikâyesi `assets/icerik.js` dosyasında. Metin değiştirmek için yalnız bu dosya düzenlenir. Görseller `vitrin/` klasöründedir.
+
+Sitede eksik kalan bilgileri sarı notlarla görmek için `assets/app.js` içindeki `EKSIKLERI_GOSTER` değeri `true` yapılır.
+
+İçeriğin kaynağı: CZAL Software Takım Tanıtım Raporu 2026–2027 (v37). Depo herkese açık olduğu için rapordaki öğrenci adları ve ziyaret fotoğrafları siteye konmadı.

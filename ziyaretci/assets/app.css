@@ -1881,8 +1881,8 @@ html:has(.vt) {
   color: var(--vt-ink-2);
 }
 .vt-years ol {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 28px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 36px 28px;
   margin: 28px 0 24px;
   padding: 0;
   list-style: none;
@@ -2349,5 +2349,55 @@ html:has(.vt) {
 @media (width<=860px) {
   .vt .vt-hero {
     scroll-margin-top: 80px;
+  }
+}
+
+/* Rapor içeriği: kırpılmayan görseller ve başlıklı bölümler */
+.vt .vt-photo--tam img {
+  aspect-ratio: auto;
+  object-fit: contain;
+  height: auto;
+  border-radius: 20px;
+}
+.vt .vt-photo {
+  border-radius: 0;
+}
+.vt .vt-photo img {
+  border-radius: 20px;
+}
+.vt-bolum {
+  margin-top: 40px;
+}
+.vt .vt-bolum h2 {
+  font-size: 26px;
+}
+.vt .vt-bolum > p {
+  margin-top: 10px;
+  font-size: 18.5px;
+  line-height: 1.65;
+}
+.vt .vt-bolum .vt-photo {
+  margin-top: 22px;
+}
+.vt .vt-bolum dl {
+  border-top: 1px solid var(--vt-line);
+  margin-top: 16px;
+}
+.vt-bolum dl > div {
+  border-bottom: 1px solid var(--vt-line);
+  grid-template-columns: 200px 1fr;
+  gap: 4px 24px;
+  padding: 14px 0;
+  display: grid;
+}
+.vt-bolum dt {
+  font-weight: 600;
+}
+.vt-bolum dd {
+  color: var(--vt-ink-2);
+}
+@media (width<=560px) {
+  .vt-bolum dl > div {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
