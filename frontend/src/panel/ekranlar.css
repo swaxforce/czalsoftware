@@ -603,6 +603,9 @@
 .cl-chip--lock {
   color: var(--cl-coral);
 }
+:root:not([data-theme="dark"]) .cl-chip--lock {
+  color: var(--c-danger);
+}
 .cl-status {
   color: var(--c-muted);
   align-items: center;
