@@ -37,6 +37,7 @@ import { Envanter, rafBilgisi, type StokSekmesi, type StokSirasi } from './panel
 import { GenelBakis } from './panel/GenelBakis'
 import { KodArena } from './panel/KodArena'
 import { Projeler } from './panel/Projeler'
+import { SifreIste } from './panel/SifreYenile'
 import { YeniSifre } from './panel/YeniSifre'
 import { metinYayinda, useSiteIcerigi } from './vitrin/siteIcerigi'
 import { RobotikOdasi } from './panel/RobotikOdasi'
@@ -262,6 +263,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   const [loginLockSeconds, setLoginLockSeconds] = useState(0)
   const [loginUnverifiedId, setLoginUnverifiedId] = useState('')
   const [emailVerifyOpen, setEmailVerifyOpen] = useState(false)
+  const [sifreIsteAcik, setSifreIsteAcik] = useState(false)
   const [emailVerifyIdentifier, setEmailVerifyIdentifier] = useState('')
   const [emailVerifyHint, setEmailVerifyHint] = useState('')
   const [emailVerifyNotice, setEmailVerifyNotice] = useState('')
@@ -1849,7 +1851,16 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
           )}
         </header>
         <div className="gr-sheet">
-          {emailVerifyOpen ? (
+          {sifreIsteAcik ? (
+            <SifreIste
+              baslangic={username}
+              onGeri={() => {
+                setSifreIsteAcik(false)
+                setError('')
+                setNotice('')
+              }}
+            />
+          ) : emailVerifyOpen ? (
             <EmailVerifyBox
               apiBase={API}
               identifier={emailVerifyIdentifier}
@@ -2114,6 +2125,11 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
                     'Başvuruyu gönder'
                   )}
                 </button>
+                {authMode === 'login' && (
+                  <button type="button" className="gr-unut" onClick={() => setSifreIsteAcik(true)}>
+                    Şifremi unuttum
+                  </button>
+                )}
               </form>
             </>
           )}

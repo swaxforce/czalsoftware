@@ -1455,6 +1455,22 @@ a.gr-back {
   color: #46636a;
   opacity: 1;
 }
+.gr .gr-unut {
+  color: var(--gr-petrol);
+  min-height: 44px;
+  box-shadow: none;
+  text-underline-offset: 4px;
+  background: 0 0;
+  border: 0;
+  justify-self: center;
+  margin-top: -6px;
+  padding: 0 12px;
+  font:
+    600 16px/1 Red Hat Text,
+    system-ui,
+    sans-serif;
+  text-decoration: underline;
+}
 .gr-side {
   background: var(--gr-night);
   color: #fff;
