@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { QRCodeSVG } from 'qrcode.react'
 // Sıra önemli: genel.css taban kuralları verir, bileşen stilleri ve aşağıdaki
 // dört dosya onun üstüne biner; kabuk.css en sonda kalmalı.
 import './panel/genel.css'
@@ -27,6 +26,9 @@ import {
   ShowroomPage, TeamBoard, TeamDirectory, downloadIcs, isStaff, statusLabels, viewTitles,
   type Assignment, type Category, type DirectoryEntry, type Item, type Plan, type Publication,
 } from './Pages'
+import { OkutulanUrun, QrEtiket, QrOkuyucu } from './panel/QrStok'
+import { adrestekiUrun } from './qrKod'
+import { PilDugmesi } from './vitrin/PilDugmesi'
 import { kayitliTema, temaKaydet, tersTema, type Tema } from './tema'
 import { Vitrin } from './vitrin/Vitrin'
 import { ekranGecisi } from './vitrin/gecis'
@@ -92,6 +94,14 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [view, setView] = useState<View>(() => (localStorage.getItem('access_token') ? adrestenGorunum() : 'overview'))
+  // QR etiketi okutulunca açılan ürün. `sira` her okutmada artar: aynı ürün
+  // ikinci kez okutulunca pencere yeni bir onayla baştan açılır.
+  const [okutulan, setOkutulan] = useState<{ id: number; sira: number } | null>(() => {
+    const id = STOK_SITESI ? adrestekiUrun(window.location.hash) : null
+    return id ? { id, sira: 0 } : null
+  })
+  const urunAc = (id: number) => setOkutulan((o) => ({ id, sira: (o?.sira ?? 0) + 1 }))
+  const [okuyucuAcik, setOkuyucuAcik] = useState(false)
   // Seçim yoksa panel KOYU (kulüp teması), ziyaretçi sitesi açık başlar (bkz. src/tema.ts).
   const [secilenTema, setSecilenTema] = useState(kayitliTema)
   const theme: Tema = secilenTema ?? 'dark'
@@ -143,7 +153,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   const [directory, setDirectory] = useState<DirectoryEntry[]>([])
   /** /items/low-stock ucundan gelen minimumun altindaki urunler. */
   const [lowStock, setLowStock] = useState<Item[]>([])
-  const [qrItem, setQrItem] = useState<Item | null>(null)
+  const [etiketler, setEtiketler] = useState<Item[] | null>(null)
   const [assignDueDate, setAssignDueDate] = useState('')
   // Mobilde kayan menü (hamburger) açık mı?
   const [navOpen, setNavOpen] = useState(false)
@@ -180,6 +190,8 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   useEffect(() => {
     const onPop = () => {
       if (tasinanSayfayaGit()) return
+      const okunan = STOK_SITESI ? adrestekiUrun(window.location.hash) : null
+      if (okunan) { urunAc(okunan); return }
       setView(adrestenGorunum())
       setSimOpen(!STOK_SITESI && window.location.hash === SIM_ADRESI)
     }
@@ -187,6 +199,12 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
   useEffect(() => { tasinanSayfayaGit() }, [])
+  // Ürün açılınca adres temizlenir: sayfa yenilenince aynı onay yeniden çıkmaz.
+  useEffect(() => {
+    if (!token || !okutulan || !adrestekiUrun(window.location.hash)) return
+    window.history.replaceState(null, '', '#panel/inventory')
+    setView('inventory')
+  }, [token, okutulan])
   // Her menü grubunda en son açılan sayfa: gruba dönünce kaldığın yer açılır.
   const [lastByGroup, setLastByGroup] = useState<Record<string, View>>({})
   useEffect(() => {
@@ -292,7 +310,8 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
       setHelpOpen(false)
       setSelectedItem(null)
       setEditItem(null)
-      setQrItem(null)
+      setEtiketler(null)
+      setOkuyucuAcik(false)
     },
   })
   function refreshNow() {
@@ -311,7 +330,10 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
       body: 'Tekrar giriş yapman gerekecek. Kayıtların etkilenmez.',
       confirmText: 'Çıkış yap',
     })
-    if (ok) logout()
+    if (!ok) return
+    // Süresi dolan oturumda okutulan ürün kalır, girişten sonra açılır; bilerek çıkınca kalmaz.
+    setOkutulan(null)
+    logout()
   }
   // Görünür sekmeye dönüldüğünde veri eskimişse sessizce tazele
   // (telefonda uygulama arka planda kalınca stok/zimmet bayat kalıyordu).
@@ -592,7 +614,8 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     setDirectory([])
     setLowStock([])
     setLocations([])
-    setQrItem(null)
+    setEtiketler(null)
+    setOkuyucuAcik(false)
     setMe(null)
     setSifreYenile(false)
     setView('overview')
@@ -1170,6 +1193,13 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
             <h2>{viewTitles[view] ?? 'Genel bakış'}</h2>
           </div>
           <div className="topbar-actions">
+            {STOK_SITESI && (
+              <button type="button" className="qs-ac" onClick={() => setOkuyucuAcik(true)}>
+                <Icon name="qr" size={20} />
+                <span>QR okut</span>
+              </button>
+            )}
+            <PilDugmesi tema={theme} onToggle={() => setTheme(tersTema(theme))} />
             <button
               type="button"
               className="more-btn"
@@ -1215,16 +1245,10 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
                       Hesabım
                     </button>
                   )}
-                  <button
-                    role="menuitem"
-                    onClick={() => {
-                      setTheme(theme === 'light' ? 'dark' : 'light')
-                      setProfileOpen(false)
-                    }}
-                  >
-                    <Icon name={theme === 'light' ? 'moon' : 'sun'} size={16} />
-                    {theme === 'light' ? 'Kulüp teması' : 'Açık tema'}
-                  </button>
+                  <div className="cz-menu__pil">
+                    {theme === 'light' ? 'Açık tema' : 'Koyu tema'}
+                    <PilDugmesi tema={theme} onToggle={() => setTheme(tersTema(theme))} />
+                  </div>
                   <button
                     role="menuitem"
                     onClick={() => {
@@ -1344,7 +1368,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
                       label: 'QR etiketleri',
                       icon: 'qr',
                       hidden: visibleItems.length === 0,
-                      onClick: () => setQrItem(visibleItems[0] ?? null),
+                      onClick: () => setEtiketler(visibleItems),
                     },
                     {
                       label: 'Stok CSV',
@@ -1379,7 +1403,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
                           {
                             label: 'QR etiket',
                             icon: 'qr',
-                            onClick: () => setQrItem(t),
+                            onClick: () => setEtiketler([t]),
                           },
                           {
                             label: 'Sil',
@@ -1638,45 +1662,35 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
           </form>
         </ModalShell>
       )}
-      {STOK_SITESI && qrItem && (
-        <ModalShell title="QR etiket" className="qr-modal" onClose={() => setQrItem(null)} closeOnBackdrop>
-          <p className="hint">Bu kodu telefondan okutarak ürün sayfasına ve hızlı zimmet ekranına ulaş.</p>
-          <div className="qr-holder">
-            <QRCodeSVG
-              value={`KLUP|${qrItem.serial_number || qrItem.id}|${qrItem.name}`}
-              size={200}
-              level="M"
-              includeMargin
-              bgColor="#ffffff"
-              fgColor="#0f172a"
-            />
-          </div>
-          <p className="qr-value">
-            <code>{qrItem.serial_number || `KLUP-${qrItem.id}`}</code>
-          </p>
-          <p className="muted">
-            <strong>{qrItem.name}</strong>
-            {' · '}
-            {qrItem.quantity}
-            {' adet · '}
-            {statusLabels[qrItem.status]}
-          </p>
-          <div className="row-actions">
-            <button onClick={() => window.print()}>
-              <Icon name="printer" size={14} />
-              {' Yazdır'}
-            </button>
-            <button
-              onClick={() => {
-                setSelectedItem(qrItem)
-                setShowAssignModal(true)
-                setQrItem(null)
-              }}
-            >
-              Zimmetle
-            </button>
-          </div>
-        </ModalShell>
+      {STOK_SITESI && etiketler && <QrEtiket items={etiketler} onClose={() => setEtiketler(null)} />}
+      {STOK_SITESI && okuyucuAcik && (
+        <QrOkuyucu
+          items={items}
+          onUrun={(id) => {
+            setOkuyucuAcik(false)
+            urunAc(id)
+          }}
+          onClose={() => setOkuyucuAcik(false)}
+        />
+      )}
+      {STOK_SITESI && okutulan && booted && (
+        <OkutulanUrun
+          key={`${okutulan.id}-${okutulan.sira}`}
+          id={okutulan.id}
+          staff={staff}
+          request={request}
+          userName={userName}
+          onDegisti={() => void veriDegisti()}
+          onBaska={() => {
+            setOkutulan(null)
+            setOkuyucuAcik(true)
+          }}
+          onOdunc={() => {
+            setOkutulan(null)
+            go('loans')
+          }}
+          onClose={() => setOkutulan(null)}
+        />
       )}
       {STOK_SITESI && editItem && (
         <ModalShell title="Ürünü düzenle" onClose={() => setEditItem(null)}>
@@ -1805,13 +1819,14 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     )
   }
   return (
-    <main className="gr">
+    <main className={`gr${vitrinTemasi === 'dark' ? ' gr--koyu' : ''}`}>
       <section className="gr-main">
         <header className="gr-top">
           <span className="gr-brand">
             <img src="assets/cs-logo.png" alt="" width={40} height={40} />
             {SITE_ADI}
           </span>
+          <PilDugmesi tema={vitrinTemasi} onToggle={() => setTheme(tersTema(vitrinTemasi))} />
           {STOK_SITESI ? (
             <a className="gr-back" href={ANA_SITE_URL}>Kulüp sitesi</a>
           ) : (

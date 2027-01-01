@@ -10,6 +10,7 @@ class StockMovementCreate(BaseModel):
     movement_type: StockMovementType
     quantity: int = Field(..., ge=0)
     reason: str = Field(..., min_length=1, max_length=500)
+    client_key: str | None = Field(None, min_length=8, max_length=64)
 
     @model_validator(mode="after")
     def validate_quantity(self):

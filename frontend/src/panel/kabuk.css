@@ -357,6 +357,31 @@
 .cz-menu .cz-menu__danger svg {
   color: var(--c-danger);
 }
+.cz-menu__pil {
+  min-height: 48px;
+  color: var(--c-ink-2);
+  justify-content: space-between;
+  align-items: center;
+  padding-left: 10px;
+  font-size: 14px;
+  display: flex;
+}
+/* Dar üst barda yer yok; pil orada profil menüsünün içinde. */
+@media (width<=760px) {
+  .cz-top .topbar-actions > .vt-pil {
+    display: none;
+  }
+}
+/* Açık temada pil açık zemin üstünde: teller koyulaşır. */
+:root:not([data-theme="dark"]) .cz-top .vt-pil :is(.vt-pil__tel, .vt-pil__isin) {
+  stroke: #b27a00;
+}
+:root:not([data-theme="dark"]) .cz-top .vt-pil .vt-pil__led {
+  stroke: #b27a00;
+}
+:root:not([data-theme="dark"]) .cz-top .vt-pil :is(.vt-pil__taban, .vt-pil__uc) {
+  fill: #5e7883;
+}
 @keyframes cz-pop {
   0% {
     opacity: 0;

@@ -1540,6 +1540,65 @@ a.gr-back {
     animation: 0.28s cubic-bezier(0.22, 0.8, 0.24, 1) gr-gel;
   }
 }
+/* Giriş ekranının koyu hali: ziyaretçi pili söktüyse burada da sökük. */
+.gr--koyu {
+  --gr-ink: #e6f0f1;
+  --gr-ink-2: #a8c1c6;
+  --gr-petrol: #6fc6d5;
+  color-scheme: dark;
+  background: #071f27;
+}
+.gr--koyu :is(.gr-back, .gr-alt, .email-verify-actions button):not(#_) {
+  color: #cfe9ee;
+  background: #17424e;
+}
+.gr--koyu :is(.gr-back, .gr-alt, .email-verify-actions button):not(#_):hover,
+.gr--koyu .password-toggle:not(#_):hover {
+  background: #1f5361;
+}
+.gr--koyu .gr-switch {
+  background: #0f303a;
+}
+.gr--koyu .gr-switch button[aria-pressed="true"]:not(#_) {
+  background: #1f5361;
+}
+.gr--koyu form :is(input, select):not(#_) {
+  background-color: #0f303a !important;
+  border-color: #4f7680 !important;
+}
+.gr--koyu form :is(input, select):not(#_):focus {
+  border-color: var(--gr-petrol) !important;
+  outline-color: #2b6572 !important;
+}
+.gr--koyu form input:not(#_)::placeholder {
+  color: #86a3ab;
+}
+.gr--koyu :is(.gr-note, .success-note):not(#_) {
+  color: #cfe9ee;
+  background: #17424e;
+}
+.gr--koyu :is(.gr-note--bad, .error):not(#_) {
+  color: #ffd9d2;
+  background: #5a2a22;
+}
+.gr--koyu .hint.warning:not(#_) {
+  color: #ffd774;
+}
+.gr--koyu .pw-bars span:not(.on):not(.active) {
+  background: #234650;
+}
+@media (width<=860px) {
+  .gr--koyu {
+    background: var(--gr-night);
+  }
+  .gr--koyu .gr-sheet {
+    background: #0b2730;
+  }
+  .gr--koyu .gr-back:not(#_),
+  .gr--koyu .gr-back:not(#_):hover {
+    background: 0 0;
+  }
+}
 @keyframes gr-gel {
   0% {
     opacity: 0;
