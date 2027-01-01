@@ -197,6 +197,20 @@ export const SITE_BOLUMLERI: Bolum[] = [
     ],
   },
   {
+    ad: 'arena', baslik: 'Kod Arena', tekil: true,
+    aciklama: 'Ana sayfadaki Kod Arena tanıtımı ve örnek soru.',
+    alanlar: [
+      { ad: 'show', etiket: 'Sitede göster', tur: 'evet' },
+      yazi('title', 'Başlık', Z), metin('text', 'Tanıtım yazısı', Z),
+      { ad: 'features', etiket: 'Neler var', tur: 'satirlar', ipucu: 'Her satıra bir madde.', enCok: 160 },
+      yazi('label', 'Düğme yazısı', Z), { ad: 'href', etiket: 'Adresi', tur: 'adres', zorunlu: true },
+      yazi('note', 'Düğmenin altındaki not'),
+      yazi('question', 'Örnek soru'), metin('code', 'Sorudaki kod', { enCok: 600, ipucu: 'Boş bırakırsan soru kutusu çıkmaz.' }),
+      { ad: 'options', etiket: 'Şıklar', tur: 'satirlar', ipucu: 'Her satıra bir şık.', enCok: 40 },
+      yazi('answer', 'Doğru şık', { ipucu: 'Şıklardan biriyle aynı yazılmalı.' }), yazi('why', 'Doğru cevabın açıklaması'),
+    ],
+  },
+  {
     ad: 'contact', baslik: 'İletişim', tekil: true,
     aciklama: 'Sitedeki Instagram, okul ve e-posta bağlantıları.',
     alanlar: [

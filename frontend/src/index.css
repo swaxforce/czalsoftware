@@ -2557,7 +2557,7 @@ html[data-motion="off"] .vt-pil :is(g, path) {
     display: grid;
   }
 }
-@media (width<=380px) {
+@media (width<=389px) {
   .vt .vt-pil {
     width: 80px;
     padding: 0;
@@ -2611,4 +2611,114 @@ html[data-motion="off"] .vt-pil :is(g, path) {
 .vt .vt-yapan .vt-btn {
   background: var(--vt-vurgu-ust);
   margin-top: 0;
+}
+
+/* Kod Arena tanıtımı: solda ne olduğu, sağda hemen çözülen bir soru. */
+.vt-arena {
+  color: #fff;
+  background: #0a3a45;
+  border-radius: 20px;
+  grid-template-columns: 1fr 1fr;
+  display: grid;
+  overflow: hidden;
+  --vt-halka: var(--vt-coral);
+}
+.vt-arena--tek {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vt-arena > div {
+  min-width: 0;
+  padding: 40px 44px;
+}
+.vt-arena__bilgi p {
+  color: #d3e5e8;
+  margin: 12px 0 18px;
+  font-size: 18px;
+}
+.vt-arena__bilgi ul {
+  gap: 8px;
+  margin: 0 0 26px;
+  display: grid;
+}
+.vt-arena__bilgi li {
+  padding-left: 22px;
+  position: relative;
+}
+.vt-arena__bilgi li:before {
+  content: "";
+  background: var(--vt-coral);
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  position: absolute;
+  top: 0.6em;
+  left: 2px;
+}
+.vt-arena small {
+  color: #b7d0d4;
+  margin-top: 12px;
+  font-size: 15px;
+  display: block;
+}
+.vt .vt-arena__soru {
+  background: #072c35;
+  flex-direction: column;
+  justify-content: center;
+  display: flex;
+}
+.vt .vt-arena__soru h3 {
+  font-size: 20px;
+}
+.vt-arena__soru pre {
+  color: #d8e8ea;
+  tab-size: 4;
+  background: var(--vt-night);
+  border-radius: 12px;
+  margin: 16px 0;
+  padding: 18px 20px;
+  font: 500 16px/1.7 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  overflow-x: auto;
+}
+.vt-arena__soru code {
+  font: inherit;
+}
+.vt-arena__siklar {
+  flex-wrap: wrap;
+  gap: 10px;
+  display: flex;
+}
+.vt .vt-arena__siklar button {
+  color: #fff;
+  cursor: pointer;
+  min-width: 64px;
+  min-height: 48px;
+  font: 700 18px/1.2 var(--vt-head);
+  background: #17515d;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  padding: 0 18px;
+}
+.vt .vt-arena__siklar button:hover {
+  background: #22646f;
+}
+.vt .vt-arena__siklar .is-dogru {
+  color: #04161b;
+  background: #8fe0b0;
+}
+.vt .vt-arena__siklar .is-yanlis {
+  border-color: var(--vt-coral);
+}
+.vt .vt-arena__soru p {
+  color: #fff;
+  min-height: 3.1em;
+  margin-top: 14px;
+  font-size: 16px;
+}
+@media (width<=860px) {
+  .vt-arena {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vt-arena > div {
+    padding: 28px 22px;
+  }
 }
