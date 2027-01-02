@@ -104,6 +104,14 @@ def password_strength(password: str) -> dict:
     return {"score": score, "label": labels[score], "feedback": feedback}
 
 
+def _jwt_key() -> jwt.Key:
+    """JWT anahtarini algoritmasina bagli hazirla.
+
+    PyJWT 3 duz metin anahtari reddedecek; bugunden `jwt.Key` kullaniyoruz.
+    """
+    return jwt.Key.load(settings.SECRET_KEY, settings.ALGORITHM)
+
+
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     """Access token oluştur."""
     to_encode = data.copy()
@@ -112,7 +120,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     else:
         expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire, "type": "access"})
-    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    encoded_jwt = jwt.encode(to_encode, _jwt_key(), algorithm=settings.ALGORITHM)
     return encoded_jwt
 
 
@@ -124,14 +132,14 @@ def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) 
     else:
         expire = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     to_encode.update({"exp": expire, "type": "refresh"})
-    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+    encoded_jwt = jwt.encode(to_encode, _jwt_key(), algorithm=settings.ALGORITHM)
     return encoded_jwt
 
 
 def decode_token(token: str) -> Optional[dict]:
     """Token'ı decode et ve payload döndür."""
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        payload = jwt.decode(token, _jwt_key(), algorithms=[settings.ALGORITHM])
         return payload
     except InvalidTokenError:
         return None
