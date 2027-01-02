@@ -37,7 +37,6 @@ async def _ensure_single_admin(
     password: str,
     full_name: str,
     team_role: str,
-    force_password: bool = False,
     legacy_usernames: list[str] | None = None,
 ) -> User | None:
     username = (username or "").strip()
@@ -59,11 +58,17 @@ async def _ensure_single_admin(
     if legacy_usernames:
         lookups.extend(legacy_usernames)
 
-    stmt = select(User).where(
-        func.lower(User.username).in_([u.lower() for u in lookups])
-        | (func.lower(User.email) == email)
-    )
-    user = (await session.execute(stmt)).scalars().first()
+    # Önce adres: yönetici değişince ayardaki adres yeni hesabı gösterir, eski
+    # hesap aynı kullanıcı adını taşısa da kurucu olarak o seçilmez.
+    user = (
+        await session.execute(select(User).where(func.lower(User.email) == email))
+    ).scalars().first()
+    if user is None:
+        user = (
+            await session.execute(
+                select(User).where(func.lower(User.username).in_([u.lower() for u in lookups]))
+            )
+        ).scalars().first()
 
     if user is None:
         user = User(
@@ -103,8 +108,13 @@ async def _ensure_single_admin(
     if not user.full_name and full_name:
         user.full_name = full_name
         changed = True
-    if force_password:
-        user.password_hash = get_password_hash(password)
+    # Kurucu tektir: adres değişip kuruculuk yeni hesaba geçince eskisi
+    # korumasını kaybeder ve panelden düşürülebilir.
+    eskiler = (
+        await session.execute(select(User).where(User.is_owner.is_(True), User.id != user.id))
+    ).scalars().all()
+    for eski in eskiler:
+        eski.is_owner = False
         changed = True
 
     if changed:
@@ -136,7 +146,6 @@ async def ensure_bootstrap_admin() -> User | None:
                 password=settings.BOOTSTRAP_ADMIN_PASSWORD,
                 full_name=settings.BOOTSTRAP_ADMIN_FULL_NAME,
                 team_role=settings.BOOTSTRAP_ADMIN_TEAM_ROLE,
-                force_password=settings.BOOTSTRAP_ADMIN_FORCE_PASSWORD,
                 legacy_usernames=[
                     "berkboy",
                     "Berk Boy",

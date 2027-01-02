@@ -203,8 +203,9 @@ BOOTSTRAP_ADMIN_FULL_NAME=Site Yöneticisi
 - E-posta ve şifrenin kodda varsayılanı **yoktur** (ikisi de boş). Biri bile boşsa
   hesap oluşturulmaz/atlanır. İkisini de **Render dashboard > Environment**
   üzerinden girin — kişisel e-postan GitHub'a düşmez.
-- Şifreyi unuttuysanız `BOOTSTRAP_ADMIN_FORCE_PASSWORD=true` yapıp servisi yeniden
-  başlatın; şifre yukarıdaki değere sıfırlanır, sonra bu değişkeni `false` yapın.
+- Şifreyi unuttuysanız giriş ekranındaki "Şifremi unuttum" bağlantısını kullanın.
+- Yöneticiyi değiştirmek için yeni hesabı panelden yönetici yapıp `BOOTSTRAP_ADMIN_EMAIL`
+  değerine onun mailini yazın; eski hesabın kurucu koruması kalkar.
 - Güvenlik için panelde **Ayarlar > Şifre değiştir** ile kendi şifrenizi belirleyin.
 
 ### Teşhis: `/ready` endpoint'i
