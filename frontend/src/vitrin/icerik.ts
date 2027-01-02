@@ -616,6 +616,19 @@ export const BASLANGIC_ICERIGI: any = {
     answer: '11',
     why: 'Döngü dört kez döner, her turda 2 eklenir: 3 + 8 = 11.',
   },
+  // Dağıtım onaylanana ve dosyanın adresi yazılana kadar kapalı; panelden açılır.
+  kuzgun: {
+    show: false,
+    title: 'Kuzgun ile görevler tek yerde',
+    text: 'Kulübün görev takip uygulaması. Görevler, toplantılar, dosyalar ve malzeme listesi takım takım aynı yerde duruyor.',
+    label: 'Windows için indir',
+    note: 'Yalnız yöneticinin listeye eklediği üyeler girebilir.',
+    steps: [
+      { title: 'Dosyayı indir ve aç', text: 'İnen kurulum dosyasına çift tıkla. Yönetici izni istemiyor.' },
+      { title: 'Windows uyarısını geç', text: 'Dosya dijital imzalı olmadığı için mavi bir uyarı çıkabilir. Dosyayı bu sayfadan indirdiysen “Ek bilgi”ye, sonra “Yine de çalıştır”a bas.' },
+      { title: 'E-posta kodunla gir', text: 'Kulübe verdiğin e-postayı yaz, mailine gelen kodu gir.' },
+    ],
+  },
   contact: {
     instagram: INSTAGRAM,
     school: 'https://fatsaczal.meb.k12.tr',

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { ekranGecisi, sayfaGecisi } from './gecis'
 import { durumlar } from './icerik'
 import { ArenaBolumu } from './ArenaBolumu'
+import { KuzgunIndir } from './KuzgunIndir'
 import { PilDugmesi } from './PilDugmesi'
 import { metinYayinda, useSiteIcerigi } from './siteIcerigi'
 import { API } from '../api'
@@ -538,7 +539,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik, theme = 'light', on
   const guncelIcerik = useSiteIcerigi()
   const {
     hero, sponsors, club, projects: projeler, news: haberler, years: yillar, story, join, faq, support, contact,
-    members, alumni, privacy, arena,
+    members, alumni, privacy, arena, kuzgun,
   } = icerik ?? guncelIcerik
   const instagram = { href: contact.instagram, ...YENI_SEKME }
   const [r, setR] = useState<any>([])
@@ -1267,6 +1268,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik, theme = 'light', on
               </a>
             </section>
             {arena.show && <ArenaBolumu arena={arena} />}
+            <KuzgunIndir kuzgun={kuzgun} />
             <section className="vt-wrap vt-section vt-pro" id="projeler" aria-labelledby="projeler-b">
               <div className="vt-pro__head">
                 <h2 id="projeler-b">Projelerimiz</h2>

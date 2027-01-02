@@ -228,6 +228,23 @@ class KodArena(_Sema):
         return self
 
 
+class UygulamaIndir(_Sema):
+    """Kulüp uygulamasının indirme bölümü; kapalıyken ziyaretçiye gönderilmez."""
+    show: bool = False
+    title: Kisa
+    text: Orta
+    label: Kisa
+    href: Baglanti | None = None
+    note: Kisa | None = None
+    steps: list[Madde] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode="after")
+    def _acikken_dosya_olmali(self):
+        if self.show and not self.href:
+            raise ValueError("Bölümü açmadan önce kurulum dosyasının adresini yaz")
+        return self
+
+
 class AydinlatmaMetni(_Sema):
     # Kapalıyken ne sitede ne kayıt formunda görünür, ziyaretçiye de gönderilmez.
     published: bool = False
@@ -258,6 +275,7 @@ BOLUMLER: dict[str, TypeAdapter] = {
     "faq": TypeAdapter(Annotated[list[Soru], Field(max_length=40), _benzersiz("q")]),
     "support": TypeAdapter(Destek),
     "arena": TypeAdapter(KodArena),
+    "kuzgun": TypeAdapter(UygulamaIndir),
     "contact": TypeAdapter(Iletisim),
     "privacy": TypeAdapter(AydinlatmaMetni),
 }

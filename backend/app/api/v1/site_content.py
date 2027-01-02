@@ -55,10 +55,11 @@ async def _hepsi(db: AsyncSession) -> dict[str, IcerikYaniti]:
 
 
 def _taslaksiz(kayitlar: dict[str, IcerikYaniti]) -> dict[str, IcerikYaniti]:
-    """Yayınlanmamış aydınlatma metnini yalnız admin görür."""
-    metin = kayitlar.get("privacy")
-    if metin and not metin.data.get("published"):
-        del kayitlar["privacy"]
+    """Yayınlanmamış aydınlatma metnini ve kapalı indirme bölümünü yalnız admin görür."""
+    for bolum, acik in (("privacy", "published"), ("kuzgun", "show")):
+        kayit = kayitlar.get(bolum)
+        if kayit and not kayit.data.get(acik):
+            del kayitlar[bolum]
     return kayitlar
 
 
