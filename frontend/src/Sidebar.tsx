@@ -54,7 +54,7 @@ export const ANA_MENU: NavGroup[] = [
     blurb: 'Kulübün uygulamaları ve projeleri',
     icon: 'robot',
     items: [
-      { view: 'apps', icon: 'dashboard', label: 'Uygulamalar', hint: 'Simülatör, Kod Arena, Robotik Odası ve diğer uygulamalar' },
+      { view: 'apps', icon: 'dashboard', label: 'Uygulamalar', hint: 'Simülatör, Kod Arena, Kuzgun ve diğer uygulamalar' },
       { view: 'projects', icon: 'robot', label: 'Projeler', hint: 'Kulübün yazılım, robotik ve yapay zekâ projeleri' },
       { view: 'room', icon: 'computer', label: 'Robotik Odası', hint: 'Işık, kapı ve 14 bilgisayarın durumu; kapı uygulaması demosu', listeden: true },
       { view: 'arena', icon: 'keyboard', label: 'Kod Arena', hint: 'Kulüp sıralaması, ısınma soruları ve arena duyuruları', listeden: true },

@@ -3,7 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { NAV_GROUPS, type View } from './Sidebar'
 import { Icon, type IconName } from './ui/Icon'
 import { ANA_SITE_URL, KOD_ARENA_URL, STOK_SITESI, stokAdresi } from './site'
-import { UYGULAMALAR, type Uygulama } from './panel/uygulamaListesi'
+import { UYGULAMALAR, useUygulamalar, type Uygulama } from './panel/uygulamaListesi'
 
 export type CommandItemLike = {
   id: number
@@ -43,6 +43,7 @@ export type BuildCommandParams = {
   onToggleTheme: () => void
   /** Aşağıdaki üçü stok sitesinde yoktur; verilmezse listede de görünmez. */
   onOpenApp?: (app: Uygulama) => void
+  uygulamalar?: Uygulama[]
   onOpenChat?: () => void
   onNewNote?: () => void
   onOpenHelp: () => void
@@ -67,6 +68,7 @@ export function buildCommandEntries({
   currentView,
   onNavigate,
   onOpenApp,
+  uygulamalar = UYGULAMALAR,
   onSelectInventoryItem,
   onToggleTheme,
   onOpenChat,
@@ -93,8 +95,8 @@ export function buildCommandEntries({
       })),
   )
 
-  const appEntries: CommandEntry[] = !onOpenApp ? [] : UYGULAMALAR
-    .filter((app) => app.ac.tur === 'simulator')
+  const appEntries: CommandEntry[] = !onOpenApp ? [] : uygulamalar
+    .filter((app) => app.ac.tur === 'simulator' || app.ac.tur === 'indir')
     .map((app) => ({
       id: `app:${app.id}`,
       group: 'Sayfalar',
@@ -255,6 +257,7 @@ export function CommandPalette(props: CommandPaletteProps) {
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
 
+  const uygulamalar = useUygulamalar()
   const allEntries = useMemo(
     () => buildCommandEntries({
       staff: props.staff,
@@ -264,6 +267,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       currentView: props.currentView,
       onNavigate: props.onNavigate,
       onOpenApp: props.onOpenApp,
+      uygulamalar,
       onSelectInventoryItem: props.onSelectInventoryItem,
       onToggleTheme: props.onToggleTheme,
       onOpenChat: props.onOpenChat,
@@ -278,6 +282,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       props.currentView,
       props.onNavigate,
       props.onOpenApp,
+      uygulamalar,
       props.onSelectInventoryItem,
       props.onToggleTheme,
       props.onOpenChat,

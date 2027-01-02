@@ -28,6 +28,7 @@ import {
 } from './Pages'
 import { OkutulanUrun, QrEtiket, QrOkuyucu } from './panel/QrStok'
 import { adrestekiUrun } from './qrKod'
+import { kuzgunIste, kuzgunIstendi, kuzgunVazgec } from './kuzgunIstegi'
 import { PilDugmesi } from './vitrin/PilDugmesi'
 import { kayitliTema, temaKaydet, tersTema, type Tema } from './tema'
 import { Vitrin } from './vitrin/Vitrin'
@@ -174,6 +175,10 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   /** Uygulamalar listesinden ya da aramadan bir kulüp uygulaması açar. */
   function openApp(app: Uygulama) {
     if (app.ac.tur === 'hazirlaniyor') return
+    if (app.ac.tur === 'indir') {
+      kuzgunIndir().catch((e) => setError(e instanceof Error ? e.message : 'İndirme başlatılamadı.'))
+      return
+    }
     uygulamaAcildi(app.id)
     if (app.ac.tur === 'sayfa') { go(app.ac.view); return }
     if (view !== 'apps') go('apps')
@@ -458,6 +463,19 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   const sendRef = useRef(sendRequest)
   sendRef.current = sendRequest
   const request = useCallback<Request>((path, options) => sendRef.current(path, options), [])
+  /** Kurulum dosyasının adresini alıp indirmeyi başlatır; sayfa yerinde kalır. */
+  async function kuzgunIndir() {
+    const { adres } = await request('/api/v1/kuzgun/indirme')
+    window.location.assign(adres)
+    setNotice('Kuzgun iniyor. İnince dosyaya çift tıkla.')
+  }
+  // Üye, sitede "Giriş yap, indir"e basıp geldi: indirmeye kaldığı yerden devam.
+  useEffect(() => {
+    if (STOK_SITESI || !token || !me || me.must_change_password || !kuzgunIstendi()) return
+    go('apps')
+    kuzgunIndir().catch((e) => setError(e instanceof Error ? e.message : 'İndirme başlatılamadı.'))
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnız oturum açılınca bir kez
+  }, [token, me])
   // ── Render ücretsiz plan "uyanma" yardımcıları ────────────────────────
   // Render Free'da konteyner ~15 dk hareketsizlikten sonra UYUR. Bu bir
   // platform kısıtıdır, kodla TAMAMEN kaldırılamaz; iki şey yapılabilir:
@@ -1109,6 +1127,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
       autoplay={autoplay === 'on'}
       onEnter={() => setShowPublic(false)}
       onLogin={() => setShowPublic(false)}
+      onKuzgun={kuzgunIndir}
       theme={vitrinTemasi}
       onToggleTheme={() => setTheme(tersTema(vitrinTemasi))}
     />
@@ -1118,7 +1137,8 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     return (
     <Vitrin
       autoplay={autoplay === 'on'}
-      onLogin={() => setShowLogin(true)}
+      onLogin={() => { kuzgunVazgec(); setShowLogin(true) }}
+      onKuzgun={() => { kuzgunIste(); setShowLogin(true) }}
       theme={vitrinTemasi}
       onToggleTheme={() => setTheme(tersTema(vitrinTemasi))}
     />

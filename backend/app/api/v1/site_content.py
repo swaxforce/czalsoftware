@@ -55,11 +55,15 @@ async def _hepsi(db: AsyncSession) -> dict[str, IcerikYaniti]:
 
 
 def _taslaksiz(kayitlar: dict[str, IcerikYaniti]) -> dict[str, IcerikYaniti]:
-    """Yayınlanmamış aydınlatma metnini ve kapalı indirme bölümünü yalnız admin görür."""
+    """Yayınlanmamış aydınlatma metnini, kapalı indirme bölümünü ve kurulum
+    dosyasının adresini yalnız admin görür. Üye adresi /kuzgun/indirme'den alır."""
     for bolum, acik in (("privacy", "published"), ("kuzgun", "show")):
         kayit = kayitlar.get(bolum)
         if kayit and not kayit.data.get(acik):
             del kayitlar[bolum]
+    if "kuzgun" in kayitlar:
+        kayit = kayitlar["kuzgun"]
+        kayit.data = {ad: deger for ad, deger in kayit.data.items() if ad != "href"}
     return kayitlar
 
 

@@ -5,6 +5,9 @@ import { driveThumbnailUrl } from './imageUrl'
 import { NAV_GROUPS, Sidebar, matchesNav, sayfaBul } from './Sidebar'
 import { STOK_SITE_URL } from './site'
 import { sifreJetonu } from './sifreJetonu'
+import { kuzgunIste, kuzgunIstendi, kuzgunVazgec } from './kuzgunIstegi'
+import { Uygulamalar } from './panel/Uygulamalar'
+import { UYGULAMALAR } from './panel/uygulamaListesi'
 import { kayitliTema, temaKaydet } from './tema'
 import { BASLANGIC_ICERIGI } from './vitrin/icerik'
 import { PIL_YOLU, pilTakiliMi } from './vitrin/PilDugmesi'
@@ -452,20 +455,43 @@ describe('Kod Arena bölümü', () => {
 })
 
 describe('Kuzgun indirme bölümü', () => {
-  const ciz = (kuzgun: object) =>
-    renderToStaticMarkup(<Vitrin onLogin={() => {}} icerik={{ ...BASLANGIC_ICERIGI, kuzgun: { ...BASLANGIC_ICERIGI.kuzgun, ...kuzgun } }} />)
+  const ciz = (kuzgun: object, girisli = false) =>
+    renderToStaticMarkup(<Vitrin onLogin={() => {}} loggedIn={girisli} icerik={{ ...BASLANGIC_ICERIGI, kuzgun: { ...BASLANGIC_ICERIGI.kuzgun, ...kuzgun } }} />)
   const adres = 'https://ornek.test/Kuzgun-Kurulum.exe'
 
-  it('varsayılan olarak ve dosyanın adresi yokken kapalı', () => {
+  it('panelden açılana kadar kapalı', () => {
     expect(ciz({})).not.toContain('id="kuzgun"')
     expect(ciz({ href: adres })).not.toContain('id="kuzgun"')
-    expect(ciz({ show: true })).not.toContain('id="kuzgun"')
   })
 
-  it('açılınca indirme düğmesi ve adımlar çıkar', () => {
+  it('açılınca düğme girişe götürür, dosyanın adresi sayfada yazmaz', () => {
     const html = ciz({ show: true, href: adres })
-    expect(html).toContain(`href="${adres}"`)
+    expect(html).not.toContain(adres)
+    expect(html).toContain('Giriş yap, indir')
+    expect(ciz({ show: true }, true)).toContain('Windows için indir')
     expect(html).toContain('Yine de çalıştır')
     expect(html).toContain('Yalnız yöneticinin listeye eklediği üyeler')
+  })
+
+  it('girişten önceki indirme isteği bir kez hatırlanır, vazgeçilince silinir', () => {
+    const kutu = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => kutu.get(k) ?? null,
+      setItem: (k: string, v: string) => kutu.set(k, v),
+      removeItem: (k: string) => kutu.delete(k),
+    })
+    kuzgunIste()
+    expect(kuzgunIstendi()).toBe(true)
+    expect(kuzgunIstendi()).toBe(false)
+    kuzgunIste()
+    kuzgunVazgec()
+    expect(kuzgunIstendi()).toBe(false)
+    vi.unstubAllGlobals()
+  })
+
+  it('bölüm kapalıyken Uygulamalar listesinde de yok', () => {
+    expect(renderToStaticMarkup(<Uygulamalar onOpen={() => {}} />)).not.toContain('Windows için indir')
+    const sira = UYGULAMALAR.map((u) => u.id)
+    expect(sira.indexOf('kuzgun-windows')).toBe(sira.indexOf('arena') + 1)
   })
 })

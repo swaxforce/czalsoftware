@@ -1,4 +1,6 @@
-"""Kuzgun uygulamasının sunucusu, girişten önce e-postanın üye olup olmadığını sorar.
+"""Kuzgun uygulaması: üyelik sorusu ve kurulum dosyasının adresi.
+
+Kuzgun'un sunucusu, girişten önce e-postanın üye olup olmadığını sorar.
 
 Yalnız tek e-posta sorulur, yalnız evet/hayır döner: ad, telefon ya da liste
 verilmez. Anahtar tanımlı değilse uç kapalıdır. Anahtar ve e-posta loga yazılmaz.
@@ -11,9 +13,11 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import get_current_active_user
 from app.core.config import get_settings
 from app.core.ratelimit import limiter
 from app.db.session import get_db
+from app.models.site_content import SiteContent
 from app.models.user import User, UserRole
 
 router = APIRouter(prefix="/kuzgun", tags=["Kuzgun"])
@@ -57,3 +61,21 @@ async def uyelik(
     ).scalars().first()
     response.headers["Cache-Control"] = "no-store"
     return UyelikCevabi(uye=rol is not None, yonetici=rol == UserRole.ADMIN)
+
+
+class IndirmeAdresi(BaseModel):
+    adres: str
+
+
+@router.get("/indirme", response_model=IndirmeAdresi)
+async def indirme(
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_active_user),
+):
+    """Kurulum dosyasının adresi; yalnız giriş yapmış, onaylı üyeye verilir."""
+    kayit = await db.get(SiteContent, "kuzgun")
+    if kayit is None or not kayit.data.get("show") or not kayit.data.get("href"):
+        raise HTTPException(status_code=404, detail="Kuzgun indirme şu an kapalı.")
+    response.headers["Cache-Control"] = "no-store"
+    return IndirmeAdresi(adres=kayit.data["href"])

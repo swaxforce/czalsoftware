@@ -1,4 +1,5 @@
 import type { View } from '../Sidebar'
+import { useSiteIcerigi } from '../vitrin/siteIcerigi'
 import type { IconName } from '../ui/Icon'
 
 export type Uygulama = {
@@ -8,8 +9,8 @@ export type Uygulama = {
   is: string
   simge: IconName
   gorsel?: string
-  /** Nasıl açılır: tam ekran simülatör, panel sayfası ya da henüz hazır değil. */
-  ac: { tur: 'simulator' } | { tur: 'sayfa'; view: View } | { tur: 'hazirlaniyor' }
+  /** Nasıl açılır: tam ekran simülatör, panel sayfası, Kuzgun kurulumu ya da henüz hazır değil. */
+  ac: { tur: 'simulator' } | { tur: 'indir' } | { tur: 'sayfa'; view: View } | { tur: 'hazirlaniyor' }
 }
 
 export const UYGULAMALAR: Uygulama[] = [
@@ -32,6 +33,15 @@ export const UYGULAMALAR: Uygulama[] = [
     ac: {
       tur: 'sayfa',
       view: 'arena',
+    },
+  },
+  {
+    id: 'kuzgun-windows',
+    ad: 'Kuzgun',
+    is: 'Kulübün görev takip uygulaması. Windows için indir.',
+    simge: 'tasks',
+    ac: {
+      tur: 'indir',
     },
   },
   {
@@ -78,7 +88,7 @@ export const UYGULAMALAR: Uygulama[] = [
   },
   {
     id: 'kuzgun',
-    ad: 'Kuzgun',
+    ad: 'Kuzgun AI',
     is: 'Kulübün sesli asistanına yazarak soru sor.',
     simge: 'chat',
     ac: {
@@ -95,6 +105,12 @@ export const UYGULAMALAR: Uygulama[] = [
     },
   },
 ]
+
+/** Panelden kapatılan Kuzgun indirmesi listelerde de görünmez. */
+export function useUygulamalar(): Uygulama[] {
+  const acik = useSiteIcerigi().kuzgun.show
+  return UYGULAMALAR.filter((u) => u.ac.tur !== 'indir' || acik)
+}
 
 export const SON_UYGULAMA_ANAHTARI = 'czal-son-uygulamalar'
 
