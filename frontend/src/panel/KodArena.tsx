@@ -31,7 +31,7 @@ digitalWrite(13, LOW);`,
     lang: 'JavaScript',
     title: 'Robot hangi komutu alır?',
     code: `const mesafe = 15;
-export const komut = mesafe < 20 ? "dur" : "ilerle";
+const komut = mesafe < 20 ? "dur" : "ilerle";
 console.log(komut);`,
     answers: ['ilerle', 'dur', 'sağa dön'],
     right: 1,

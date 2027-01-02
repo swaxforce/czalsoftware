@@ -2,7 +2,6 @@ from typing import Optional
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from jose import JWTError
 
 from app.core.security import oauth2_scheme, decode_token, verify_token_type
 from app.db.session import get_db

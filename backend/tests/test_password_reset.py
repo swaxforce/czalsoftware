@@ -472,6 +472,7 @@ async def test_gondereni_olmayan_resend_anahtari_mail_acik_saydirmaz(monkeypatch
     assert ok is False and "RESEND_FROM" in neden
 
 
+@pytest.mark.asyncio
 async def test_sifre_maili_dakikada_bir_gider_ve_hesabin_varligini_soylemez(monkeypatch):
     from app.core.security import get_password_hash
     from app.db.session import AsyncSessionLocal
