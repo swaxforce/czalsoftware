@@ -38,6 +38,10 @@ services:
       # once eskisini MESSAGE_ENCRYPTION_OLD_KEYS'e ekle (bkz. DEPLOYMENT.md).
       - key: MESSAGE_ENCRYPTION_KEY
         generateValue: true
+      # Kuzgun uygulamasinin sunucusu "bu e-posta uye mi" diye sorarken bu
+      # anahtari gonderir. Render uretir; ayni deger Kuzgun'un kasasina girilir.
+      - key: KUZGUN_UYELIK_ANAHTARI
+        generateValue: true
       # Acilista eski mesajlar: encrypt = sifrele, decrypt = duz metne dondur
       - key: MESSAGE_ENCRYPTION_BACKFILL
         value: encrypt

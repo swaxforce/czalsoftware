@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     LOGIN_RATE_LIMIT: str = "10/minute"
     REGISTER_RATE_LIMIT: str = "10/minute"
     VERIFY_RATE_LIMIT: str = "10/minute"
+    # Kuzgun uygulamasının sunucusu üyelik sorarken bu anahtarı gönderir
+    # (app/api/v1/kuzgun.py). Boşsa ya da 32 karakterden kısaysa uç kapalıdır.
+    KUZGUN_UYELIK_ANAHTARI: str = ""
+    KUZGUN_RATE_LIMIT: str = "30/minute"
 
 
     # Kalici (bootstrap) admin hesabi. Varsayilan e-posta BOS tutulur;
