@@ -96,7 +96,7 @@ export function buildCommandEntries({
   )
 
   const appEntries: CommandEntry[] = !onOpenApp ? [] : uygulamalar
-    .filter((app) => app.ac.tur === 'simulator' || app.ac.tur === 'indir')
+    .filter((app) => app.ac.tur === 'simulator' || app.ac.tur === 'indir' || app.ac.tur === 'web')
     .map((app) => ({
       id: `app:${app.id}`,
       group: 'Sayfalar',

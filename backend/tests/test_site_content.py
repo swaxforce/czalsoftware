@@ -204,7 +204,7 @@ async def test_kuzgun_indirme_bolumu_acilana_kadar_gizli(client):
     acik = {**veri, "show": True}
     r = await client.put(f"{ADRES}/kuzgun", headers=admin, json={"data": acik, "version": 0})
     assert r.status_code == 422
-    adresli = {**veri, "href": "https://ornek.test/Kuzgun-Kurulum.exe"}
+    adresli = {**veri, "href": "https://ornek.test/Kuzgun-Kurulum.exe", "web": "https://kuzgun.ornek.test/"}
     r = await client.put(f"{ADRES}/kuzgun", headers=admin, json={"data": adresli, "version": 0})
     assert r.status_code == 200
     assert "kuzgun" not in (await client.get(ADRES)).json()
@@ -215,6 +215,7 @@ async def test_kuzgun_indirme_bolumu_acilana_kadar_gizli(client):
     indirme = "/api/v1/kuzgun/indirme"
     acik_yanit = await client.get(ADRES)
     assert acik_yanit.json()["kuzgun"]["data"]["show"] is True
+    assert acik_yanit.json()["kuzgun"]["data"]["web"] == "https://kuzgun.ornek.test/"
     assert ".exe" not in acik_yanit.text
     assert ".exe" not in (await client.get(f"{ADRES}/full", headers=uye)).text
     assert (await client.get(f"{ADRES}/full", headers=admin)).json()["kuzgun"]["data"]["href"].endswith(".exe")

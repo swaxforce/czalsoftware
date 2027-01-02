@@ -468,9 +468,21 @@ describe('Kuzgun indirme bölümü', () => {
     const html = ciz({ show: true, href: adres })
     expect(html).not.toContain(adres)
     expect(html).toContain('Giriş yap, indir')
-    expect(ciz({ show: true }, true)).toContain('Windows için indir')
+    const uye = ciz({ show: true }, true)
+    expect(uye).toContain('Windows için indir')
+    expect(uye).not.toContain('Kuzgun’u aç')
     expect(html).toContain('Yine de çalıştır')
     expect(html).toContain('Yalnız yöneticinin listeye eklediği üyeler')
+  })
+
+  it('web adresi yazılınca üyede önce açma, sonra indirme gelir', () => {
+    const web = 'https://kuzgun.ornek.test/'
+    const uye = ciz({ show: true, web }, true)
+    expect(uye).toMatch(new RegExp(`href="${web}" target="_blank"[^>]*>Kuzgun’u aç`))
+    expect(uye.indexOf('Kuzgun’u aç')).toBeLessThan(uye.indexOf('Windows için indir'))
+    const ziyaretci = ciz({ show: true, web })
+    expect(ziyaretci).toContain('Giriş yap, kullan')
+    expect(ziyaretci).not.toContain(web)
   })
 
   it('girişten önceki indirme isteği bir kez hatırlanır, vazgeçilince silinir', () => {

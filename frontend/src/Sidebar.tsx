@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { driveThumbnailUrl } from './imageUrl'
 import { ANA_SITE_URL, KOD_ARENA_URL, STOK_SITESI, stokAdresi } from './site'
-import { useKuzgunAcik } from './panel/uygulamaListesi'
+import { useKuzgun } from './panel/uygulamaListesi'
 import { Icon, type IconName } from './ui/Icon'
 
 /** Uygulamadaki tüm görünümler (App.tsx'teki `view` state'i ile aynı). */
@@ -162,7 +162,7 @@ const STOK_BAGLANTISI = STOK_SITESI
   : { label: 'Stok takip', hint: 'Stok, ödünç, bakım ve yerleşim; yeni sekmede açılır' }
 /** Stok takip'in altındaki kulüp uygulamaları (yalnız ana site). */
 const KOD_ARENA = { label: 'Kod Arena', hint: 'Kod yazma alıştırmaları ve yarışmalar; yeni sekmede açılır' }
-const KUZGUN = { label: 'Kuzgun', hint: 'Kulübün görev takip uygulaması; Windows için indir' }
+const KUZGUN = { label: 'Kuzgun', hint: 'Kulübün görev takip uygulaması' }
 const SOHBET = { label: 'Sohbet', hint: 'Kulüp ve ekip odalarında yazış' }
 
 /** Sol menü (masaüstünde sabit, mobilde soldan kayan çekmece). */
@@ -176,7 +176,7 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogou
   onLogout: () => void
   /** Verilirse menüde "Sohbet" girdisi görünür (bir görünüm değil, eylemdir). */
   onOpenChat?: () => void
-  /** Verilirse ve panelden açıksa menüde "Kuzgun" indirmesi görünür. */
+  /** Kuzgun'u indirir. Verilirse ve panelden açıksa menüde "Kuzgun" görünür. */
   onKuzgun?: () => void
   chatUnread?: number
   /** Her grupta en son açılan sayfa: gruba dönünce kaldığın yer açılır. */
@@ -196,8 +196,10 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogou
   const baglantiVar = matchesNav(query, STOK_BAGLANTISI)
   // Aramada "Kod Arena" zaten sayfa olarak çıkar; ikinci kez yazılmaz.
   const arenaVar = !STOK_SITESI && !araniyor
-  const kuzgunAcik = useKuzgunAcik()
-  const kuzgunVar = !!onKuzgun && kuzgunAcik && matchesNav(query, KUZGUN)
+  const kuzgun = useKuzgun()
+  const kuzgunWeb = kuzgun?.ac.tur === 'web' ? kuzgun.ac.adres : null
+  const kuzgunIndir = () => { setQuery(''); onKuzgun?.(); onClose() }
+  const kuzgunVar = !!onKuzgun && !!kuzgun && matchesNav(query, KUZGUN)
   const sohbetVar = !!onOpenChat && matchesNav(query, SOHBET)
   const ac = (v: View) => {
     setQuery('')
@@ -301,8 +303,20 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogou
             <span className="cz-dis" aria-hidden="true">↗</span>
           </a>
         )}
-        {kuzgunVar && (
-          <button className="nav-item cz-nav" onClick={() => { setQuery(''); onKuzgun?.(); onClose() }} title={KUZGUN.hint}>
+        {kuzgunVar && kuzgunWeb && (
+          <div className="cz-cift">
+            <a className="nav-item cz-nav" href={kuzgunWeb} target="_blank" rel="noopener noreferrer" title={`${KUZGUN.hint}; yeni sekmede açılır`}>
+              <span className="nav-icon"><Icon name="tasks" size={18} /></span>
+              <span className="nav-text"><strong>{KUZGUN.label}</strong></span>
+              <span className="cz-dis" aria-hidden="true">↗</span>
+            </a>
+            <button type="button" className="cz-cift__indir" onClick={kuzgunIndir} title="Windows için indir" aria-label="Kuzgun'u Windows için indir">
+              <Icon name="download" size={17} />
+            </button>
+          </div>
+        )}
+        {kuzgunVar && !kuzgunWeb && (
+          <button className="nav-item cz-nav" onClick={kuzgunIndir} title={`${KUZGUN.hint}; Windows için indir`}>
             <span className="nav-icon"><Icon name="download" size={18} /></span>
             <span className="nav-text"><strong>{KUZGUN.label}</strong></span>
           </button>

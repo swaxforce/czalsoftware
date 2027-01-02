@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { sonUygulamalar, useUygulamalar } from './uygulamaListesi'
 import { Icon } from '../ui/Icon'
 
-export function Uygulamalar({ onOpen }: any) {
+export function Uygulamalar({ onOpen, onIndir }: any) {
   const [t] = useState<any>(() => sonUygulamalar()[0])
   const hepsi = useUygulamalar()
   const n = hepsi.filter((e: any) => e.ac.tur !== 'hazirlaniyor')
@@ -37,8 +37,18 @@ export function Uygulamalar({ onOpen }: any) {
                 <strong>{t.ad}</strong>
                 <small>{t.is}</small>
               </span>
-              <Icon name={t.ac.tur === 'indir' ? 'download' : 'chevronRight'} size={20} />
+              {t.ac.tur === 'web' ? (
+                <span className="cz-dis" aria-hidden="true">↗</span>
+              ) : (
+                <Icon name={t.ac.tur === 'indir' ? 'download' : 'chevronRight'} size={20} />
+              )}
             </button>
+            {t.ac.tur === 'web' && (
+              <button type="button" className="uy-indir" onClick={onIndir}>
+                <Icon name="download" size={18} />
+                Windows için indir
+              </button>
+            )}
           </li>
         ))}
       </ul>
