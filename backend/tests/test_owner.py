@@ -404,3 +404,37 @@ async def test_owner_messages_survive_other_admin_chat_cleanup(
         ids = [m["id"] for m in kalan.json()]
         assert kurucu_mesaj["id"] in ids, "kurucunun mesaji toplu temizlikte silinmemeli"
         assert diger_mesaj["id"] not in ids, "normal mesaj silinmeliydi"
+
+
+@pytest.mark.asyncio
+async def test_kuruculuk_ayardaki_adrese_gecer(bootstrap_test_password, monkeypatch):
+    """Ayardaki adres değişince eski kurucu panelden düşürülebilir; yeni yöneticinin şifresi aynı kalır."""
+    from app.core import config as config_module
+    from app.core.bootstrap import ensure_bootstrap_admin
+
+    async with _client() as client:
+        eski, eski_h = await _create_owner(client, bootstrap_test_password, monkeypatch)
+        r = await client.post("/api/v1/auth/users", headers=eski_h, json={
+            "username": "yeniyonetici", "email": "yeni@example.com",
+            "password": "Baska-Sifre-91x", "role": "admin",
+        })
+        assert r.status_code == 201, r.text
+        monkeypatch.setenv("BOOTSTRAP_ADMIN_EMAIL", "yeni@example.com")
+        config_module.get_settings.cache_clear()
+        try:
+            yeni = await ensure_bootstrap_admin()
+        finally:
+            config_module.get_settings.cache_clear()
+        assert yeni.username == "yeniyonetici" and yeni.is_owner
+        yeni_h = await _login(client, "yeniyonetici", "Baska-Sifre-91x")
+        r = await client.put(f"/api/v1/auth/users/{eski.id}", headers=yeni_h, json={"role": "junior", "active": False})
+        assert r.status_code == 200, r.text
+        # Yeniden başlayınca eskisi geri dönmez.
+        config_module.get_settings.cache_clear()
+        try:
+            assert (await ensure_bootstrap_admin()).id == yeni.id
+        finally:
+            config_module.get_settings.cache_clear()
+        liste = (await client.get("/api/v1/auth/users", headers=yeni_h)).json()
+        kayit = next(u for u in liste if u["id"] == eski.id)
+        assert (kayit["role"], kayit["active"], kayit["is_owner"]) == ("junior", False, False)

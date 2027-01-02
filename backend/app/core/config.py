@@ -117,9 +117,6 @@ class Settings(BaseSettings):
     BOOTSTRAP_ADMIN_FULL_NAME: str = "Site Yöneticisi"
     BOOTSTRAP_ADMIN_TEAM_ROLE: str = "Admin"
 
-    # True yaparsan uygulama her acilista admin sifrelerini sifirlar.
-    BOOTSTRAP_ADMIN_FORCE_PASSWORD: bool = False
-
     # ── E-posta ────────────────────────────────────────────────────────
     # DÖRT YOL VAR; hepsi `send_mail_detailed()` içinden öncelik sırasıyla seçilir:
     #
