@@ -145,3 +145,54 @@ async def test_basvuru_reddi_ekip_uyeliginde_409_verir_ve_ne_yapilacagini_soyler
         assert "çıkarın" in detail or "kaldırın" in detail
         # Ve kullanıcı hâlâ duruyor (veri kaybı yok).
         assert await _var_mi(uyeli)
+
+
+@pytest.mark.asyncio
+async def test_epostasini_dogrulayan_basvuru_silinebiliyor():
+    """Başvuranın kendi "e-posta doğrulandı" kaydı silmeyi engelliyordu.
+
+    Kullanıcı: "başvuruyu silemiyorum ekipte veya zimmetli bişi var die".
+    """
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        h, admin_id = await _kayit(c, "iz_admin")
+        r = await c.post("/api/v1/auth/register", json={
+            "username": "iz_basvuru", "email": "iz@example.com", "password": "StrongPass123",
+        })
+        uid = r.json()["id"]
+        tid = (await c.post("/api/v1/teams", json={"name": "İz Ekip", "description": "x"}, headers=h)).json()["id"]
+        r = await c.post(f"/api/v1/teams/{tid}/members", json={"user_id": uid}, headers=h)
+        async with engine.begin() as conn:
+            await conn.execute(text(
+                "INSERT INTO audit_logs (user_id, action, entity_type, entity_id, timestamp)"
+                " VALUES (:u, 'user.email_verified', 'user', :u, CURRENT_TIMESTAMP)"
+            ), {"u": uid})
+            await conn.execute(text(
+                "INSERT INTO team_tasks (team_id, title, status, progress, assignee_id, created_by, created_at, updated_at)"
+                " VALUES (:t, 'Görev', 'OPEN', 0, :u, :a, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            ), {"t": tid, "u": uid, "a": admin_id})
+
+        r = await c.post(f"/api/v1/auth/users/{uid}/reject", headers=h)
+        assert r.status_code == 204, r.text
+        assert not await _var_mi(uid)
+        loglar = (await c.get("/api/v1/audit-logs?limit=200", headers=h)).json()
+        iz = next(k for k in loglar if k["action"] == "user.email_verified")
+        assert iz["user_id"] is None
+        assert iz["details"] == {"silinen_hesap": uid}
+
+
+@pytest.mark.asyncio
+async def test_stok_hareketi_olan_uye_silinmez_ve_sebebi_yazar():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        h, _ = await _kayit(c, "gecmis_admin")
+        uh, uid = await _kayit(c, "gecmis_uye", "senior")
+        iid = (await c.post("/api/v1/items", json={"name": "Vida", "quantity": 5}, headers=h)).json()["id"]
+        r = await c.post("/api/v1/stock-movements", json={
+            "item_id": iid, "movement_type": "stock_out", "quantity": 1, "reason": "x",
+        }, headers=uh)
+        assert r.status_code == 201, r.text
+        for istek in (c.delete(f"/api/v1/auth/users/{uid}", headers=h),
+                      c.post(f"/api/v1/auth/users/{uid}/reject", headers=h)):
+            r = await istek
+            assert r.status_code == 409, r.text
+            assert "stok hareketi: 1" in r.json()["detail"]
+        assert await _var_mi(uid)

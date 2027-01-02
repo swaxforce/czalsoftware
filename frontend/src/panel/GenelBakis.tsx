@@ -4,7 +4,7 @@ import type { View } from '../Sidebar'
 import type { Plan, Publication } from '../Pages'
 import { Icon } from '../ui/Icon'
 import { gunAnahtari, gunEtiketi, selamla, tariheCevir, uzunGun } from './tarih'
-import { UYGULAMALAR, sonUygulamalar, type Uygulama } from './uygulamaListesi'
+import { sonUygulamalar, useUygulamalar, type Uygulama } from './uygulamaListesi'
 
 /** Bitmemiş ve günü geçmemiş planlar, en yakını başta. */
 export function yaklasanPlanlar(plans: Plan[], now: Date): Plan[] {
@@ -25,7 +25,7 @@ export function GenelBakis({ name, plans, news, go, onOpenApp, now = new Date() 
 }) {
   const siradaki = yaklasanPlanlar(plans, now).slice(0, 3)
   const ilk = siradaki[0]
-  const kapilar = [...new Set([...sonUygulamalar(), ...UYGULAMALAR])].slice(0, 2)
+  const kapilar = [...new Set([...sonUygulamalar(), ...useUygulamalar()])].slice(0, 2)
 
   return (
     <div className="gn">

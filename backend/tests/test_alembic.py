@@ -14,10 +14,10 @@ def test_alembic_script_directory():
     script = ScriptDirectory.from_config(config)
     revisions = list(script.walk_revisions())
     # 26: users.must_change_password.
-    assert len(revisions) == 27
+    assert len(revisions) == 28
 
     # En son revision: eski ortak sifreden cikis.
-    assert revisions[0].revision == "s7t8u9v0w1x2"
+    assert revisions[0].revision == "t8u9v0w1x2y3"
     icerik_revision = next(r for r in revisions if r.revision == "q5r6s7t8u9v0")
     assert "site_contents" in icerik_revision.doc
 

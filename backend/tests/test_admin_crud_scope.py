@@ -58,11 +58,10 @@ async def test_denetim_kaydi_silme_yetkileri():
         logs = await client.get("/api/v1/audit-logs?limit=200", headers=admin)
 @pytest.mark.asyncio
 async def test_urun_gecmisli_olsada_silinebiliyor():
-    """ÜRÜN SİLME: stok/zimmet geçmişi olsa da kalıcı silinir.
+    """ÜRÜN SİLME: geçmişi olan ürün listeden kalkar, kayıtları durur.
 
-    Kullanıcı: "ürün silemiyorum silmem lazım site sahibi olarak bana kısıtlama yok".
-    Önce geçmiş varsa 409 dönüyordu; tek çıkış "pasife al" idi. Artık geçmiş
-    kayıtları ürünle birlikte silinir ve ne silindiği denetim kaydına yazılır.
+    Kullanıcı: "stoktan üründe silemiyorum iç sunucu hatası diyor". Ödünç ya da
+    bakım kaydı olan ürünün silinmesi veritabanında takılıyordu.
     """
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         admin, _ = await _register(client, "a_item_admin", "admin")
@@ -95,14 +94,59 @@ async def test_urun_gecmisli_olsada_silinebiliyor():
         # Tekrar silmek 404.
         assert (await client.delete(f"/api/v1/items/{iid}", headers=admin)).status_code == 404
 
-        # Ne silindi? Denetim kaydında kalıcı (geçmiş satırlar silinse bile).
         loglar = (await client.get("/api/v1/audit-logs?limit=200", headers=admin)).json()
-        zorla = [r for r in loglar if r["action"] == "item.force_deleted"]
-        assert zorla, "zorla silme kaydı denetimde yok"
-        assert zorla[0]["details"]["movements"] >= 1
-        # Seri numarası boş olabilir; anahtarın VAR olması yeterli (yoksa
-        # "hangi üründü" sorusu cevaplanamaz).
-        assert "serial_number" in zorla[0]["details"]
+        kayit = next(r for r in loglar if r["action"] == "item.archived")
+        assert kayit["details"]["movements"] == 1
+        assert kayit["details"]["name"] == "Geçmişli ürün"
+        # Hareket geçmişi bozulmadı; rafı ve sayıları artık etkilemiyor.
+        hareketler = (await client.get(f"/api/v1/stock-movements?item_id={iid}", headers=admin)).json()
+        assert [h["quantity"] for h in hareketler] == [5]
+        assert (await client.get("/api/v1/stats/overview", headers=admin)).json()["totals"]["quantity"] == 0
+        assert (await client.delete(f"/api/v1/locations/{shelf}", headers=admin)).status_code == 204
+        for yol, govde in (
+            ("/api/v1/stock-movements", {"item_id": iid, "movement_type": "stock_in", "quantity": 1, "reason": "x"}),
+            ("/api/v1/loans", {"item_id": iid, "quantity": 1}),
+        ):
+            assert (await client.post(yol, json=govde, headers=admin)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_odunc_ve_bakim_kaydi_olan_urun_silinebiliyor():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        admin, _ = await _register(client, "a_arsiv_admin", "admin")
+        uye, _ = await _register(client, "j_arsiv_uye", "junior")
+
+        async def urun(**alan):
+            r = await client.post("/api/v1/items", json={"quantity": 4, **alan}, headers=admin)
+            assert r.status_code == 201, r.text
+            return r.json()["id"]
+
+        # Hiç geçmişi yok: satır gerçekten silinir.
+        bos = await urun(name="Boş ürün")
+        assert (await client.delete(f"/api/v1/items/{bos}", headers=admin)).status_code == 204
+
+        iid = await urun(name="Motor", serial_number="SN-1")
+        talep = (await client.post("/api/v1/loans", json={"item_id": iid, "quantity": 1}, headers=uye)).json()["id"]
+        ikinci = await urun(name="Sensör")
+        r = await client.post("/api/v1/loans", json={"item_id": ikinci, "quantity": 1}, headers=uye)
+        r = await client.post(f"/api/v1/loans/{r.json()['id']}/approve", headers=admin)
+        assert r.status_code == 200, r.text
+        # Üyenin elindeyken silinmez, ne yapılacağı yazar.
+        r = await client.delete(f"/api/v1/items/{ikinci}", headers=admin)
+        assert r.status_code == 409 and "iade" in r.json()["detail"]
+
+        r = await client.post("/api/v1/maintenance", json={
+            "item_id": iid, "kind": "repair", "description": "Ses yapıyor",
+        }, headers=admin)
+        assert r.status_code == 201, r.text
+        assert (await client.delete(f"/api/v1/items/{iid}", headers=admin)).status_code == 204
+        assert [i["name"] for i in (await client.get("/api/v1/items", headers=admin)).json()] == ["Sensör"]
+        talepler = (await client.get("/api/v1/loans", headers=admin)).json()
+        assert next(t for t in talepler if t["id"] == talep)["status"] == "rejected"
+        toplam = (await client.get("/api/v1/stats/overview", headers=admin)).json()["totals"]
+        assert (toplam["items"], toplam["pending_loans"], toplam["open_maintenance"]) == (1, 0, 0)
+        # Aynı seri numarasıyla yenisi eklenebilir.
+        await urun(name="Motor 2", serial_number="SN-1")
 
 
 @pytest.mark.asyncio

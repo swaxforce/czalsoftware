@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { driveThumbnailUrl } from './imageUrl'
-import { ANA_SITE_URL, STOK_SITESI, stokAdresi } from './site'
+import { ANA_SITE_URL, KOD_ARENA_URL, STOK_SITESI, stokAdresi } from './site'
+import { useKuzgunAcik } from './panel/uygulamaListesi'
 import { Icon, type IconName } from './ui/Icon'
 
 /** Uygulamadaki tüm görünümler (App.tsx'teki `view` state'i ile aynı). */
@@ -54,7 +55,7 @@ export const ANA_MENU: NavGroup[] = [
     blurb: 'Kulübün uygulamaları ve projeleri',
     icon: 'robot',
     items: [
-      { view: 'apps', icon: 'dashboard', label: 'Uygulamalar', hint: 'Simülatör, Kod Arena, Robotik Odası ve diğer uygulamalar' },
+      { view: 'apps', icon: 'dashboard', label: 'Uygulamalar', hint: 'Simülatör, Kod Arena, Kuzgun ve diğer uygulamalar' },
       { view: 'projects', icon: 'robot', label: 'Projeler', hint: 'Kulübün yazılım, robotik ve yapay zekâ projeleri' },
       { view: 'room', icon: 'computer', label: 'Robotik Odası', hint: 'Işık, kapı ve 14 bilgisayarın durumu; kapı uygulaması demosu', listeden: true },
       { view: 'arena', icon: 'keyboard', label: 'Kod Arena', hint: 'Kulüp sıralaması, ısınma soruları ve arena duyuruları', listeden: true },
@@ -159,10 +160,13 @@ export function sayfaBul(query: string, staff: boolean): (NavItem & { grup: stri
 const STOK_BAGLANTISI = STOK_SITESI
   ? { label: 'Kulüp sitesi', hint: 'Duyurular, görevler ve defter; yeni sekmede açılır' }
   : { label: 'Stok takip', hint: 'Stok, ödünç, bakım ve yerleşim; yeni sekmede açılır' }
+/** Stok takip'in altındaki kulüp uygulamaları (yalnız ana site). */
+const KOD_ARENA = { label: 'Kod Arena', hint: 'Kod yazma alıştırmaları ve yarışmalar; yeni sekmede açılır' }
+const KUZGUN = { label: 'Kuzgun', hint: 'Kulübün görev takip uygulaması; Windows için indir' }
 const SOHBET = { label: 'Sohbet', hint: 'Kulüp ve ekip odalarında yazış' }
 
 /** Sol menü (masaüstünde sabit, mobilde soldan kayan çekmece). */
-export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogout, onOpenChat, chatUnread = 0, lastByGroup }: {
+export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogout, onOpenChat, onKuzgun, chatUnread = 0, lastByGroup }: {
   view: View
   go: (next: View) => void
   me: any | null
@@ -172,6 +176,8 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogou
   onLogout: () => void
   /** Verilirse menüde "Sohbet" girdisi görünür (bir görünüm değil, eylemdir). */
   onOpenChat?: () => void
+  /** Verilirse ve panelden açıksa menüde "Kuzgun" indirmesi görünür. */
+  onKuzgun?: () => void
   chatUnread?: number
   /** Her grupta en son açılan sayfa: gruba dönünce kaldığın yer açılır. */
   lastByGroup?: Record<string, View>
@@ -188,6 +194,10 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogou
   const araniyor = query.trim().length > 0
   const sonuclar = sayfaBul(query, staff)
   const baglantiVar = matchesNav(query, STOK_BAGLANTISI)
+  // Aramada "Kod Arena" zaten sayfa olarak çıkar; ikinci kez yazılmaz.
+  const arenaVar = !STOK_SITESI && !araniyor
+  const kuzgunAcik = useKuzgunAcik()
+  const kuzgunVar = !!onKuzgun && kuzgunAcik && matchesNav(query, KUZGUN)
   const sohbetVar = !!onOpenChat && matchesNav(query, SOHBET)
   const ac = (v: View) => {
     setQuery('')
@@ -234,7 +244,7 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogou
       </form>
       <div className="nav-scroll cz-side__list">
         <p className="cz-ara__durum" role="status">
-          {araniyor && `${sonuclar.length + Number(baglantiVar) + Number(sohbetVar)} sonuç`}
+          {araniyor && `${sonuclar.length + Number(baglantiVar) + Number(kuzgunVar) + Number(sohbetVar)} sonuç`}
         </p>
         {araniyor && sonuclar.map((i) => (
           <button
@@ -250,7 +260,7 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogou
             </span>
           </button>
         ))}
-        {araniyor && sonuclar.length === 0 && !baglantiVar && !sohbetVar && (
+        {araniyor && sonuclar.length === 0 && !baglantiVar && !kuzgunVar && !sohbetVar && (
           <p className="cz-ara__bos">“{query.trim()}” ile eşleşen sayfa yok.</p>
         )}
         {!araniyor && groups.map((g) => {
@@ -284,6 +294,19 @@ export function Sidebar({ view, go, me, lowStockCount, navOpen, onClose, onLogou
           <span className="nav-text"><strong>{STOK_BAGLANTISI.label}</strong></span>
           <span className="cz-dis" aria-hidden="true">↗</span>
         </a>}
+        {arenaVar && (
+          <a className="nav-item cz-nav" href={KOD_ARENA_URL} target="_blank" rel="noopener noreferrer" title={KOD_ARENA.hint}>
+            <span className="nav-icon"><Icon name="keyboard" size={18} /></span>
+            <span className="nav-text"><strong>{KOD_ARENA.label}</strong></span>
+            <span className="cz-dis" aria-hidden="true">↗</span>
+          </a>
+        )}
+        {kuzgunVar && (
+          <button className="nav-item cz-nav" onClick={() => { setQuery(''); onKuzgun?.(); onClose() }} title={KUZGUN.hint}>
+            <span className="nav-icon"><Icon name="download" size={18} /></span>
+            <span className="nav-text"><strong>{KUZGUN.label}</strong></span>
+          </button>
+        )}
         {onOpenChat && sohbetVar && (
           <button
             className="nav-item nav-chat cz-nav"

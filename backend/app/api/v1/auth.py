@@ -5,7 +5,7 @@ import secrets
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from app.core.bruteforce import bruteforce_guard, get_client_ip
 from app.core.ratelimit import limiter
@@ -23,7 +23,8 @@ from app.core.security import (
 from app.core.config import email_verification_required, get_settings
 from app.db.session import get_db
 from app.models.audit_log import AuditLog
-from app.models.chat import ChatMessage, TeamMember
+from app.models.chat import ChatMessage, LoanRequest, MaintenanceLog, TeamMember
+from app.models.club import TeamMessage, TeamTask
 from app.models.email_verification import (
     EmailVerificationToken,
     VERIFY_CODE_TTL_MINUTES,
@@ -33,7 +34,10 @@ from app.models.email_verification import (
     hash_verification_code,
 )
 from app.models.equipment_assignment import EquipmentAssignment
+from app.models.item import Item
 from app.models.note import Note
+from app.models.stock_movement import StockMovement
+from app.models.transaction import Transaction
 from app.models.user import User, UserRole
 from app.schemas.auth import Token, TokenData, RefreshTokenRequest
 from app.schemas.user import (
@@ -851,60 +855,85 @@ async def reject_user(
         if not remaining_admins:
             raise HTTPException(status_code=400, detail="Son aktif admin silinemez")
 
-    # Başvuruyla gelen YAN VERİ önce temizlenir: kullanıcının notları ve
-    # sohbet mesajları + doğrulama kodları.
-    await db.execute(delete(Note).where(Note.user_id == user.id))
-    await db.execute(delete(ChatMessage).where(ChatMessage.user_id == user.id))
-    await db.execute(
-        delete(EmailVerificationToken).where(EmailVerificationToken.user_id == user.id)
+    # Hiç onaylanmamış başvurunun ekip üyeliği iz değil artıktır; engel sayılmaz.
+    if not user.active:
+        await db.execute(delete(TeamMember).where(TeamMember.user_id == user.id))
+    await _hesabi_sil(
+        db, user, current_user, "user.rejected",
+        "Bu başvuru silinemiyor çünkü kişi kayıtlarda: {engeller}. Ekip üyeliğini "
+        "çıkarın, zimmetli ürünü iade edin. Stok hareketi ya da eski zimmet kaydı "
+        "olan hesap, geçmiş bozulmasın diye silinmez; hesap kapalı kalır.",
     )
 
-    # Gerçekten silmeyi engelleyen kayıtlar (ekip üyeliği, ürün zimmeti).
-    # Bunlar KULLANICIYA AİT operasyonel kayıtlardır; sessizce silinmez.
+
+async def _hesabi_sil(
+    db: AsyncSession, user: User, yapan: User, islem: str, engel_mesaji: str
+) -> None:
+    """Hesabı kalıcı siler; zimmet ve stok geçmişi varsa 409 verip dokunmaz.
+
+    Kişinin denetim kayıtları durur, yalnız hesap bağı kopar. Eskiden bu bağ
+    silmeyi engelliyordu: e-postasını doğrulayan her başvuru kendi doğrulama
+    kaydı yüzünden "ekipte ya da zimmetli" diye silinemiyordu.
+    """
     bagli = await _bagli_kayit_sayilari(db, user.id)
     engeller = [f"{ad}: {adet}" for ad, adet in bagli.items() if adet > 0]
     if engeller:
         await db.rollback()
         raise HTTPException(
-            status_code=409,
-            detail=(
-                "Bu başvuru silinemiyor çünkü kişi kayıtlarda: "
-                + ", ".join(engeller)
-                + ". Bu kayıtları önce kaldırın (ekip üyeliğini çıkarın, "
-                "zimmettiği ürünü iade edin), sonra tekrar reddedin."
-            ),
+            status_code=409, detail=engel_mesaji.format(engeller=", ".join(engeller))
+        )
+
+    # Yan veri (not, mesaj, doğrulama kodu) hesapla birlikte gider.
+    for model in (Note, ChatMessage, EmailVerificationToken):
+        await db.execute(delete(model).where(model.user_id == user.id))
+
+    kayitlar = (await db.execute(select(AuditLog).where(AuditLog.user_id == user.id))).scalars()
+    for kayit in kayitlar:
+        kayit.user_id = None
+        kayit.details = {**(kayit.details or {}), "silinen_hesap": user.id}
+    await db.flush()
+    hesap_id = user.id
+    for sutun in (
+        ChatMessage.pinned_by_id, LoanRequest.decided_by_id, MaintenanceLog.created_by_id,
+        TeamMember.added_by_id, TeamMessage.user_id, TeamTask.assignee_id, TeamTask.created_by,
+    ):
+        await db.execute(
+            update(sutun.class_).where(sutun == user.id).values({sutun.key: None})
+            .execution_options(synchronize_session=False)
         )
 
     db.add(AuditLog(
-        user_id=current_user.id, action="user.rejected", entity_type="user",
-        entity_id=user.id, details={"username": user.username},
+        user_id=yapan.id, action=islem, entity_type="user",
+        entity_id=user.id, details={"username": user.username, "role": user.role.value},
     ))
     try:
         await db.delete(user)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
+        logger.error("Hesap silinemedi (user_id=%s): %s", hesap_id, exc.orig)
         raise HTTPException(
             status_code=409,
-            detail=(
-                "Bu kullanıcı silinemedi (bağlı kayıtlar var). "
-                "Önce ekip üyeliğini çıkarın veya ürün zimmetini iade edin."
-            ),
+            detail="Hesap silinemedi: hâlâ ona bağlı bir kayıt var. Sayfayı yenileyip tekrar dene.",
         ) from exc
 
 
 async def _bagli_kayit_sayilari(db: AsyncSession, user_id: int) -> dict[str, int]:
     """Kullanıcıya bağlı, silmeyi engelleyen kayıtların sayısı."""
     sonuc: dict[str, int] = {}
-    for ad, model, sutun in (
-        ("ekip üyeliği", TeamMember, "user_id"),
-        ("zimmettiği ürün", EquipmentAssignment, "user_id"),
-        ("not", Note, "user_id"),
-        ("sohbet mesajı", ChatMessage, "user_id"),
+    for ad, model, kosul in (
+        ("ekip üyeliği", TeamMember, TeamMember.user_id == user_id),
+        ("zimmet kaydı", EquipmentAssignment, or_(
+            EquipmentAssignment.user_id == user_id, EquipmentAssignment.assigned_by_id == user_id,
+        )),
+        ("üzerinde görünen ürün", Item, Item.holder_id == user_id),
+        ("ödünç talebi", LoanRequest, LoanRequest.user_id == user_id),
+        ("stok hareketi", StockMovement, StockMovement.user_id == user_id),
+        ("ürün işlemi", Transaction, Transaction.user_id == user_id),
     ):
         try:
             sonuc[ad] = (
-                await db.execute(select(func.count()).where(getattr(model, sutun) == user_id))
+                await db.execute(select(func.count()).select_from(model).where(kosul))
             ).scalar_one()
         except Exception as exc:
             logger.warning("Bağlı kayıt sayısı okunamadı (%s, user_id=%s): %s", ad, user_id, exc)
@@ -1135,41 +1164,12 @@ async def delete_user(
         if not remaining_admins:
             raise HTTPException(status_code=400, detail="Son aktif admin silinemez")
 
-    # Yan veri (not, mesaj, doğrulama kodu) kullanıcının eseri değil; silinmesi beklenen artık.
-    await db.execute(delete(Note).where(Note.user_id == user.id))
-    await db.execute(delete(ChatMessage).where(ChatMessage.user_id == user.id))
-    await db.execute(
-        delete(EmailVerificationToken).where(EmailVerificationToken.user_id == user.id)
+    await _hesabi_sil(
+        db, user, current_user, "user.deleted",
+        "Bu kullanıcı silinemedi, çünkü kayıtları var: {engeller}. Önce ekip üyeliğini "
+        "çıkarın veya zimmetli ürünü iade edin. Kaydı geçmişiyle korumak isterseniz "
+        "'pasifleştir' seçeneğini kullanın.",
     )
-
-    # Operasyonel geçmiş varsa silme: sessiz veri kaybı olmaz.
-    bagli = await _bagli_kayit_sayilari(db, user.id)
-    engeller = [f"{ad}: {adet}" for ad, adet in bagli.items() if adet > 0]
-    if engeller:
-        await db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Bu kullanıcı silinemedi, çünkü kayıtları var: "
-                + ", ".join(engeller)
-                + ". Önce ekip üyeliğini çıkarın veya zimmetli ürünü iade edin. "
-                "Kaydı geçmişiyle korumak isterseniz 'pasifleştir' seçeneğini kullanın."
-            ),
-        )
-
-    db.add(AuditLog(
-        user_id=current_user.id, action="user.deleted", entity_type="user",
-        entity_id=user.id, details={"username": user.username, "role": user.role.value},
-    ))
-    try:
-        await db.delete(user)
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Kullanıcı silinemedi (bağlı kayıtlar var). Geçmişi olan hesaplar silinemez.",
-        ) from exc
 
 
 @router.post("/users/{user_id}/deactivate", status_code=status.HTTP_204_NO_CONTENT)

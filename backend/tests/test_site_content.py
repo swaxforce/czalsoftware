@@ -211,4 +211,21 @@ async def test_kuzgun_indirme_bolumu_acilana_kadar_gizli(client):
     assert "kuzgun" not in (await client.get(f"{ADRES}/full", headers=uye)).json()
     r = await client.put(f"{ADRES}/kuzgun", headers=admin, json={"data": {**adresli, "show": True}, "version": 1})
     assert r.status_code == 200
-    assert (await client.get(ADRES)).json()["kuzgun"]["data"]["href"].endswith(".exe")
+    # Bölüm herkese görünür ama dosyanın adresi yalnız girişli üyeye verilir.
+    indirme = "/api/v1/kuzgun/indirme"
+    acik_yanit = await client.get(ADRES)
+    assert acik_yanit.json()["kuzgun"]["data"]["show"] is True
+    assert ".exe" not in acik_yanit.text
+    assert ".exe" not in (await client.get(f"{ADRES}/full", headers=uye)).text
+    assert (await client.get(f"{ADRES}/full", headers=admin)).json()["kuzgun"]["data"]["href"].endswith(".exe")
+    assert (await client.get(indirme)).status_code == 401
+    for kim in (uye, admin):
+        r = await client.get(indirme, headers=kim)
+        assert r.json() == {"adres": adresli["href"]}
+        assert r.headers["cache-control"] == "no-store"
+    async with engine.begin() as conn:
+        await conn.execute(text("UPDATE users SET active = false WHERE username = 'kuzgunuye'"))
+    assert (await client.get(indirme, headers=uye)).status_code == 403
+    r = await client.put(f"{ADRES}/kuzgun", headers=admin, json={"data": {**adresli, "show": False}, "version": 2})
+    assert r.status_code == 200
+    assert (await client.get(indirme, headers=admin)).status_code == 404

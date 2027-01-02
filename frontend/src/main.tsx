@@ -2,6 +2,7 @@ import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { useOnline } from './hooks'
+import { kuzgunIste, kuzgunVazgec } from './kuzgunIstegi'
 import { STOK_SITESI } from './site'
 import { sifreJetonu } from './sifreJetonu'
 import { kayitliTema, temaKaydet, tersTema, type Tema } from './tema'
@@ -24,6 +25,10 @@ const oku = (anahtar: string) => {
 function Kok() {
   const [App, setApp] = useState<Panel | null>(() => panel)
   const [theme, setTheme] = useState<Tema>(() => kayitliTema() ?? 'light')
+  const girisiAc = () => {
+    if (panel) setApp(() => panel)
+    else void paneliGetir().then((p) => setApp(() => p)).catch(() => window.location.reload())
+  }
   if (App) return <App girisAcik />
   return (
     <Vitrin
@@ -35,10 +40,8 @@ function Kok() {
         document.documentElement.dataset.theme = yeni
         temaKaydet(yeni)
       }}
-      onLogin={() => {
-        if (panel) setApp(() => panel)
-        else void paneliGetir().then((p) => setApp(() => p)).catch(() => window.location.reload())
-      }}
+      onLogin={() => { kuzgunVazgec(); girisiAc() }}
+      onKuzgun={() => { kuzgunIste(); girisiAc() }}
     />
   )
 }

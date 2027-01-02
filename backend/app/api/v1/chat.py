@@ -740,7 +740,7 @@ async def create_loan_request(
 ):
     """Üye ödünç ister; aynı ürün için bekleyen talebi varsa tekrar açılmaz."""
     item = await db.get(Item, payload.item_id)
-    if item is None:
+    if item is None or item.archived_at is not None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı")
     if item.status in (ItemStatus.MAINTENANCE, ItemStatus.RETIRED):
         raise HTTPException(status_code=400, detail="Bu ürün şu an ödünç alınamaz")
@@ -780,7 +780,7 @@ async def approve_loan(
     if request.status != LoanStatus.PENDING:
         raise HTTPException(status_code=400, detail="Bu talep zaten sonuçlanmış")
     item = (await db.execute(
-        select(Item).where(Item.id == request.item_id).with_for_update()
+        select(Item).where(Item.id == request.item_id, Item.archived_at.is_(None)).with_for_update()
     )).scalar_one_or_none()
     if item is None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı")
@@ -902,7 +902,7 @@ async def create_maintenance(
 ):
     """Arıza kaydı açar. Çözülmediyse ürün "bakımda" durumuna alınır."""
     item = await db.get(Item, payload.item_id)
-    if item is None:
+    if item is None or item.archived_at is not None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı")
     due = payload.next_service_at or payload.due_date
     next_service = None
@@ -992,9 +992,13 @@ async def dashboard_stats(
 
     totals = {
         "items": await count_of(
-            select(func.count(Item.id)).where(Item.status != ItemStatus.RETIRED)
+            select(func.count(Item.id)).where(
+                Item.status != ItemStatus.RETIRED, Item.archived_at.is_(None)
+            )
         ),
-        "quantity": await count_of(select(func.coalesce(func.sum(Item.quantity), 0))),
+        "quantity": await count_of(
+            select(func.coalesce(func.sum(Item.quantity), 0)).where(Item.archived_at.is_(None))
+        ),
         "active_loans": await count_of(
             select(func.count(EquipmentAssignment.id))
             .where(EquipmentAssignment.returned_at.is_(None))
@@ -1009,7 +1013,9 @@ async def dashboard_stats(
             select(func.count(MaintenanceLog.id)).where(MaintenanceLog.resolved.is_(False))
         ),
         "low_stock": await count_of(
-            select(func.count(Item.id)).where(Item.quantity <= Item.min_quantity)
+            select(func.count(Item.id)).where(
+                Item.quantity <= Item.min_quantity, Item.archived_at.is_(None)
+            )
         ),
     }
 

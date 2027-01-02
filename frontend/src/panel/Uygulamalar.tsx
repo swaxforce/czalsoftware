@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { UYGULAMALAR, sonUygulamalar } from './uygulamaListesi'
+import { sonUygulamalar, useUygulamalar } from './uygulamaListesi'
 import { Icon } from '../ui/Icon'
 
 export function Uygulamalar({ onOpen }: any) {
   const [t] = useState<any>(() => sonUygulamalar()[0])
-  const n = UYGULAMALAR.filter((e: any) => e.ac.tur !== 'hazirlaniyor')
-  const r = UYGULAMALAR.filter((e: any) => e.ac.tur === 'hazirlaniyor')
+  const hepsi = useUygulamalar()
+  const n = hepsi.filter((e: any) => e.ac.tur !== 'hazirlaniyor')
+  const r = hepsi.filter((e: any) => e.ac.tur === 'hazirlaniyor')
   return (
     <div className="uy">
       <h1>Uygulamalar</h1>
@@ -36,7 +37,7 @@ export function Uygulamalar({ onOpen }: any) {
                 <strong>{t.ad}</strong>
                 <small>{t.is}</small>
               </span>
-              <Icon name="chevronRight" size={20} />
+              <Icon name={t.ac.tur === 'indir' ? 'download' : 'chevronRight'} size={20} />
             </button>
           </li>
         ))}

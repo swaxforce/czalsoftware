@@ -212,7 +212,7 @@ export const SITE_BOLUMLERI: Bolum[] = [
   },
   {
     ad: 'kuzgun', baslik: 'Kuzgun indirme', tekil: true,
-    aciklama: 'Ana sayfada görev takip uygulamasının indirme bölümü.',
+    aciklama: 'Görev takip uygulamasının indirme bölümü. Dosyayı yalnız giriş yapan üyeler indirebilir.',
     alanlar: [
       { ad: 'show', etiket: 'Sitede göster', tur: 'evet', ipucu: 'Açmak için önce kurulum dosyasının adresini yaz.' },
       yazi('title', 'Başlık', Z), metin('text', 'Tanıtım yazısı', Z),

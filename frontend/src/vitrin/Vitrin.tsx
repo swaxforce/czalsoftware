@@ -535,7 +535,7 @@ export function SanalSaha() {
     </section>
   )
 }
-export function Vitrin({ onLogin, onEnter, loggedIn, icerik, theme = 'light', onToggleTheme }: any) {
+export function Vitrin({ onLogin, onEnter, onKuzgun, loggedIn, icerik, theme = 'light', onToggleTheme }: any) {
   const guncelIcerik = useSiteIcerigi()
   const {
     hero, sponsors, club, projects: projeler, news: haberler, years: yillar, story, join, faq, support, contact,
@@ -1268,7 +1268,7 @@ export function Vitrin({ onLogin, onEnter, loggedIn, icerik, theme = 'light', on
               </a>
             </section>
             {arena.show && <ArenaBolumu arena={arena} />}
-            <KuzgunIndir kuzgun={kuzgun} />
+            <KuzgunIndir kuzgun={kuzgun} girisli={loggedIn} onIndir={onKuzgun} />
             <section className="vt-wrap vt-section vt-pro" id="projeler" aria-labelledby="projeler-b">
               <div className="vt-pro__head">
                 <h2 id="projeler-b">Projelerimiz</h2>

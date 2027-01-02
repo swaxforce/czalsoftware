@@ -28,6 +28,7 @@ import {
 } from './Pages'
 import { OkutulanUrun, QrEtiket, QrOkuyucu } from './panel/QrStok'
 import { adrestekiUrun } from './qrKod'
+import { kuzgunIste, kuzgunIstendi, kuzgunVazgec } from './kuzgunIstegi'
 import { PilDugmesi } from './vitrin/PilDugmesi'
 import { kayitliTema, temaKaydet, tersTema, type Tema } from './tema'
 import { Vitrin } from './vitrin/Vitrin'
@@ -46,7 +47,7 @@ import { Simulator } from './panel/Simulator'
 import { StokOzeti } from './panel/StokOzeti'
 import { Uygulamalar } from './panel/Uygulamalar'
 import { girisGecisi } from './panel/girisGecisi'
-import { uygulamaAcildi, type Uygulama } from './panel/uygulamaListesi'
+import { KUZGUN, uygulamaAcildi, type Uygulama } from './panel/uygulamaListesi'
 import './panel/ekranlar.css'
 import './App.css'
 import './design-system.css'
@@ -174,6 +175,10 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   /** Uygulamalar listesinden ya da aramadan bir kulüp uygulaması açar. */
   function openApp(app: Uygulama) {
     if (app.ac.tur === 'hazirlaniyor') return
+    if (app.ac.tur === 'indir') {
+      kuzgunIndir().catch((e) => setError(e instanceof Error ? e.message : 'İndirme başlatılamadı.'))
+      return
+    }
     uygulamaAcildi(app.id)
     if (app.ac.tur === 'sayfa') { go(app.ac.view); return }
     if (view !== 'apps') go('apps')
@@ -458,6 +463,19 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   const sendRef = useRef(sendRequest)
   sendRef.current = sendRequest
   const request = useCallback<Request>((path, options) => sendRef.current(path, options), [])
+  /** Kurulum dosyasının adresini alıp indirmeyi başlatır; sayfa yerinde kalır. */
+  async function kuzgunIndir() {
+    const { adres } = await request('/api/v1/kuzgun/indirme')
+    window.location.assign(adres)
+    setNotice('Kuzgun iniyor. İnince dosyaya çift tıkla.')
+  }
+  // Üye, sitede "Giriş yap, indir"e basıp geldi: indirmeye kaldığı yerden devam.
+  useEffect(() => {
+    if (STOK_SITESI || !token || !me || me.must_change_password || !kuzgunIstendi()) return
+    go('apps')
+    kuzgunIndir().catch((e) => setError(e instanceof Error ? e.message : 'İndirme başlatılamadı.'))
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnız oturum açılınca bir kez
+  }, [token, me])
   // ── Render ücretsiz plan "uyanma" yardımcıları ────────────────────────
   // Render Free'da konteyner ~15 dk hareketsizlikten sonra UYUR. Bu bir
   // platform kısıtıdır, kodla TAMAMEN kaldırılamaz; iki şey yapılabilir:
@@ -907,12 +925,12 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     // Tek kutuda yazılı onay: iki ayrı native pencere yerine (SİL yazılmadan onay kapalı).
     const typed = await askText({
       title: `“${item.name}” silinsin mi?`,
-      body: 'Bu işlem geri alınamaz ve admin onayı gerektirir.',
+      body: 'Ürün stok listesinden kalkar ve geri getirilemez. Stok hareketi ya da ödünç kaydı varsa geçmişte durur.',
       tone: 'danger',
       label: 'Onay metni',
       requireText: 'SİL',
       placeholder: 'SİL',
-      confirmText: 'Kalıcı olarak sil',
+      confirmText: 'Ürünü sil',
     })
     if (typed !== 'SİL') {
       setNotice('Silme iptal edildi.')
@@ -920,7 +938,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     }
     try {
       await request(`/api/v1/items/${item.id}`, { method: 'DELETE' })
-      setNotice('Ürün silindi (admin onayıyla).')
+      setNotice('Ürün silindi.')
       await veriDegisti()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ürün silinemedi.')
@@ -1109,6 +1127,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
       autoplay={autoplay === 'on'}
       onEnter={() => setShowPublic(false)}
       onLogin={() => setShowPublic(false)}
+      onKuzgun={kuzgunIndir}
       theme={vitrinTemasi}
       onToggleTheme={() => setTheme(tersTema(vitrinTemasi))}
     />
@@ -1118,7 +1137,8 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     return (
     <Vitrin
       autoplay={autoplay === 'on'}
-      onLogin={() => setShowLogin(true)}
+      onLogin={() => { kuzgunVazgec(); setShowLogin(true) }}
+      onKuzgun={() => { kuzgunIste(); setShowLogin(true) }}
       theme={vitrinTemasi}
       onToggleTheme={() => setTheme(tersTema(vitrinTemasi))}
     />
@@ -1161,6 +1181,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
         onClose={() => setNavOpen(false)}
         onLogout={() => void confirmLogout()}
         onOpenChat={STOK_SITESI ? undefined : openChat}
+        onKuzgun={STOK_SITESI ? undefined : () => openApp(KUZGUN)}
         chatUnread={chatUnread}
         lastByGroup={lastByGroup}
       />
