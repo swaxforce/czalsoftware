@@ -2259,6 +2259,17 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
   const [tab, setTab] = useState<AdminTab>(ADMIN_TAB_GROUPS[0].tabs[0])
   const [rows, setRows] = useState<any[]>([])
   const [editing, setEditing] = useState<any | null>(null)
+  // Kişilerde boş "yeni kayıt" formu kendiliğinden açılmaz: var olan kişiyi
+  // orada düzenlediğini sanan yönetici "şifre boş" uyarısına takılıyordu.
+  const [yeniKisi, setYeniKisi] = useState(false)
+  const formRef = useRef<HTMLFormElement>(null)
+  const duzenle = (row: any) => {
+    setEditing(row)
+    setForm({ ...defaults(), ...row })
+    // Form listenin üstünde: ekranın dışında kalmasın.
+    window.setTimeout(() => formRef.current?.scrollIntoView({ block: 'start' }), 0)
+  }
+  const formuKapat = () => { setEditing(null); setYeniKisi(false); setForm(defaults()) }
   const [form, setForm] = useState<Record<string, any>>({})
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -2402,8 +2413,7 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
         })
       }
       setFeedback(editing ? 'Kayıt güncellendi' : 'Kayıt eklendi')
-      setEditing(null)
-      setForm(defaults())
+      formuKapat()
       setRows(await request(tabPath(tab)))
       // Diğer ekranlar da tazelensin (ürün listesi, konum panosu…).
       await onVeriDegisti?.()
@@ -2495,7 +2505,7 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
               <button
                 key={key}
                 className={tab === key ? 'selected' : ''}
-                onClick={() => { setTab(key); setEditing(null); setRowFilter('') }}
+                onClick={() => { setTab(key); setEditing(null); setYeniKisi(false); setRowFilter('') }}
                 title={adminTabInfo[key].hint}
               >
                 {adminTabInfo[key].label}
@@ -2598,8 +2608,16 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
             )}
           </section>
         )}
-      <form className="admin-editor" onSubmit={save}>
-        <h2>{editing ? 'Kaydı düzenle' : 'Yeni kayıt'}</h2>
+      {tab === 'users' && !editing && !yeniKisi ? (
+        <div className="admin-yeni">
+          <button type="button" className="primary-button" onClick={() => setYeniKisi(true)}>Yeni kişi ekle</button>
+          <p className="hint">Var olan kişiyi değiştirmek için aşağıda adının yanındaki Düzenle'ye bas.</p>
+        </div>
+      ) : (
+      <form className="admin-editor" ref={formRef} onSubmit={save}>
+        <h2>{tab === 'users'
+          ? (editing ? `${editing.full_name || editing.username}: bilgilerini düzenle` : 'Yeni kişi')
+          : (editing ? 'Kaydı düzenle' : 'Yeni kayıt')}</h2>
         {tab === 'categories' && (
           <p className="hint">Kategoriler yalnızca <b>envanterdeki ürünleri gruplar</b> (örn. Elektronik, Mekanik Eşya). Üyelik formundaki “Üyelik tipi” ile bir ilişkileri yoktur.</p>
         )}
@@ -2643,6 +2661,7 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
                 checked={isCheckbox ? Boolean(form[f]) : undefined}
                 disabled={ownerLocked}
                 value={isCheckbox ? '' : (form[f] ?? '')}
+                required={tab === 'users' && (f === 'username' || f === 'email')}
                 onChange={(e) => setForm({ ...form, [f]: isCheckbox ? e.currentTarget.checked : e.currentTarget.value })}
                 placeholder={f === 'image_url' ? 'https://…/gorsel.jpg' : undefined}
               />
@@ -2663,7 +2682,7 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
               value={form.password ?? ''}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
               placeholder={editing
-                ? 'Boş bırakılırsa mevcut şifre değişmez'
+                ? 'Değiştirmeyeceksen boş bırak'
                 : 'En az 8 karakter'}
               // Eskiden boş bırakılınca herkesçe bilinen tek bir şifre
               // atanıyordu; o hesaplara isteyen girebilirdi.
@@ -2672,7 +2691,7 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
             />
             <em className="field-hint">
               {editing
-                ? 'Admin olarak bu kullanıcının şifresini değiştirebilirsin. Boş bırakırsan dokunulmaz.'
+                ? 'Boş bırakırsan şifresi aynı kalır.'
                 : 'Her üyeye ayrı bir geçici şifre yaz ve kendisine ilet; Hesabım sayfasından değiştirsin.'}
             </em>
           </label>
@@ -2680,7 +2699,11 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
         <button className="primary-button" disabled={saving}>
           {saving ? <><span className="spinner" aria-hidden="true" /> Kaydediliyor…</> : (editing ? 'Güncelle' : 'Ekle')}
         </button>
+        {(editing || yeniKisi) && (
+          <button type="button" className="btn" disabled={saving} onClick={formuKapat}>Vazgeç</button>
+        )}
       </form>
+      )}
       {/* Uzun listeler (özellikle telefonda) formu ekrandan aşağı itmesin:
           liste isteğe göre kapatılıp açılabilir. */}
       <div className="admin-list-toggle">
@@ -2732,13 +2755,16 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
               {/* Tüm adminler eşit yetkili; tek istisna kurucu hesap: başka bir
                   yönetici onu düzenleyemez ve silemez. Kendi hesabını düzenleyebilir.
                   Ürünlü raf silinemez (409): önce "Ürünleri taşı" ile boşaltılır. */}
+              {tab === 'users' && (!row.is_owner || row.id === me?.id) && (
+                <button type="button" className="btn" onClick={() => duzenle(row)}>Düzenle</button>
+              )}
               <DahaMenusu
                 label="Kayıt işlemleri"
                 items={[
                   {
                     label: 'Düzenle', icon: 'edit',
-                    hidden: tab === 'users' && Boolean(row.is_owner) && row.id !== me?.id,
-                    onClick: () => { setEditing(row); setForm({ ...defaults(), ...row }) },
+                    hidden: tab === 'users',
+                    onClick: () => duzenle(row),
                   },
                   {
                     label: 'Ürünleri taşı', icon: 'transfer', hidden: tab !== 'locations',
