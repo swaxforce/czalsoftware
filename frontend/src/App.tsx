@@ -47,7 +47,7 @@ import { Simulator } from './panel/Simulator'
 import { StokOzeti } from './panel/StokOzeti'
 import { Uygulamalar } from './panel/Uygulamalar'
 import { girisGecisi } from './panel/girisGecisi'
-import { KUZGUN, uygulamaAcildi, type Uygulama } from './panel/uygulamaListesi'
+import { uygulamaAcildi, type Uygulama } from './panel/uygulamaListesi'
 import './panel/ekranlar.css'
 import './App.css'
 import './design-system.css'
@@ -170,15 +170,17 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   /** Simülatör tam ekran açık mı? Kendi adresi vardır (#panel/apps/simulator). */
   // Eski ortak şifreyle girildi: yeni şifre belirlenene kadar panel açılmaz.
   const [sifreYenile, setSifreYenile] = useState(false)
-  const kvkkYayinda = metinYayinda(useSiteIcerigi())
+  const siteIcerigi = useSiteIcerigi()
+  const kvkkYayinda = metinYayinda(siteIcerigi)
   const [simOpen, setSimOpen] = useState(() => !STOK_SITESI && window.location.hash === SIM_ADRESI)
   /** Uygulamalar listesinden ya da aramadan bir kulüp uygulaması açar. */
   function openApp(app: Uygulama) {
     if (app.ac.tur === 'hazirlaniyor') return
     if (app.ac.tur === 'indir') {
-      kuzgunIndir().catch((e) => setError(e instanceof Error ? e.message : 'İndirme başlatılamadı.'))
+      kuzgunIndirmeyiBaslat()
       return
     }
+    if (app.ac.tur === 'web') { window.open(app.ac.adres, '_blank', 'noopener,noreferrer'); return }
     uygulamaAcildi(app.id)
     if (app.ac.tur === 'sayfa') { go(app.ac.view); return }
     if (view !== 'apps') go('apps')
@@ -469,11 +471,15 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     window.location.assign(adres)
     setNotice('Kuzgun iniyor. İnince dosyaya çift tıkla.')
   }
+  const kuzgunIndirmeyiBaslat = () => {
+    kuzgunIndir().catch((e) => setError(e instanceof Error ? e.message : 'İndirme başlatılamadı.'))
+  }
   // Üye, sitede "Giriş yap, indir"e basıp geldi: indirmeye kaldığı yerden devam.
+  // Kuzgun tarayıcıda da açılıyorsa indirme başlamaz; iki seçenek listede durur.
   useEffect(() => {
     if (STOK_SITESI || !token || !me || me.must_change_password || !kuzgunIstendi()) return
     go('apps')
-    kuzgunIndir().catch((e) => setError(e instanceof Error ? e.message : 'İndirme başlatılamadı.'))
+    if (!siteIcerigi.kuzgun.web) kuzgunIndirmeyiBaslat()
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- yalnız oturum açılınca bir kez
   }, [token, me])
   // ── Render ücretsiz plan "uyanma" yardımcıları ────────────────────────
@@ -1181,7 +1187,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
         onClose={() => setNavOpen(false)}
         onLogout={() => void confirmLogout()}
         onOpenChat={STOK_SITESI ? undefined : openChat}
-        onKuzgun={STOK_SITESI ? undefined : () => openApp(KUZGUN)}
+        onKuzgun={STOK_SITESI ? undefined : kuzgunIndirmeyiBaslat}
         chatUnread={chatUnread}
         lastByGroup={lastByGroup}
       />
@@ -1562,7 +1568,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
             ) : view === 'projects' ? (
               <Projeler go={go} request={request} />
             ) : view === 'apps' ? (
-              <Uygulamalar key={simOpen ? 'acik' : 'liste'} onOpen={openApp} />
+              <Uygulamalar key={simOpen ? 'acik' : 'liste'} onOpen={openApp} onIndir={kuzgunIndirmeyiBaslat} />
             ) : view === 'room' ? (
               <RobotikOdasi />
             ) : view === 'arena' ? (

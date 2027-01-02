@@ -191,6 +191,22 @@
   border: 0;
   border-radius: 0;
 }
+/* İkinci seçenek: satırın yanında küçük indirme düğmesi. */
+.uy-liste li:has(.uy-indir) {
+  align-items: center;
+  gap: 16px;
+  display: flex;
+}
+.uy .uy-liste button.uy-indir:not(#_) {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  font-size: 14.5px;
+}
 .uy .uy-liste button:not(#_):hover strong {
   text-underline-offset: 3px;
   text-decoration: underline;
@@ -256,6 +272,11 @@
   }
   .uy-liste strong {
     font-size: 16px;
+  }
+  .uy-liste li:has(.uy-indir) {
+    gap: 0 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
   }
 }
 .cl-page {

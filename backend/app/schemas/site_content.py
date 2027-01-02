@@ -235,6 +235,8 @@ class UygulamaIndir(_Sema):
     text: Orta
     label: Kisa
     href: Baglanti | None = None
+    # Uygulamanın tarayıcıda açılan hâli; boşsa yalnız indirme sunulur.
+    web: Baglanti | None = None
     note: Kisa | None = None
     steps: list[Madde] = Field(default_factory=list, max_length=8)
 

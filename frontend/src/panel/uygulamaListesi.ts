@@ -9,8 +9,8 @@ export type Uygulama = {
   is: string
   simge: IconName
   gorsel?: string
-  /** Nasıl açılır: tam ekran simülatör, panel sayfası, Kuzgun kurulumu ya da henüz hazır değil. */
-  ac: { tur: 'simulator' } | { tur: 'indir' } | { tur: 'sayfa'; view: View } | { tur: 'hazirlaniyor' }
+  /** Nasıl açılır: tam ekran simülatör, panel sayfası, yeni sekme, Kuzgun kurulumu ya da henüz hazır değil. */
+  ac: { tur: 'simulator' } | { tur: 'indir' } | { tur: 'web'; adres: string } | { tur: 'sayfa'; view: View } | { tur: 'hazirlaniyor' }
 }
 
 export const KUZGUN: Uygulama = {
@@ -107,11 +107,16 @@ export const UYGULAMALAR: Uygulama[] = [
 ]
 
 /** Panelden kapatılan Kuzgun indirmesi listelerde de görünmez. */
-export const useKuzgunAcik = (): boolean => useSiteIcerigi().kuzgun.show
+/** Kuzgun satırı: web adresi yazılıysa yeni sekmede açılır, yoksa iner. Kapalıysa null. */
+export function useKuzgun(): Uygulama | null {
+  const { show, web } = useSiteIcerigi().kuzgun
+  if (!show) return null
+  return web ? { ...KUZGUN, is: 'Kulübün görev takip uygulaması. Yeni sekmede açılır.', ac: { tur: 'web', adres: web } } : KUZGUN
+}
 
 export function useUygulamalar(): Uygulama[] {
-  const acik = useKuzgunAcik()
-  return UYGULAMALAR.filter((u) => u.ac.tur !== 'indir' || acik)
+  const kuzgun = useKuzgun()
+  return UYGULAMALAR.flatMap((u) => (u.id === KUZGUN.id ? (kuzgun ?? []) : u))
 }
 
 export const SON_UYGULAMA_ANAHTARI = 'czal-son-uygulamalar'

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 /**
- * Kulübün Windows uygulaması: ne olduğu, indirme düğmesi ve kurulum adımları.
+ * Kulübün görev uygulaması: ne olduğu, açma ve indirme düğmeleri ve kurulum adımları.
  * Dosyanın adresi burada yoktur; sunucu onu yalnız giriş yapmış üyeye verir.
  */
 export function KuzgunIndir({ kuzgun, girisli, onIndir }: {
@@ -25,9 +25,18 @@ export function KuzgunIndir({ kuzgun, girisli, onIndir }: {
         <div className="vt-arena__bilgi">
           <h2 id="kuzgun-b">{kuzgun.title}</h2>
           <p>{kuzgun.text}</p>
-          <button type="button" className="vt-btn vt-btn--coral" onClick={() => void indir()}>
-            {girisli ? kuzgun.label : 'Giriş yap, indir'}
-          </button>
+          <div className="vt-arena__dugmeler">
+            {girisli && kuzgun.web && (
+              <a className="vt-btn vt-btn--coral" href={kuzgun.web} target="_blank" rel="noopener noreferrer">Kuzgun’u aç</a>
+            )}
+            <button
+              type="button"
+              className={`vt-btn ${girisli && kuzgun.web ? 'vt-btn--line' : 'vt-btn--coral'}`}
+              onClick={() => void indir()}
+            >
+              {girisli ? kuzgun.label : kuzgun.web ? 'Giriş yap, kullan' : 'Giriş yap, indir'}
+            </button>
+          </div>
           {hata && <p role="alert">{hata}</p>}
           {kuzgun.note && <small>{kuzgun.note}</small>}
         </div>

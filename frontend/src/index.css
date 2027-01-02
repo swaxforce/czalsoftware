@@ -2635,6 +2635,11 @@ html[data-motion="off"] .vt-pil :is(g, path) {
   margin: 12px 0 18px;
   font-size: 18px;
 }
+.vt-arena__dugmeler {
+  flex-wrap: wrap;
+  gap: 12px;
+  display: flex;
+}
 .vt-arena__bilgi ul {
   gap: 8px;
   margin: 0 0 26px;

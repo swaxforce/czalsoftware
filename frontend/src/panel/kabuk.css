@@ -938,6 +938,33 @@ a.gn-btn,
 .cz-menu a {
   text-decoration: none;
 }
+/* Menüde Kuzgun: satır yeni sekmede açar, yanındaki düğme indirir. */
+.cz-cift {
+  align-items: center;
+  gap: 4px;
+  display: flex;
+}
+.sidebar.cz-side .cz-cift .cz-nav {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.sidebar.cz-side .cz-cift__indir {
+  color: var(--cz-side-muted);
+  cursor: pointer;
+  background: 0 0;
+  border: 0;
+  border-radius: 12px;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+}
+.sidebar.cz-side .cz-cift__indir:hover {
+  background: color-mix(in srgb, var(--cz-side-active) 60%, transparent);
+}
 /* Yeni sekmede açıldığını gösteren ok. */
 .cz-dis {
   margin-left: auto;
