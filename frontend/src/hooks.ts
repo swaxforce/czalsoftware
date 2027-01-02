@@ -181,7 +181,7 @@ export function useBrowserNotifications() {
   const notify = useCallback((title: string, body: string, tag?: string) => {
     if (!('Notification' in window) || Notification.permission !== 'granted') return
     try {
-      new Notification(title, { body, tag, icon: '/icon-192.png', badge: '/favicon.svg' })
+      new Notification(title, { body, tag, icon: '/icon-192.png', badge: '/favicon.png' })
     } catch { /* bildirim gösterilemezse sessiz geç */ }
   }, [])
 
