@@ -27,7 +27,8 @@
     });
   };
 })();
-</script><script>/* site icerigi sahte sunucu */(function(){var o=window.fetch;var K='demo-sc';function oku(){try{return JSON.parse(localStorage.getItem(K)||'{}')}catch(e){return {}}}
+</script><script>/*KUZGUNTOHUM*/try{var k=JSON.parse(localStorage.getItem('demo-sc')||'{}');if(!k.kuzgun){k.kuzgun={version:1,data:{"show": true, "title": "Kuzgun ile görevler tek yerde", "text": "Kulübün görev takip uygulaması. Görevler, toplantılar, dosyalar ve malzeme listesi takım takım aynı yerde duruyor.", "label": "Windows için indir", "note": "Yalnız yöneticinin listeye eklediği üyeler girebilir.", "steps": [{"title": "Dosyayı indir ve aç", "text": "İnen kurulum dosyasına çift tıkla. Yönetici izni istemiyor."}, {"title": "Windows uyarısını geç", "text": "Dosya dijital imzalı olmadığı için mavi bir uyarı çıkabilir. Dosyayı bu sayfadan indirdiysen “Ek bilgi”ye, sonra “Yine de çalıştır”a bas."}, {"title": "E-posta kodunla gir", "text": "Kulübe verdiğin e-postayı yaz, mailine gelen kodu gir."}], "href": "https://ornek.invalid/Kuzgun-Kurulum.exe"}};localStorage.setItem('demo-sc',JSON.stringify(k))}}catch(e){}</script>
+<script>/* site icerigi sahte sunucu */(function(){var o=window.fetch;var K='demo-sc';function oku(){try{return JSON.parse(localStorage.getItem(K)||'{}')}catch(e){return {}}}
 window.fetch=function(i,n){var u=String(i.url||i),m=(n&&n.method)||'GET',x=u.indexOf('/site-content');if(x<0){if(/[?]sifre/.test(location.search)&&u.indexOf('/auth/me')>0){if(m==='PUT')window.__ok=1;if(!window.__ok)return o.call(this,i,n).then(function(r){return r.json()}).then(function(b){b.must_change_password=true;return new Response(JSON.stringify(b),{status:200})})}return o.call(this,i,n)}var s=oku(),yol=u.slice(x+13).replace(/^\//,'');
 function y(b,c){return Promise.resolve(new Response(c===204?null:JSON.stringify(b),{status:c||200,headers:{'Content-Type':'application/json'}}))}
 if(yol==='images')return new Promise(function(r){var f=n.body.get('dosya');var fr=new FileReader();fr.onload=function(){console.log('GORSEL',f.type,f.size);r(y({src:fr.result},201))};fr.readAsDataURL(f)});
@@ -139,8 +140,8 @@ if(/request$/.test(u))return y({message:'x',mail_enabled:true},200);if(kul)retur
       } catch (e) { /* localStorage kapalıysa varsayılan koyu zemin kalır */ }
     </script>
     <style>html[data-theme=dark] body{color:#eef0fb;background:#04161b}html[data-theme=light] body{color:#151933;background:#f5f6fc}</style>
-    <script type="module" crossorigin src="./assets/index-_2GwPpxz.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DSxxpg1U.css">
+    <script type="module" crossorigin src="./assets/index-Cexa0PiT.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-lbAymc6P.css">
   </head>
   <body>
     <div id="root"></div>
