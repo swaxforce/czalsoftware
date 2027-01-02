@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { NAV_GROUPS, type View } from './Sidebar'
 import { Icon, type IconName } from './ui/Icon'
+import { yeniSekmedeAc } from './gecis'
 import { ANA_SITE_URL, KOD_ARENA_URL, STOK_SITESI, stokAdresi } from './site'
 import { UYGULAMALAR, useUygulamalar, type Uygulama } from './panel/uygulamaListesi'
 
@@ -108,7 +109,7 @@ export function buildCommandEntries({
       onSelect: () => onOpenApp(app),
     }))
 
-  const open = (url: string) => () => { window.open(url, '_blank', 'noopener,noreferrer') }
+  const open = (url: string) => () => { void yeniSekmedeAc(url) }
   const externalEntries: CommandEntry[] = STOK_SITESI ? [{
     id: 'ext:kulup',
     group: 'Hızlı işlemler',

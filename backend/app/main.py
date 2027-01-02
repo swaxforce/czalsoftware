@@ -32,6 +32,7 @@ from app.api.v1.assignments import router as assignments_router, item_router as 
 from app.api.v1.exports import router as exports_router
 from app.api.v1.chat import router as chat_router
 from app.api.v1.kod_arena import router as kod_arena_router
+from app.api.v1.gecis import router as gecis_router
 from app.api.v1.kuzgun import router as kuzgun_router
 from app.api.v1.notes import router as notes_router
 from app.api.v1.showroom import router as showroom_router
@@ -555,6 +556,7 @@ app.include_router(chat_router, prefix="/api/v1")
 app.include_router(notes_router, prefix="/api/v1")
 app.include_router(kod_arena_router, prefix="/api/v1")
 app.include_router(kuzgun_router, prefix="/api/v1")
+app.include_router(gecis_router, prefix="/api/v1")
 app.include_router(site_content_router, prefix="/api/v1")
 # Vitrin modelleri: kullanici aginda GitHub'a erisilemiyorsa model
 # sunucudan gelir (bkz. app/api/v1/showroom.py).
