@@ -4,13 +4,23 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import text
+from sqlalchemy import event, text
 
 from app.core import config as config_module
 from app.core.bruteforce import bruteforce_guard
 from app.core.config import get_settings
 from app.db.session import init_db, engine
 from app.models.user import UserRole
+
+
+if engine.dialect.name == "sqlite":
+    # Canlıdaki Postgres bağlı kaydı olan satırı sildirmez; SQLite varsayılan
+    # olarak sildirir ve hata testte görünmez. Burada da denetlensin.
+    @event.listens_for(engine.sync_engine, "connect")
+    def _bagli_kayitlari_denetle(baglanti, _):
+        imlec = baglanti.cursor()
+        imlec.execute("PRAGMA foreign_keys=ON")
+        imlec.close()
 
 
 @pytest.fixture()

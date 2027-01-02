@@ -47,7 +47,7 @@ import { Simulator } from './panel/Simulator'
 import { StokOzeti } from './panel/StokOzeti'
 import { Uygulamalar } from './panel/Uygulamalar'
 import { girisGecisi } from './panel/girisGecisi'
-import { uygulamaAcildi, type Uygulama } from './panel/uygulamaListesi'
+import { KUZGUN, uygulamaAcildi, type Uygulama } from './panel/uygulamaListesi'
 import './panel/ekranlar.css'
 import './App.css'
 import './design-system.css'
@@ -925,12 +925,12 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     // Tek kutuda yazılı onay: iki ayrı native pencere yerine (SİL yazılmadan onay kapalı).
     const typed = await askText({
       title: `“${item.name}” silinsin mi?`,
-      body: 'Bu işlem geri alınamaz ve admin onayı gerektirir.',
+      body: 'Ürün stok listesinden kalkar ve geri getirilemez. Stok hareketi ya da ödünç kaydı varsa geçmişte durur.',
       tone: 'danger',
       label: 'Onay metni',
       requireText: 'SİL',
       placeholder: 'SİL',
-      confirmText: 'Kalıcı olarak sil',
+      confirmText: 'Ürünü sil',
     })
     if (typed !== 'SİL') {
       setNotice('Silme iptal edildi.')
@@ -938,7 +938,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     }
     try {
       await request(`/api/v1/items/${item.id}`, { method: 'DELETE' })
-      setNotice('Ürün silindi (admin onayıyla).')
+      setNotice('Ürün silindi.')
       await veriDegisti()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ürün silinemedi.')
@@ -1181,6 +1181,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
         onClose={() => setNavOpen(false)}
         onLogout={() => void confirmLogout()}
         onOpenChat={STOK_SITESI ? undefined : openChat}
+        onKuzgun={STOK_SITESI ? undefined : () => openApp(KUZGUN)}
         chatUnread={chatUnread}
         lastByGroup={lastByGroup}
       />

@@ -29,6 +29,9 @@ class Item(Base):
     specs: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     quantity: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     min_quantity: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Dolu: ürün stoktan silindi. Hareket/ödünç geçmişi bozulmasın diye satır
+    # durur ama hiçbir listede görünmez, yeni işlem de yapılamaz.
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), default=utcnow, nullable=False
     )

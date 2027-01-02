@@ -53,7 +53,7 @@ async def export_dataset(
         # Üye listesinde e-posta gibi hassas alanlar var; junior indiremez.
         raise HTTPException(status_code=403, detail="Üye listesini indirme yetkin yok")
     if dataset == "inventory":
-        values = (await db.execute(select(Item).order_by(Item.id))).scalars().all()
+        values = (await db.execute(select(Item).where(Item.archived_at.is_(None)).order_by(Item.id))).scalars().all()
         return await _csv_response(["ID", "Ad", "Seri No", "Durum", "Miktar", "Minimum", "Kategori", "Konum"],
             [[x.id, x.name, x.serial_number or "", x.status.value, x.quantity, x.min_quantity, x.category_id or "", x.location_id or ""] for x in values], "envanter.csv")
     if dataset == "movements":

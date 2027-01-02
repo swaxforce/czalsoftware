@@ -56,7 +56,7 @@ async def assign_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin_or_yetkili),
 ):
-    item = (await db.execute(select(Item).where(Item.id == item_id).with_for_update())).scalar_one_or_none()
+    item = (await db.execute(select(Item).where(Item.id == item_id, Item.archived_at.is_(None)).with_for_update())).scalar_one_or_none()
     recipient = await db.get(User, payload.user_id)
     if item is None:
         raise HTTPException(404, "Ürün bulunamadı")

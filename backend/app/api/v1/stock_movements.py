@@ -57,7 +57,9 @@ async def create_item_stock_movement_alias(
 async def _create_movement(
     item_id: int, payload: StockMovementCreate, db: AsyncSession, current_user: User
 ):
-    result = await db.execute(select(Item).where(Item.id == item_id).with_for_update())
+    result = await db.execute(
+        select(Item).where(Item.id == item_id, Item.archived_at.is_(None)).with_for_update()
+    )
     item = result.scalar_one_or_none()
     if item is None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı")

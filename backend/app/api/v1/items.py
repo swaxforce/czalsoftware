@@ -1,20 +1,29 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_active_user, require_admin, require_admin_or_yetkili
+from app.db.base import utcnow
 from app.db.session import get_db
 from app.models.audit_log import AuditLog
+from app.models.chat import LoanRequest, LoanStatus, MaintenanceLog
 from app.models.equipment_assignment import EquipmentAssignment
 from app.models.item import Item, ItemStatus
 from app.models.stock_movement import StockMovement
+from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.item import ItemCreate, ItemRead, ItemUpdate
 
 router = APIRouter(prefix="/items", tags=["Items"])
+
+
+async def stoktaki(db: AsyncSession, item_id: int) -> Item | None:
+    """Silinmemiş ürün; silinmişse (`archived_at`) None."""
+    item = await db.get(Item, item_id)
+    return item if item is not None and item.archived_at is None else None
 
 
 @router.get("", response_model=List[ItemRead])
@@ -26,7 +35,7 @@ async def list_items(
     db: AsyncSession = Depends(get_db),
     _: object = Depends(get_current_active_user),
 ):
-    query = select(Item).order_by(Item.id)
+    query = select(Item).where(Item.archived_at.is_(None)).order_by(Item.id)
     if search:
         query = query.where(
             or_(Item.name.ilike(f"%{search}%"), Item.serial_number.ilike(f"%{search}%"))
@@ -65,7 +74,9 @@ async def list_low_stock_items(
     _: object = Depends(get_current_active_user),
 ):
     result = await db.execute(
-        select(Item).where(Item.quantity <= Item.min_quantity).order_by(Item.id)
+        select(Item)
+        .where(Item.archived_at.is_(None), Item.quantity <= Item.min_quantity)
+        .order_by(Item.id)
     )
     return result.scalars().all()
 
@@ -76,7 +87,7 @@ async def get_item(
     db: AsyncSession = Depends(get_db),
     _: object = Depends(get_current_active_user),
 ):
-    item = await db.get(Item, item_id)
+    item = await stoktaki(db, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı")
     return item
@@ -89,7 +100,7 @@ async def update_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin_or_yetkili),
 ):
-    item = await db.get(Item, item_id)
+    item = await stoktaki(db, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı")
     changes = payload.model_dump(exclude_unset=True)
@@ -115,53 +126,72 @@ async def delete_item(
     # Silme kritik/kurtarılamaz bir işlem olduğu için sadece admin onaylayabilir.
     current_user: User = Depends(require_admin),
 ):
-    """Ürünü KALICI olarak sil — geçmiş varsa bile.
+    """Ürünü stoktan sil.
 
-    Neden değişti: eskiden stok/zimmet geçmişi olan ürün 409 ile SİLİNEMİYORDU
-    ve arayüzde tek çıkış "pasife al" idi. Site sahibi "silmem lazım, kısıtlama
-    yok" dedi; o yüzden geçmiş kayıtlar ürünle birlikte silinir.
-
-    Veri bütünlüğü korunur: geçmişin ÖNÜNE tek satırlık bir arşiv kaydı
-    yazılır (`item.archived`), yani "bu ürün ne zaman, kim, hangi rafta
-    duruyordu" bilgisi denetim kaydında kalır. FK kolonları NOT NULL olduğu
-    için geçmiş satırlarını da silmek zorundayız.
+    Geçmişi olmayan ürün tamamen silinir. Stok hareketi, ödünç ya da bakım
+    kaydı olan ürün listelerden kalkar ama kayıtları bozulmaz (`archived_at`).
+    Biri hâlâ elinde tutuyorsa 409: önce iade alınır.
     """
-    item = await db.get(Item, item_id)
+    item = (await db.execute(
+        select(Item).where(Item.id == item_id, Item.archived_at.is_(None)).with_for_update()
+    )).scalar_one_or_none()
     if item is None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı")
 
-    movement_count = (await db.execute(
-        select(func.count()).select_from(StockMovement).where(StockMovement.item_id == item.id)
+    zimmette = (await db.execute(
+        select(func.count()).select_from(EquipmentAssignment).where(
+            EquipmentAssignment.item_id == item.id, EquipmentAssignment.returned_at.is_(None)
+        )
     )).scalar_one()
-    assignment_count = (await db.execute(
-        select(func.count()).select_from(EquipmentAssignment).where(EquipmentAssignment.item_id == item.id)
-    )).scalar_one()
+    if zimmette:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Bu ürün şu an zimmette ({zimmette} kayıt). Önce iade al, sonra sil.",
+        )
 
-    if movement_count or assignment_count:
-        # Silmeden önce ürünün son halini denetim kaydına yaz: geçmiş silinse
-        # bile "ne silindi" sorusu cevaplanabilir kalır.
+    gecmis = {
+        ad: (await db.execute(
+            select(func.count()).select_from(model).where(model.item_id == item.id)
+        )).scalar_one()
+        for ad, model in (
+            ("movements", StockMovement), ("assignments", EquipmentAssignment),
+            ("loans", LoanRequest), ("maintenance", MaintenanceLog), ("transactions", Transaction),
+        )
+    }
+    if any(gecmis.values()):
+        simdi = utcnow()
         db.add(AuditLog(
-            user_id=current_user.id, action="item.force_deleted", entity_type="item",
+            user_id=current_user.id, action="item.archived", entity_type="item",
             entity_id=item.id,
             details={
-                "name": item.name,
-                "serial_number": item.serial_number,
-                "movements": movement_count,
-                "assignments": assignment_count,
-                "note": "geçmiş kayıtlarıyla birlikte kalıcı silindi",
+                "name": item.name, "serial_number": item.serial_number,
+                "quantity": item.quantity, "category_id": item.category_id,
+                "location_id": item.location_id, **gecmis,
             },
         ))
-
-    db.add(AuditLog(
-        user_id=current_user.id, action="item.deleted", entity_type="item",
-        entity_id=item.id, details={"name": item.name},
-    ))
-    # Geçmiş satırlarını önce sil (FK NOT NULL → aksi halde NotNullViolation).
-    if assignment_count:
-        await db.execute(delete(EquipmentAssignment).where(EquipmentAssignment.item_id == item.id))
-    if movement_count:
-        await db.execute(delete(StockMovement).where(StockMovement.item_id == item.id))
-    await db.delete(item)
+        item.archived_at = simdi
+        # Seri numarası, raf ve kategori boşa çıkar: yenisi aynı numarayla
+        # eklenebilir, raf "içinde ürün var" diye takılmaz.
+        item.serial_number = item.location_id = item.category_id = item.holder_id = None
+        await db.execute(
+            update(LoanRequest)
+            .where(LoanRequest.item_id == item.id, LoanRequest.status == LoanStatus.PENDING)
+            .values(
+                status=LoanStatus.REJECTED, decided_by_id=current_user.id, decided_at=simdi,
+                decision_note="Ürün stoktan kaldırıldı",
+            )
+        )
+        await db.execute(
+            update(MaintenanceLog)
+            .where(MaintenanceLog.item_id == item.id, MaintenanceLog.resolved.is_(False))
+            .values(resolved=True, resolved_at=simdi)
+        )
+    else:
+        db.add(AuditLog(
+            user_id=current_user.id, action="item.deleted", entity_type="item",
+            entity_id=item.id, details={"name": item.name},
+        ))
+        await db.delete(item)
     await db.commit()
 
 
@@ -176,7 +206,7 @@ async def deactivate_item(
     409 hata mesajinin onerdigi resmi yol budur; envanterde 'Kullanım dışı'
     olarak gorunur ve raporlardan dusulur.
     """
-    item = await db.get(Item, item_id)
+    item = await stoktaki(db, item_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Ürün bulunamadı")
     item.status = ItemStatus.RETIRED

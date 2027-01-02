@@ -13,6 +13,14 @@ export type Uygulama = {
   ac: { tur: 'simulator' } | { tur: 'indir' } | { tur: 'sayfa'; view: View } | { tur: 'hazirlaniyor' }
 }
 
+export const KUZGUN: Uygulama = {
+  id: 'kuzgun-windows',
+  ad: 'Kuzgun',
+  is: 'Kulübün görev takip uygulaması. Windows için indir.',
+  simge: 'tasks',
+  ac: { tur: 'indir' },
+}
+
 export const UYGULAMALAR: Uygulama[] = [
   {
     id: 'sim',
@@ -35,15 +43,7 @@ export const UYGULAMALAR: Uygulama[] = [
       view: 'arena',
     },
   },
-  {
-    id: 'kuzgun-windows',
-    ad: 'Kuzgun',
-    is: 'Kulübün görev takip uygulaması. Windows için indir.',
-    simge: 'tasks',
-    ac: {
-      tur: 'indir',
-    },
-  },
+  KUZGUN,
   {
     id: 'oda',
     ad: 'Robotik Odası',
@@ -107,8 +107,10 @@ export const UYGULAMALAR: Uygulama[] = [
 ]
 
 /** Panelden kapatılan Kuzgun indirmesi listelerde de görünmez. */
+export const useKuzgunAcik = (): boolean => useSiteIcerigi().kuzgun.show
+
 export function useUygulamalar(): Uygulama[] {
-  const acik = useSiteIcerigi().kuzgun.show
+  const acik = useKuzgunAcik()
   return UYGULAMALAR.filter((u) => u.ac.tur !== 'indir' || acik)
 }
 

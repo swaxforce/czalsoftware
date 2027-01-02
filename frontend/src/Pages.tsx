@@ -2130,6 +2130,7 @@ const auditActionLabels: Record<string, string> = {
   'item.created': 'Ürün eklendi',
   'item.updated': 'Ürün güncellendi',
   'item.deleted': 'Ürün silindi',
+  'item.archived': 'Ürün silindi, geçmişi duruyor',
   'stock.in': 'Stok girişi',
   'stock.out': 'Stok çıkışı',
   'stock.adjustment': 'Stok düzeltme',
@@ -2149,7 +2150,7 @@ function AuditLogView({ rows, request, canManage, onChanged }: {
   const [busy, setBusy] = useState(false)
   const { askText, askConfirm, dialog } = useAsk()
   const actions = useMemo(() => Array.from(new Set(rows.map((r) => r.action))).sort(), [rows])
-  const actorName = (id: number | null) => (id ? `#${id}` : 'sistem')
+  const actorName = (id: number | null, silinen?: number) => (id ? `#${id}` : silinen ? `silinen hesap #${silinen}` : 'sistem')
   const filtered = rows.filter((r) => {
     const q = query.trim().toLocaleLowerCase('tr-TR')
     const detail = JSON.stringify(r.details ?? {}).toLocaleLowerCase('tr-TR')
@@ -2233,7 +2234,7 @@ function AuditLogView({ rows, request, canManage, onChanged }: {
             {filtered.map((r) => (
               <tr key={r.id}>
                 <td data-label="Tarih"><small>{new Date(r.timestamp).toLocaleString('tr-TR')}</small></td>
-                <td data-label="Kişi">{actorName(r.user_id)}</td>
+                <td data-label="Kişi">{actorName(r.user_id, r.details?.silinen_hesap)}</td>
                 <td data-label="İşlem"><span className="status available">{auditActionLabels[r.action] ?? r.action}</span></td>
                 <td data-label="Nesne"><small>{r.entity_type}{r.entity_id ? ` #${r.entity_id}` : ''}</small></td>
                 <td data-label="Detay"><small className="muted">{r.details ? Object.entries(r.details).map(([k, v]) => `${k}: ${v}`).join(' · ') : '—'}</small></td>
@@ -2320,14 +2321,14 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
   async function reject(id: number) {
     if (!(await askConfirm({
       title: 'Başvuru reddedilsin mi?',
-      body: 'Kullanıcı bilgilendirilir ve hesap açılmaz.',
+      body: 'Başvuru silinir ve hesap açılmaz. İsterse yeniden başvurabilir.',
       tone: 'danger',
       confirmText: 'Reddet',
     }))) return
     setFeedback('')
     try {
       await request(`/api/v1/auth/users/${id}/reject`, { method: 'POST' })
-      setFeedback('Başvuru reddedildi.')
+      setFeedback('Başvuru reddedildi ve silindi.')
       setRows(await request('/api/v1/auth/users/pending'))
     } catch (err) {
       setFeedback(`⚠️ ${err instanceof Error ? err.message : 'Başvuru reddedilemedi.'}`)

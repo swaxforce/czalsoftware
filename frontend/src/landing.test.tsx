@@ -494,4 +494,12 @@ describe('Kuzgun indirme bölümü', () => {
     const sira = UYGULAMALAR.map((u) => u.id)
     expect(sira.indexOf('kuzgun-windows')).toBe(sira.indexOf('arena') + 1)
   })
+
+  it('menüde Kod Arena, Stok takip’in hemen altında; kapalı Kuzgun menüde yok', () => {
+    const menu = renderToStaticMarkup(
+      <Sidebar view="overview" go={() => {}} me={{ role: 'admin' }} lowStockCount={0} navOpen onClose={() => {}} onLogout={() => {}} onKuzgun={() => {}} />,
+    )
+    expect(menu.indexOf('Kod Arena</strong>')).toBeGreaterThan(menu.indexOf('Stok takip</strong>'))
+    expect(menu).not.toContain('Kuzgun</strong>')
+  })
 })
