@@ -1,11 +1,13 @@
-fastapi==0.128.0
+fastapi==0.134.0
 uvicorn[standard]==0.32.0
 sqlalchemy==2.0.36
 alembic==1.13.2
 psycopg[binary]
 pydantic-settings==2.5.2
-python-dotenv==1.0.1
-python-jose[cryptography]==3.5.0
+python-dotenv==1.2.2
+# JWT: python-jose bakimsiz ve duzeltmesi olmayan acigi var (pip-audit);
+# ecdsa da onunla geliyordu. PyJWT ayni HS256 islerini yapar.
+PyJWT==2.16.0
 cryptography==51.0.1
 passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
@@ -21,5 +23,5 @@ greenlet==3.2.2
 # ve Render'a deploy "Exited with status 1" ile basarisiz oluyordu.
 httpx==0.28.1
 # starlette alt siniri: pip-audit'in isaretledigi eski surumlere dusmeyi engeller.
-# (fastapi 0.128 ust siniri zaten <0.51 tutar; burada bilinen guvenli tabani sabitliyoruz)
-starlette>=0.49.1,<0.51
+# 0.50'de 8 bilinen acik vardi; hepsi 1.3.1'de kapali. fastapi 0.134 ust sinir koymuyor.
+starlette>=1.3.1,<2
