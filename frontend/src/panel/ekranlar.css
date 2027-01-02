@@ -1213,8 +1213,26 @@ a.gr-back {
   display: inline-flex;
 }
 /* Stok sitesinde "Giriş yap / Kayıt ol" seçimi yok; formla arası açık kalsın. */
-.gr .gr-lead + form {
+.gr .gr-gecis + form {
   margin-top: 28px;
+}
+/* Stok girişi: kulüp sitesine girmiş üye şifre yazmadan geçer. */
+.gr a.gr-gecis {
+  color: #0c4a57;
+  border: 1px solid #0c4a57;
+  text-align: center;
+  border-radius: 12px;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin-top: 24px;
+  padding: 0 18px;
+  font-weight: 600;
+  text-decoration: none;
+  display: flex;
+}
+.gr a.gr-gecis:hover {
+  background: #e6f0f1;
 }
 .gr-sheet {
   width: min(100%, 440px);

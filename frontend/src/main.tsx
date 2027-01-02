@@ -2,6 +2,7 @@ import { StrictMode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { useOnline } from './hooks'
+import { gecisiTamamla, gelenGecis, istenenStokSayfasi } from './gecis'
 import { kuzgunIste, kuzgunVazgec } from './kuzgunIstegi'
 import { STOK_SITESI } from './site'
 import { sifreJetonu } from './sifreJetonu'
@@ -93,7 +94,13 @@ if (!yol.endsWith('/') && !yol.endsWith('/index.html') && !window.location.hash)
 }
 
 const jeton = sifreJetonu(window.location.hash)
-if (jeton) {
+const gelen = STOK_SITESI ? gelenGecis(window.location.hash) : null
+if (gelen) {
+  // Belirteç adreste ve geçmişte kalmasın.
+  window.history.replaceState(null, '', `${window.location.pathname}${gelen.sayfa && `#${gelen.sayfa}`}`)
+  ciz(<p role="status" style={{ padding: 24 }}>Stok takip açılıyor…</p>)
+  void Promise.all([paneliGetir(), gecisiTamamla(gelen.belirtec)]).then(([App]) => ciz(<App />)).catch(yuklenemedi)
+} else if (jeton) {
   void import('./panel/SifreYenile').then(({ SifreYenile }) => ciz(
     <SifreYenile
       jeton={jeton}
@@ -106,6 +113,9 @@ if (jeton) {
   )).catch(yuklenemedi)
 } else if (STOK_SITESI || oku('access_token')) {
   void paneliGetir().then((App) => ciz(<App />)).catch(yuklenemedi)
+} else if (istenenStokSayfasi(window.location.hash) !== null) {
+  // Stok sitesinden geldi ama burada da oturumu yok: önce giriş.
+  void paneliGetir().then((App) => ciz(<App girisAcik />)).catch(yuklenemedi)
 } else {
   ciz(<Kok />)
   const bosta = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 2000))

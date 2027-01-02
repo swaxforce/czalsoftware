@@ -4,7 +4,7 @@ import type { FormEvent } from 'react'
 // dört dosya onun üstüne biner; kabuk.css en sonda kalmalı.
 import './panel/genel.css'
 import { API } from './api'
-import { ANA_SITE_URL, SITE_ADI, STOK_SITESI, stokGorunumuMu, stokAdresi } from './site'
+import { ANA_SITE_URL, SITE_ADI, STOK_SITESI, STOK_SITE_URL, stokGorunumuMu, stokAdresi } from './site'
 import { ChatWidget, LoansPanel, MaintenancePanel, roleName, useOverviewStats, type Request } from './Modules'
 import { ClubSpaces } from './ClubSpaces'
 import { AddItemPanel } from './AddItem'
@@ -28,6 +28,7 @@ import {
 } from './Pages'
 import { OkutulanUrun, QrEtiket, QrOkuyucu } from './panel/QrStok'
 import { adrestekiUrun } from './qrKod'
+import { duzTiklama, gecisHedefi, gecisiKur, gecisleGit, istenenStokSayfasi, stokGecisAdresi, yeniSekmedeAc } from './gecis'
 import { kuzgunIste, kuzgunIstendi, kuzgunVazgec } from './kuzgunIstegi'
 import { PilDugmesi } from './vitrin/PilDugmesi'
 import { kayitliTema, temaKaydet, tersTema, type Tema } from './tema'
@@ -79,7 +80,7 @@ function adrestenGorunum(): View {
 function tasinanSayfayaGit(): boolean {
   const ad = window.location.hash.match(/^#panel\/(\w+)$/)?.[1]
   if (STOK_SITESI || !ad || !stokGorunumuMu(ad)) return false
-  window.location.replace(stokAdresi(ad))
+  void gecisleGit(stokAdresi(ad))
   return true
 }
 
@@ -180,7 +181,7 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
       kuzgunIndirmeyiBaslat()
       return
     }
-    if (app.ac.tur === 'web') { window.open(app.ac.adres, '_blank', 'noopener,noreferrer'); return }
+    if (app.ac.tur === 'web') { sekmedeAc(app.ac.adres); return }
     uygulamaAcildi(app.id)
     if (app.ac.tur === 'sayfa') { go(app.ac.view); return }
     if (view !== 'apps') go('apps')
@@ -206,7 +207,6 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  useEffect(() => { tasinanSayfayaGit() }, [])
   // Ürün açılınca adres temizlenir: sayfa yenilenince aynı onay yeniden çıkmaz.
   useEffect(() => {
     if (!token || !okutulan || !adrestekiUrun(window.location.hash)) return
@@ -336,7 +336,9 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   async function confirmLogout() {
     const ok = await askConfirm({
       title: 'Çıkış yapılsın mı?',
-      body: 'Tekrar giriş yapman gerekecek. Kayıtların etkilenmez.',
+      body: STOK_SITESI
+        ? 'Yalnız stok sitesinden çıkarsın. Kulüp sitesindeki oturumun açık kalır.'
+        : 'Yalnız bu siteden çıkarsın. Stok takip ya da Kuzgun açıksa oradan da ayrıca çık.',
       confirmText: 'Çıkış yap',
     })
     if (!ok) return
@@ -465,6 +467,36 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
   const sendRef = useRef(sendRequest)
   sendRef.current = sendRequest
   const request = useCallback<Request>((path, options) => sendRef.current(path, options), [])
+  const sekmedeAc = (adres: string) => {
+    void yeniSekmedeAc(adres).then((acildi) => {
+      if (!acildi) setError('Tarayıcın yeni sekmeyi engelledi. Bu siteye izin verip yeniden dene.')
+    })
+  }
+  // Ana siteye girmiş üye stok sitesine ve Kuzgun'a tekrar giriş yapmadan geçer:
+  // o sitelere giden bütün bağlantılar tek yerden yakalanır (bkz. src/gecis.ts).
+  useEffect(() => {
+    if (STOK_SITESI || !token) return
+    gecisiKur((hedef) => request(`/api/v1/gecis/${hedef}`, { method: 'POST' }))
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]')
+      if (!a || e.defaultPrevented || !duzTiklama(e) || !gecisHedefi(a.href)) return
+      e.preventDefault()
+      sekmedeAc(a.href)
+    }
+    document.addEventListener('click', onClick)
+    return () => {
+      gecisiKur(null)
+      document.removeEventListener('click', onClick)
+    }
+  }, [token, request])
+  useEffect(() => { tasinanSayfayaGit() }, [])
+  // Stok sitesi "ana sitedeki oturumla gir" dedi: girişliyse hemen, değilse girişten sonra döner.
+  useEffect(() => {
+    const sayfa = STOK_SITESI ? null : istenenStokSayfasi(window.location.hash)
+    if (sayfa === null || !token || !me || me.must_change_password) return
+    window.history.replaceState(null, '', window.location.pathname)
+    void gecisleGit(`${STOK_SITE_URL}/${sayfa && `#${sayfa}`}`)
+  }, [token, me])
   /** Kurulum dosyasının adresini alıp indirmeyi başlatır; sayfa yerinde kalır. */
   async function kuzgunIndir() {
     const { adres } = await request('/api/v1/kuzgun/indirme')
@@ -1918,10 +1950,13 @@ export default function App({ girisAcik = false }: { girisAcik?: boolean }) {
               <p className="gr-lead">
                 {authMode === 'login'
                   ? STOK_SITESI
-                    ? 'Kulüp sitesindeki kullanıcı adın ve şifrenle gir.'
+                    ? 'Kulüp sitesine girdiysen şifre yazman gerekmez.'
                     : 'Görevler, duyurular, defter ve kulüp takvimi içeride.'
                   : 'Formu doldur. Bir yönetici onaylayınca aynı bilgilerle giriş yaparsın.'}
               </p>
+              {STOK_SITESI && (
+                <a className="gr-gecis" href={stokGecisAdresi(ANA_SITE_URL, okutulan?.id)}>Kulüp sitesindeki oturumla gir</a>
+              )}
               {/* Kayıt yalnız ana siteden: stok sitesi aynı hesapla açılır. */}
               {!STOK_SITESI && (
                 <div className="gr-switch" role="group" aria-label="Giriş ya da kayıt">
