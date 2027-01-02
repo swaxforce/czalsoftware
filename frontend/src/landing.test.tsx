@@ -450,3 +450,22 @@ describe('Kod Arena bölümü', () => {
     expect(ciz({ answer: 'yok' })).not.toContain('vt-arena__soru')
   })
 })
+
+describe('Kuzgun indirme bölümü', () => {
+  const ciz = (kuzgun: object) =>
+    renderToStaticMarkup(<Vitrin onLogin={() => {}} icerik={{ ...BASLANGIC_ICERIGI, kuzgun: { ...BASLANGIC_ICERIGI.kuzgun, ...kuzgun } }} />)
+  const adres = 'https://ornek.test/Kuzgun-Kurulum.exe'
+
+  it('varsayılan olarak ve dosyanın adresi yokken kapalı', () => {
+    expect(ciz({})).not.toContain('id="kuzgun"')
+    expect(ciz({ href: adres })).not.toContain('id="kuzgun"')
+    expect(ciz({ show: true })).not.toContain('id="kuzgun"')
+  })
+
+  it('açılınca indirme düğmesi ve adımlar çıkar', () => {
+    const html = ciz({ show: true, href: adres })
+    expect(html).toContain(`href="${adres}"`)
+    expect(html).toContain('Yine de çalıştır')
+    expect(html).toContain('Yalnız yöneticinin listeye eklediği üyeler')
+  })
+})

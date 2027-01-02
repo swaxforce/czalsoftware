@@ -211,6 +211,17 @@ export const SITE_BOLUMLERI: Bolum[] = [
     ],
   },
   {
+    ad: 'kuzgun', baslik: 'Kuzgun indirme', tekil: true,
+    aciklama: 'Ana sayfada görev takip uygulamasının indirme bölümü.',
+    alanlar: [
+      { ad: 'show', etiket: 'Sitede göster', tur: 'evet', ipucu: 'Açmak için önce kurulum dosyasının adresini yaz.' },
+      yazi('title', 'Başlık', Z), metin('text', 'Tanıtım yazısı', Z),
+      { ad: 'href', etiket: 'Kurulum dosyasının adresi', tur: 'adres' },
+      yazi('label', 'Düğme yazısı', Z), yazi('note', 'Düğmenin altındaki not'),
+      { ad: 'steps', etiket: 'Kurulum adımları', tur: 'liste', oge: 'Adım', alanlar: [yazi('title', 'Başlık', Z), metin('text', 'Açıklama', Z)] },
+    ],
+  },
+  {
     ad: 'contact', baslik: 'İletişim', tekil: true,
     aciklama: 'Sitedeki Instagram, okul ve e-posta bağlantıları.',
     alanlar: [

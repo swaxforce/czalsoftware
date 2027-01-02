@@ -194,3 +194,21 @@ def test_kod_arena_sorusunun_cevabi_siklarda_olmali():
     BOLUMLER["arena"].validate_python({**arena, "code": None, "answer": None, "options": []})
     with pytest.raises(ValidationError):
         BOLUMLER["arena"].validate_python({**arena, "answer": "12"})
+
+
+@pytest.mark.asyncio
+async def test_kuzgun_indirme_bolumu_acilana_kadar_gizli(client):
+    admin = await _giris(client, "kuzgunadmin", "admin")
+    uye = await _giris(client, "kuzgunuye", "junior")
+    veri = json.loads((Path(__file__).parent / "veri" / "site_icerigi.json").read_text("utf-8"))["kuzgun"]
+    acik = {**veri, "show": True}
+    r = await client.put(f"{ADRES}/kuzgun", headers=admin, json={"data": acik, "version": 0})
+    assert r.status_code == 422
+    adresli = {**veri, "href": "https://ornek.test/Kuzgun-Kurulum.exe"}
+    r = await client.put(f"{ADRES}/kuzgun", headers=admin, json={"data": adresli, "version": 0})
+    assert r.status_code == 200
+    assert "kuzgun" not in (await client.get(ADRES)).json()
+    assert "kuzgun" not in (await client.get(f"{ADRES}/full", headers=uye)).json()
+    r = await client.put(f"{ADRES}/kuzgun", headers=admin, json={"data": {**adresli, "show": True}, "version": 1})
+    assert r.status_code == 200
+    assert (await client.get(ADRES)).json()["kuzgun"]["data"]["href"].endswith(".exe")

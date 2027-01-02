@@ -2714,6 +2714,42 @@ html[data-motion="off"] .vt-pil :is(g, path) {
   margin-top: 14px;
   font-size: 16px;
 }
+.vt-kurulum {
+  counter-reset: adim;
+  gap: 18px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+.vt-kurulum li {
+  counter-increment: adim;
+  min-height: 34px;
+  padding-left: 50px;
+  position: relative;
+}
+.vt-kurulum li:before {
+  content: counter(adim);
+  color: #04161b;
+  background: var(--vt-coral);
+  border-radius: 10px;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font: 700 17px/1 var(--vt-head);
+  display: grid;
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.vt-kurulum strong {
+  font-size: 17px;
+  display: block;
+}
+.vt-kurulum span {
+  color: #d3e5e8;
+  font-size: 16px;
+}
 @media (width<=860px) {
   .vt-arena {
     grid-template-columns: minmax(0, 1fr);
