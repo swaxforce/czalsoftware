@@ -1218,8 +1218,8 @@ a.gr-back {
 }
 /* Stok girişi: kulüp sitesine girmiş üye şifre yazmadan geçer. */
 .gr a.gr-gecis {
-  color: #0c4a57;
-  border: 1px solid #0c4a57;
+  color: var(--gr-ink);
+  border: 1px solid currentColor;
   text-align: center;
   border-radius: 12px;
   align-items: center;
@@ -1232,7 +1232,7 @@ a.gr-back {
   display: flex;
 }
 .gr a.gr-gecis:hover {
-  background: #e6f0f1;
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
 .gr-sheet {
   width: min(100%, 440px);
