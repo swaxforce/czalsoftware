@@ -2700,7 +2700,7 @@ export function AdminPanel({ request, categories, onExport, me, veriSurumu, onVe
           {saving ? <><span className="spinner" aria-hidden="true" /> Kaydediliyor…</> : (editing ? 'Güncelle' : 'Ekle')}
         </button>
         {(editing || yeniKisi) && (
-          <button type="button" className="btn" disabled={saving} onClick={formuKapat}>Vazgeç</button>
+          <button type="button" className="outline-button" disabled={saving} onClick={formuKapat}>Vazgeç</button>
         )}
       </form>
       )}

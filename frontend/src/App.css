@@ -1262,7 +1262,7 @@ td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px
 .admin-editor label input, .admin-editor label select { font-family: 'Inter', sans-serif; text-transform: none; letter-spacing: 0; font-size: 14px; }
 .admin-editor input[type='checkbox'] { width: 20px; height: 20px; }
 .admin-editor .primary-button { justify-self: start; }
-.admin-editor .btn { justify-self: start; align-self: end; }
+.admin-editor .outline-button { justify-self: start; align-self: end; }
 .admin-yeni { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
 .admin-yeni .hint { margin: 0; }
 .approval-card {
